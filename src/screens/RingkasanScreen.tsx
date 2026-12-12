@@ -20,7 +20,7 @@ import { AppIcon } from '../components/icons/Icons';
 
 interface RingkasanScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
-  onNavigateBudget: (subTab?: 'kategori' | 'tagihan' | 'tabungan') => void;
+  onNavigateBudget: (subTab?: 'kategori' | 'tagihan' | 'tabungan' | 'split') => void;
   onNavigateHistoryCategory: (categoryId: string) => void;
 }
 
@@ -68,7 +68,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
           topGoal.remaining > 0
             ? `Sisa Rp${topGoal.remaining.toLocaleString('id-ID')}`
             : 'Target tercapai',
-        gradient: 'linear-gradient(135deg, #1E9E63 0%, #137347 55%, #0B4D2F 100%)',
+        gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
         textColor: '#FFFFFF',
         icon: topGoal.goal.icon,
         actionLabel: '+ Setor',
@@ -91,7 +91,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
             : 0,
         rightTopBadge: `${selectedSummary.savingsRatePercent.toFixed(1).replace('.', ',')}%`,
         rightBottomText: `Target ${state.settings.savingsTargetPercent}%`,
-        gradient: 'linear-gradient(135deg, #1E9E63 0%, #137347 55%, #0B4D2F 100%)',
+        gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
         textColor: '#FFFFFF',
         icon: 'saving',
         actionLabel: '+ Setor',
@@ -116,7 +116,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
           ? `Lewat ${Math.abs(nextBill.daysUntilDue)} hr`
           : `${nextBill.daysUntilDue} hari lagi`
         : 'Beres',
-      gradient: 'linear-gradient(135deg, #2B76E5 0%, #1954B0 55%, #0E3573 100%)',
+      gradient: 'linear-gradient(180deg, #1C62CC 0%, #134BA0 100%)',
       textColor: '#FFFFFF',
       icon: 'bill',
       actionLabel: 'Kelola',
@@ -150,7 +150,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
               ? `Lebih Rp${Math.abs(topCat.remaining).toLocaleString('id-ID')}`
               : `Sisa Rp${topCat.remaining.toLocaleString('id-ID')}`
             : undefined,
-        gradient: 'linear-gradient(135deg, #B93E7A 0%, #8E2B5C 55%, #5F193C 100%)',
+        gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
         textColor: '#FFFFFF',
         icon: topCat.category.icon,
         actionLabel: 'Rincian',
@@ -202,6 +202,38 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         <>
           {/* Tactile 3D swipeable stacked highlight cards (geser hanya kartunya saja!) */}
           <SwipeCardDeck items={deckItems} />
+
+          {/* 1-tap Split Bill shortcut bar */}
+          <button
+            type="button"
+            onClick={() => onNavigateBudget('split')}
+            className="pressable flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: 'var(--safe-bg)',
+                  color: 'var(--safe-fg)',
+                }}
+              >
+                <AppIcon name="users" size={16} />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold">
+                  Split Bill & Tagih WA
+                </div>
+                <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Scan SS struk, bagi rata Take Away & kirim rincian WA
+                </div>
+              </div>
+            </div>
+            <AppIcon name="chevron-right" size={16} />
+          </button>
 
           {/* Full-bleed cumulative spending trend vs previous payday period (Reference 4) */}
           <SpendingTrendChart

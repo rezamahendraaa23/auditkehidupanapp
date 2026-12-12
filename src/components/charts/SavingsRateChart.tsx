@@ -84,12 +84,12 @@ export const SavingsRateChart: React.FC<SavingsRateChartProps> = ({
                   className="w-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
                     height: `${pctH}%`,
-                    background: isSelected
-                      ? 'linear-gradient(180deg, #1E825B 0%, #104933 100%)'
-                      : 'linear-gradient(180deg, rgba(52,211,153,0.22) 0%, rgba(16,73,51,0.2) 100%)',
+                    backgroundColor: isSelected
+                      ? '#166F4F'
+                      : 'rgba(22, 111, 79, 0.24)',
                     borderTop: isSelected
                       ? '2px solid #34D399'
-                      : '1px solid rgba(52,211,153,0.25)',
+                      : '1px solid rgba(52,211,153,0.28)',
                   }}
                 />
               </div>

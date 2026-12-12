@@ -14,6 +14,7 @@ import { AnggaranScreen, type BudgetSubTab } from './screens/AnggaranScreen';
 import { KalenderScreen } from './screens/KalenderScreen';
 import { RiwayatScreen } from './screens/RiwayatScreen';
 import { PengaturanScreen } from './screens/PengaturanScreen';
+import { OnboardingFlow } from './screens/OnboardingFlow';
 import { BrandMark } from './components/icons/Icons';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
 
@@ -133,6 +134,10 @@ const AppShell: React.FC = () => {
         </div>
       </div>
     );
+  }
+
+  if (!state.settings.onboardingCompleted) {
+    return <OnboardingFlow />;
   }
 
   return (

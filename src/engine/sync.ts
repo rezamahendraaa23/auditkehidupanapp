@@ -12,7 +12,13 @@ export function buildSyncPayload(
   state: DatabaseState,
   summaries: PeriodSummary[]
 ): SyncPayload {
-  const { syncEndpointUrl: _u, syncKey: _k, ...safeSettings } = state.settings;
+  const {
+    syncEndpointUrl: _u,
+    syncKey: _k,
+    holidayApiKey: _h,
+    geminiApiKey: _g,
+    ...safeSettings
+  } = state.settings;
   return {
     schemaVersion: SYNC_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
@@ -22,6 +28,8 @@ export function buildSyncPayload(
     savingsGoals: state.savingsGoals,
     recurringBills: state.recurringBills,
     holidays: state.holidays.filter((h) => h.isCustom || h.deletedAt !== null),
+    splitContacts: state.splitContacts,
+    splitBills: state.splitBills,
     settings: safeSettings,
     materializedPeriods: summaries.map((s) => ({
       periodId: s.period.id,
@@ -79,6 +87,12 @@ export function mergeRemoteIntoLocalState(
   const remoteGoals = Array.isArray(remote.savingsGoals) ? remote.savingsGoals : [];
   const remoteBills = Array.isArray(remote.recurringBills) ? remote.recurringBills : [];
   const remoteHolidays = Array.isArray(remote.holidays) ? remote.holidays : [];
+  const remoteSplitContacts = Array.isArray(remote.splitContacts)
+    ? remote.splitContacts
+    : [];
+  const remoteSplitBills = Array.isArray(remote.splitBills)
+    ? remote.splitBills
+    : [];
 
   const mergedSettings: AppSettings = remote.settings
     ? {
@@ -87,6 +101,8 @@ export function mergeRemoteIntoLocalState(
         // Never overwrite local secret credentials from remote payload
         syncEndpointUrl: local.settings.syncEndpointUrl,
         syncKey: local.settings.syncKey,
+        holidayApiKey: local.settings.holidayApiKey,
+        geminiApiKey: local.settings.geminiApiKey,
         lastSyncedAt: new Date().toISOString(),
         dirtySince: null,
       }
@@ -103,6 +119,9 @@ export function mergeRemoteIntoLocalState(
       savingsGoals: remoteGoals,
       recurringBills: remoteBills,
       holidays: mergeHolidays(local.holidays, remoteHolidays),
+      splitContacts:
+        remoteSplitContacts.length > 0 ? remoteSplitContacts : local.splitContacts,
+      splitBills: remoteSplitBills.length > 0 ? remoteSplitBills : local.splitBills,
       settings: mergedSettings,
     };
   }
@@ -113,6 +132,8 @@ export function mergeRemoteIntoLocalState(
     savingsGoals: mergeById(local.savingsGoals, remoteGoals),
     recurringBills: mergeById(local.recurringBills, remoteBills),
     holidays: mergeHolidays(local.holidays, remoteHolidays),
+    splitContacts: mergeById(local.splitContacts, remoteSplitContacts),
+    splitBills: mergeById(local.splitBills, remoteSplitBills),
     settings: mergedSettings,
   };
 }

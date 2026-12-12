@@ -6,6 +6,7 @@ import type {
   PercentageBase,
 } from '../../types/finance';
 import { PASS_COLORS } from '../../data/defaults';
+import { getCategoryKeywords } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -52,6 +53,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
   const [budgetType, setBudgetType] = useState<BudgetType>('fixed');
   const [budgetValue, setBudgetValue] = useState('');
   const [percentageBase, setPercentageBase] = useState<PercentageBase>('all_income');
+  const [keywordsText, setKeywordsText] = useState('');
   const [makeDefault, setMakeDefault] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -72,6 +74,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
           : String(editingCategory.budgetValue)
       );
       setPercentageBase(editingCategory.percentageBase);
+      setKeywordsText(getCategoryKeywords(editingCategory).join(', '));
       setMakeDefault(
         editingCategory.id === state.settings.defaultExpenseCategoryId
       );
@@ -83,6 +86,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
       setBudgetType(defaultKind === 'expense' ? 'fixed' : 'unlimited');
       setBudgetValue('');
       setPercentageBase('all_income');
+      setKeywordsText('');
       setMakeDefault(false);
     }
   }, [open, editingCategory, defaultKind, state.settings.defaultExpenseCategoryId]);
@@ -126,6 +130,11 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
       return;
     }
 
+    const parsedKeywords = keywordsText
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+
     const saved = saveCategory(
       {
         kind,
@@ -136,6 +145,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
         budgetValue: kind === 'expense' ? parsedVal : 0,
         percentageBase,
         isSalaryTrigger: editingCategory?.isSalaryTrigger ?? false,
+        keywords: parsedKeywords,
         sortOrder:
           editingCategory?.sortOrder ??
           state.categories.filter((c) => c.kind === kind).length + 1,
@@ -162,7 +172,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="animate-sheet flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -311,7 +321,8 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
                   <input
                     id="cat-budget-value"
                     type="number"
-                    step={budgetType === 'percentage' ? '0.1' : '10000'}
+                    inputMode={budgetType === 'percentage' ? 'decimal' : 'numeric'}
+                    step={budgetType === 'percentage' ? 'any' : '1'}
                     min="0"
                     value={budgetValue}
                     onChange={(e) => {
@@ -386,6 +397,33 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
               </label>
             </>
           )}
+
+          {/* Voice Note (VN) Keyword Mapping */}
+          <div>
+            <label
+              htmlFor="cat-keywords-input"
+              className="mb-1 block text-xs font-semibold"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Kata Kunci Otomatis untuk Suara / VN (pisah koma)
+            </label>
+            <textarea
+              id="cat-keywords-input"
+              rows={2}
+              value={keywordsText}
+              onChange={(e) => setKeywordsText(e.target.value)}
+              placeholder="Contoh: parkir, bensin, tol, gojek, grab"
+              className="w-full rounded-xl border px-3 py-2 text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Jika kamu ucapkan atau ketik kata ini di VN (misal &quot;parkir 2rb&quot;), transaksi otomatis masuk ke kategori ini.
+            </p>
+          </div>
 
           {/* Icon picker */}
           <div>

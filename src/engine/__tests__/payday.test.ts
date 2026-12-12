@@ -47,6 +47,22 @@ describe('payday adjustment and dynamic salary cycles', () => {
     const jun2026 = getAdjustedPaydayForMonth(2026, 5, 28, emptyHolidays);
     expect(jun2026.effectiveDate).toBe('2026-06-26');
     expect(jun2026.adjusted).toBe(true);
+
+    // Policy next_workday: Sunday 2026-06-28 shifts forward to Monday 2026-06-29
+    const junNext = getAdjustedPaydayForMonth(
+      2026,
+      5,
+      28,
+      emptyHolidays,
+      'next_workday'
+    );
+    expect(junNext.effectiveDate).toBe('2026-06-29');
+    expect(junNext.reason).toContain('Dimajukan');
+
+    // Policy exact: Sunday 2026-06-28 remains exact without shifting
+    const junExact = getAdjustedPaydayForMonth(2026, 5, 28, emptyHolidays, 'exact');
+    expect(junExact.effectiveDate).toBe('2026-06-28');
+    expect(junExact.adjusted).toBe(false);
   });
 
   it('rolls day 28 backward across stacked weekend + national holiday', () => {

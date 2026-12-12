@@ -1,4 +1,4 @@
-import type { DatabaseState } from '../types/finance';
+import type { AppSettings, DatabaseState } from '../types/finance';
 import { createEmptyDatabaseState } from '../data/defaults';
 import { BUILTIN_INDONESIA_HOLIDAYS } from '../data/holidays';
 
@@ -40,8 +40,17 @@ function hydrateState(raw: Partial<DatabaseState> | null | undefined): DatabaseS
     }
   }
 
+  const loadedTxs = Array.isArray(raw.transactions) ? raw.transactions : [];
+  const rawSettings: Partial<AppSettings> =
+    raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+  // Existing users who already recorded data before v1.1 skip onboarding automatically.
+  const inferredOnboarded =
+    typeof rawSettings.onboardingCompleted === 'boolean'
+      ? rawSettings.onboardingCompleted
+      : loadedTxs.some((t) => !t.deletedAt);
+
   return {
-    transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
+    transactions: loadedTxs,
     categories:
       Array.isArray(raw.categories) && raw.categories.length > 0
         ? raw.categories
@@ -51,9 +60,12 @@ function hydrateState(raw: Partial<DatabaseState> | null | undefined): DatabaseS
     holidays: Array.from(holidayMap.values()).sort((a, b) =>
       a.date.localeCompare(b.date)
     ),
+    splitContacts: Array.isArray(raw.splitContacts) ? raw.splitContacts : [],
+    splitBills: Array.isArray(raw.splitBills) ? raw.splitBills : [],
     settings: {
       ...base.settings,
-      ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}),
+      ...rawSettings,
+      onboardingCompleted: inferredOnboarded,
     },
   };
 }

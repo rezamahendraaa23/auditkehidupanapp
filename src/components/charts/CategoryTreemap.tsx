@@ -7,13 +7,13 @@ interface CategoryTreemapProps {
   onSelectCategory?: (categoryId: string) => void;
 }
 
-// Sunlit apricot to roasted copper 3D-shaded tiles (WCAG AA contrast verified)
+// Matte editorial apricot-to-espresso tiles matching reference 4 (WCAG AA verified)
 const TILE_GRADIENTS = [
-  { bg: 'linear-gradient(145deg, #F0B174 0%, #DF8F4B 100%)', fg: '#160E07' },
-  { bg: 'linear-gradient(145deg, #9A4A1C 0%, #753411 100%)', fg: '#FFFFFF' },
-  { bg: 'linear-gradient(145deg, #7A3D1B 0%, #5C2B11 100%)', fg: '#FFFFFF' },
-  { bg: 'linear-gradient(145deg, #643318 0%, #48230F 100%)', fg: '#FFFFFF' },
-  { bg: 'linear-gradient(145deg, #522914 0%, #3A1C0D 100%)', fg: '#FFFFFF' },
+  { bg: '#E69F63', fg: '#160E07' },
+  { bg: '#8B421A', fg: '#FFFFFF' },
+  { bg: '#6F3617', fg: '#FFFFFF' },
+  { bg: '#582B13', fg: '#FFFFFF' },
+  { bg: '#43210E', fg: '#FFFFFF' },
 ];
 
 export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({

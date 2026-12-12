@@ -101,7 +101,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="animate-sheet flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -178,8 +178,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               <input
                 id="goal-target"
                 type="number"
+                inputMode="numeric"
                 min="0"
-                step="100000"
+                step="1"
                 value={targetAmount}
                 onChange={(e) => setTargetAmount(e.target.value)}
                 placeholder="30000000"
@@ -203,8 +204,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               <input
                 id="goal-initial"
                 type="number"
+                inputMode="numeric"
                 min="0"
-                step="100000"
+                step="1"
                 value={initialSaved}
                 onChange={(e) => setInitialSaved(e.target.value)}
                 placeholder="0"

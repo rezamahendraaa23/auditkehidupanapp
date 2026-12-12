@@ -42,17 +42,17 @@ html.dark {
   --info-bg: #11223E;
   --info-fg: #7CB3FF;
 
-  /* Purpose-tinted ambient analytics surfaces matching reference 4 */
-  --card-trend-bg: linear-gradient(180deg, #24151D 0%, #150D12 100%);
-  --card-trend-accent: #E6649E;
-  --card-trend-prev: #8E305D;
-  --card-cat-bg: linear-gradient(180deg, #231912 0%, #16100C 100%);
-  --card-pace-bg: linear-gradient(180deg, #211D10 0%, #15120A 100%);
-  --card-pace-fill: #695312;
-  --card-pace-track: #352C12;
-  --card-flow-bg: linear-gradient(180deg, #131B28 0%, #0C121B 100%);
-  --card-save-bg: linear-gradient(180deg, #0E1F19 0%, #091410 100%);
-  --contour-opacity: 0.085;
+  /* Subtle matte tinted analytics surfaces matching reference 4 */
+  --card-trend-bg: #1B1217;
+  --card-trend-accent: #DE5B95;
+  --card-trend-prev: #88305B;
+  --card-cat-bg: #1C1510;
+  --card-pace-bg: #1B1810;
+  --card-pace-fill: #6E581A;
+  --card-pace-track: #2E2713;
+  --card-flow-bg: #111722;
+  --card-save-bg: #0E1B16;
+  --contour-opacity: 0.075;
 }
 
 /* Crisp Off-White Light Theme + Deep Obsidian Hero (calibrated to references 1, 8, 9) */
@@ -88,17 +88,17 @@ html.light {
   --info-bg: #E8F0FE;
   --info-fg: #1D4ED8;
 
-  /* Soft editorial analytics card surfaces in Light mode */
-  --card-trend-bg: linear-gradient(180deg, #FFFFFF 0%, #FDF4F8 100%);
+  /* Calm matte editorial card surfaces in Light mode */
+  --card-trend-bg: #FFFFFF;
   --card-trend-accent: #BE185D;
-  --card-trend-prev: #E8A6C4;
-  --card-cat-bg: linear-gradient(180deg, #FFFFFF 0%, #FDF7F2 100%);
-  --card-pace-bg: linear-gradient(180deg, #FFFFFF 0%, #FCF9EE 100%);
-  --card-pace-fill: #E7CE7B;
-  --card-pace-track: #EFEAD7;
-  --card-flow-bg: linear-gradient(180deg, #FFFFFF 0%, #F2F6FE 100%);
-  --card-save-bg: linear-gradient(180deg, #FFFFFF 0%, #F0FAF5 100%);
-  --contour-opacity: 0.065;
+  --card-trend-prev: #E3A5C2;
+  --card-cat-bg: #FFFFFF;
+  --card-pace-bg: #FFFFFF;
+  --card-pace-fill: #C7B26B;
+  --card-pace-track: #EFECE0;
+  --card-flow-bg: #FFFFFF;
+  --card-save-bg: #FFFFFF;
+  --contour-opacity: 0.055;
 }
 
 * {

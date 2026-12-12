@@ -1,117 +1,68 @@
-# Panduan Pasang & Cara Pakai: Audit Kehidupan
+# Panduan Pasang & Cara Pakai: Audit Kehidupan (v1.1.0)
 
-Panduan singkat ini menjelaskan cara memasang aplikasi Android **Audit Kehidupan**, cara memakainya sehari-hari, serta cara menghubungkan cadangan ke **Google Sheet + Dashboard Web (Apps Script)** tanpa menyimpan rahasia di dalam aplikasi.
-
----
-
-## 1. Cara Memasang APK di HP Android
-
-1. Salin file **`AuditKehidupan-v1.0.apk`** (ada di folder `android-release/AuditKehidupan-v1.0.apk`) ke HP Android kamu (lewat kabel USB, Google Drive, atau kirim ke diri sendiri).
-2. Ketuk file `.apk` tersebut di File Manager HP.
-3. Jika Android menampilkan peringatan *"Untuk keamanan, ponsel Anda tidak diizinkan memasang aplikasi yang tidak dikenal dari sumber ini"*:
-   - Ketuk **Setelan / Settings**.
-   - Aktifkan **Izinkan dari sumber ini**.
-   - Kembali, lalu ketuk **Pasang / Install**.
-4. Setelah selesai, buka aplikasi **Audit Kehidupan** (ikon hitam-putih monogram **AK**). Aplikasi langsung bisa dipakai 100% tanpa internet.
+Panduan ringkas ini menjelaskan cara memasang aplikasi Android **Audit Kehidupan**, fitur lengkap versi **v1.1.0**, serta cara menghubungkan cadangan ke **Google Sheet + Dashboard Web (Apps Script)** secara aman tanpa menyimpan rahasia di dalam kode aplikasi.
 
 ---
 
-## 2. Cara Pakai Sehari-hari
+## 1. Cara Memasang / Update APK di HP Android
 
-### A. Memulai Periode Gajian Baru
-1. Ketuk tombol **`+`** bulat di tengah navigasi bawah.
-2. Pilih tab **Pemasukan**, lalu pastikan kategori **Gaji** terpilih.
-3. Masukkan nominal gaji, cek tanggalnya, lalu ketuk **Catat Gaji & Mulai Periode Baru**.
-4. Semua ringkasan periode akan langsung dihitung dari nol mulai tanggal gajian tersebut. Pemasukan lain (seperti Bonus atau Sampingan) tetap masuk ke total pemasukan periode berjalan tanpa memotong atau membuat periode baru.
-5. Jika kamu belum mencatat Gaji, aplikasi otomatis menghitung periode berdasarkan patokan bawaan tanggal **28** yang mundur otomatis ke hari kerja sebelumnya apabila jatuh pada Sabtu, Minggu, atau Hari Libur Nasional Indonesia (2025-2030).
+1. Unduh **`AuditKehidupan-v1.1.0.apk`** dari [GitHub Releases](https://github.com/rezamahendraaa23/auditkehidupanapp/releases) atau salin dari folder `android-release/AuditKehidupan-v1.1.0.apk`.
+   - Jika kamu sudah memasang `v1.0.0`, cukup buka **Pengaturan -> Umum -> Cek Pembaruan Sekarang** lalu ketuk **Unduh & Pasang v1.1.0** (data lokal di HP tetap aman).
+2. Ketuk file `.apk` di File Manager HP.
+3. Jika Android meminta izin pemasangan dari sumber tidak dikenal, ketuk **Setelan -> Izinkan dari sumber ini**, lalu ketuk **Pasang / Perbarui**.
+4. Saat pertama kali dibuka (pengguna baru), wizard **Onboarding 5 langkah** otomatis memandu pengaturan tanggal gajian, kebijakan hari libur, sumber pemasukan, target tabungan (bebas 0-100%), kategori pengeluaran, dan preferensi backup.
 
-### B. Mencatat Pengeluaran dalam 2-3 Ketukan
-1. Ketuk tombol **`+`** di tengah navigasi bawah (tab **Pengeluaran** dan kategori bawaan **Konsumsi** sudah otomatis terpilih, tanpa perlu memilih rekening atau cash).
-2. Ketuk nominal cepat (`+10rb`, `+25rb`, `+50rb`, `+100rb`) atau gunakan kalkulator mini di bawahnya (bisa hitung langsung seperti `25000+12000=`).
-3. Opsional: ketuk chip catatan favorit (`Makan siang`, `Kopi`, `Bensin`, dll.).
-4. Ketuk **Simpan Pengeluaran**.
+---
 
-### C. Mengatur Kategori, Jatah, Tagihan Rutin, dan Target Tabungan
+## 2. Fitur & Cara Pakai Sehari-hari
+
+### A. Siklus Gajian Dinamis & Update Hari Libur Resmi
+- Ketuk tombol **`+`** -> tab **Pemasukan** -> kategori **Gaji** untuk memulai periode baru dari nol. Pemasukan lain (Bonus, Sampingan, dll.) tetap masuk periode berjalan tanpa memotong siklus.
+- Tanggal bawaan (`28`) otomatis disesuaikan (mundur/maju/tetap sesuai pilihanmu) saat jatuh pada akhir pekan atau Hari Libur Nasional Indonesia.
+- Untuk memperbarui jadwal libur SKB 3 Menteri bila ada revisi pemerintah, buka **Pengaturan -> Libur**, tempel API Key pribadimu dari `apiindonesia.id` (hanya tersimpan lokal di HP), lalu ketuk **Perbarui Libur**.
+
+### B. Catat Pengeluaran Satu Tangan (Numpad Besar + Getar Haptic + VN)
+1. Ketuk **`+`** di tengah navigasi bawah (tab **Pengeluaran** dan kategori bawaan **Konsumsi** otomatis terpilih, tanpa pilihan rekening/cash).
+2. Gunakan numpad besar 3 kolom (`1-9`, `000`, `0`, `⌫`) dengan getar haptic di tiap ketukan, atau ketuk chip cepat (`+10rb`, `+25rb`, `+50rb`, `+100rb`).
+3. **Mode Buru-buru VN (Suara / Ketik Cepat)**: tekan tombol hijau **`VN`** di pojok kanan bawah dan ucapkan misalnya `"parkir 2rb"` atau `"kopi 25 ribu"`. Aplikasi otomatis mencocokkan kata kunci ke kategori (`Transportasi Rp2.000`). Kata kunci tiap kategori bisa diubah di editor kategori.
+
+### C. Anggaran 3D, Tagihan Logo Resmi App Store, & Split Bill WA
 Buka menu **Anggaran**:
-- **Tab Kategori**: ketuk kategori mana saja untuk mengubah jenis jatah:
-  - **Tetap (Rp)**: contoh Uang Makan Rp1.500.000.
-  - **Persen (%)**: contoh Sedekah 2,5% atau Uang Jajan 5%. Kamu bisa pilih per kategori apakah dihitung dari **Semua Pemasukan** atau **Khusus Gaji Saja**.
-  - **Bebas**: dicatat tanpa batas nominal.
-  - Centang **"Jadikan kategori bawaan saat tambah pengeluaran"** pada kategori mana saja yang ingin kamu pakai sebagai pilihan otomatis saat mencatat pengeluaran.
-- **Tab Tagihan**: catat tagihan rutin tiap periode (listrik, internet, BPJS, kos). Saat sudah bayar, cukup ketuk **Tandai Lunas** agar otomatis tercatat sebagai pengeluaran periode berjalan.
-- **Tab Tabungan**: buat kantong target jangka panjang (misal Dana Darurat, Liburan), lalu ketuk **+ Setor** untuk mencatat setoran tabungan sekaligus memantau persentase tabungan periode terhadap target persenmu.
+- **Kategori**: pantau kesehatan anggaran lewat cincin radial dan kartu 3D geser (`Kartu 3D` / `Daftar`). Tambah kategori baru atau nonaktifkan (`Aktif`/`Off`) kategori lama juga bisa dilakukan cepat di **Pengaturan -> Siklus -> Kelola Kategori**.
+- **Tagihan**: ketuk **+ Tagihan** untuk mencatat tagihan rutin dengan nominal bebas (misal `66500` atau `89000`). Tersedia pencarian **Logo Resmi App Store** (ketik `PLN Mobile`, `Mobile JKN`, `myXL`, `Netflix`, `Canva`, dll.) atau **Upload Logo** dari galeri HP. Geser kartu ke kanan untuk menandai **Lunas**.
+- **Tabungan**: pantau kantong target jangka panjang dan progres persen tabungan per periode.
+- **Split Bill**: tersedia di tab **Split Bill** (dan pintasan di `Ringkasan`). Upload screenshot struk (via Gemini API Key gratis Google AI Studio yang disimpan lokal di HP) atau tempel teks / input manual offline. Item `Take Away` / `Ongkir` otomatis dibagi rata, diskon dibagi proporsional menuju Harga Final dengan jaminan **Rp0 selisih**, lengkap dengan **Buku Kontak WA**, tombol **`Kirim WA`** per teman, **`Salin Rekap Grup`**, pelacak **Lunas**, dan **`Catat Porsi Saya`** ke Pengeluaran.
 
-### D. Melihat Kalender, Riwayat, Edit/Hapus, dan Privasi
-- **Kalender**: melihat total pengeluaran per tanggal dalam grid visual. Ketuk tanggal mana saja untuk melihat transaksi hari itu atau langsung mencatat transaksi pada tanggal tersebut.
-- **Riwayat**: cari berdasarkan catatan atau kategori, saring berdasarkan jenis atau periode, ketuk transaksi mana saja untuk **ubah** atau **hapus** (dengan dialog konfirmasi; seluruh hitungan periode otomatis dihitung ulang secara akurat), atau ketuk tombol **CSV** untuk mengunduh laporan periode ke HP.
-- **Tombol Mata (Pojok Kanan Atas)**: sembunyikan atau tampilkan seluruh nominal Rupiah dengan satu ketukan.
+### D. Kalender Tanggal 1-31 & Audit Bulanan
+Buka menu **Kalender**:
+- **Kalender Harian**: langsung menampilkan tanggal `1-31` lengkap dengan total pengeluaran per tanggal (juga tersedia mode Heatmap Matrix). Ketuk tanggal mana saja untuk melihat atau menambah transaksi.
+- **Audit Bulanan**: memantau perkembangan pengeluaran antarbulan, kategori paling dominan tiap bulan dan sepanjang tahun, bulan terhemat vs tertinggi, serta catatan audit dalam kalimat sederhana.
 
 ---
 
-## 3. Cara Menyiapkan Cadangan Google Sheet & Dashboard Web (Apps Script)
+## 3. Pasang Cadangan Google Sheet & Dashboard Web (1-Klik Auto Key)
 
-Langkah ini cukup dilakukan **satu kali saja** dari komputer/laptop:
+Paket **`Code.gs`** dan **`Dashboard.html`** bisa diunduh atau disalin langsung dari dalam aplikasi (**Pengaturan -> Cadangan -> Unduh Apps Script & Tutorial Pasang** atau **Onboarding Langkah 4**):
 
-1. Buka Google Drive dan buat **Google Spreadsheet baru**, beri nama misalnya `Cadangan Audit Kehidupan`.
-2. Di menu atas Spreadsheet, klik **Extensions (Ekstensi) -> Apps Script**.
-3. Di editor Apps Script yang terbuka:
-   - Hapus seluruh kode bawaan di file **`Code.gs`**, lalu salin-tempel seluruh isi file `apps-script/Code.gs` dari proyek ini.
-   - Klik tombol **`+`** di samping menu *Files* -> pilih **HTML** -> beri nama persis **`Dashboard`** (tanpa `.html`) -> hapus isinya lalu salin-tempel seluruh isi file `apps-script/Dashboard.html`.
-   - Klik ikon **Simpan** (Ctrl+S).
-4. Pasang **Kunci Sinkronisasi rahasia** (tidak pernah disimpan di dalam kode APK):
-   - Di sidebar kiri Apps Script, klik **Project Settings (ikon roda gigi)**.
-   - Gulir ke bagian **Script Properties** -> klik **Add script property**.
-   - Isi **Property**: `SYNC_KEY`
-   - Isi **Value**: buat kata sandi pribadi yang panjang dan sulit ditebak (contoh: `audit-rahasia-2026-x9k2m7p4`). Catat sandi ini.
-   - Klik **Save script properties**.
-5. Kembali ke tab **Editor**, pilih file `Code.gs`, pastikan dropdown fungsi di atas memilih **`setupAuditKehidupan`**, lalu klik **Run (Jalankan)**. Berikan izin akses Google Sheet saat diminta. Semua tab rapi (`Transactions`, `Categories`, `SavingsGoals`, `RecurringBills`, `Holidays`, `Periods`, `Settings`, `SyncMeta`) akan otomatis dibuatkan.
-6. Publikasikan sebagai Web App:
-   - Klik tombol biru **Deploy -> New deployment**.
-   - Klik ikon roda gigi di *Select type* -> pilih **Web app**.
-   - **Execute as**: `Me` (akun Google kamu).
-   - **Who has access**: `Anyone` (agar HP bisa mengirim cadangan tanpa ribet OAuth; seluruh akses API dan Dashboard Web tetap terkunci rapat oleh `SYNC_KEY` milikmu).
-   - Klik **Deploy**, lalu salin **Web app URL** (`https://script.google.com/macros/s/.../exec`).
-
-### Menghubungkan HP ke Google Sheet
-1. Di aplikasi Android **Audit Kehidupan**, ketuk ikon **Pengaturan** (pojok kanan atas).
-2. Pada bagian **Cadangan Google Sheet (Apps Script)**:
-   - Tempel **URL Web App** yang baru disalin.
-   - Masukkan **Kunci Sinkronisasi (`SYNC_KEY`)** yang kamu buat tadi.
-   - Ketuk **Simpan Koneksi**, lalu ketuk **Cadangkan ke Sheet**.
-3. Jika **Auto-Sync** aktif, setiap perubahan baru saat HP terhubung ke internet akan dicadangkan otomatis secara senyap. Mengulang cadangan berkali-kali **aman dari data ganda** karena setiap catatan digabungkan berdasarkan ID uniknya.
-4. Untuk membuka **Dashboard Web**, cukup buka **URL Web App** yang sama di browser laptop/HP, masukkan `SYNC_KEY`, dan laporan interaktif langsung tampil membaca data dari Google Sheet cadanganmu.
+1. Buat **Google Spreadsheet baru** di Google Drive, lalu klik **Ekstensi -> Apps Script**.
+2. Hapus isi `Code.gs` dan tempel kode **`Code.gs`** dari proyek ini. Klik **`+` -> HTML**, beri nama persis **`Dashboard`**, lalu tempel isi **`Dashboard.html`**, dan simpan (Ctrl+S).
+3. Klik **Deploy -> New deployment -> Web app** (`Execute as: Me`, `Who has access: Anyone`) -> klik **Deploy** dan buka **URL Web App** tersebut di browser.
+4. Saat Dashboard Web terbuka pertama kali, langsung muncul tombol **`Build Sheet & Create SYNC_KEY Otomatis`**. Klik 1 kali untuk membuat seluruh tab Sheet dan menghasilkan `SYNC_KEY` acak aman tanpa perlu masuk Project Settings manual.
+5. Salin **URL Web App** dan **`SYNC_KEY`** ke menu **Pengaturan -> Cadangan** di aplikasi HP, lalu ketuk **Simpan** dan **Cadangkan**. Gunakan tombol **Buka Dashboard** atau **Salin Link** untuk membuka Web Dashboard kapan saja (memiliki tab **Ringkasan Periode** dan **Audit Bulanan** yang rata kiri-kanan di segala tingkat zoom).
 
 ---
 
-## 4. Cara Update Langsung dari Dalam Aplikasi (GitHub Releases)
+## 4. Build Lokal APK Android
 
-Aplikasi ini sudah terhubung ke repositori `https://github.com/rezamahendraaa23/auditkehidupanapp` dan dilengkapi **GitHub Actions** otomatis.
-
-1. Di HP, buka menu **Pengaturan -> Pembaruan Aplikasi -> Cek Pembaruan Sekarang** (aplikasi juga otomatis mengecek secara senyap saat online).
-2. Jika versi baru tersedia, ketuk **Unduh & Pasang Update**. Data transaksi yang sudah tersimpan di HP tetap aman dan tidak terhapus saat memperbarui APK.
-3. Jika suatu saat kamu mengubah kode di komputer dan ingin merilis versi baru (misal `v1.0.1`):
-   - Naikkan versi di `src/version.ts` (`APP_VERSION = '1.0.1'`), `package.json`, dan `android/app/build.gradle` (`versionCode` + `versionName`).
-   - Commit dan buat tag rilis:
-     ```powershell
-     git add .
-     git commit -m "Rilis v1.0.1"
-     git push origin main
-     git tag v1.0.1
-     git push origin v1.0.1
-     ```
-   - GitHub Actions akan otomatis mem-build file APK baru dengan JDK 21 dan menerbitkannya di **GitHub Releases** dalam ~2 menit. Begitu terbit, HP langsung mendeteksi update tersebut!
-
----
-
-## 5. Jika Ingin Membangun Ulang APK Secara Lokal
-
-Gunakan JDK 21 (Capacitor 7 / Gradle 8.11 membutuhkan JDK 21, sedangkan Android Studio terbaru membawa JBR 25) atau jalankan workflow GitHub Actions pada tab **Actions -> Build & Release Android APK**.
+Proyek ini memakai Gradle 9.3.1 + AGP 8.13.1 (kompatibel langsung dengan Android Studio JBR 25 maupun JDK 21):
 
 ```powershell
 npm run build
 npx cap sync android
 cd android
-.\gradlew.bat assembleDebug
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = 'C:\Users\bumam\AppData\Local\Android\Sdk'
+.\gradlew.bat assembleDebug --no-daemon
 ```
 
-File APK hasil build akan berada di `android\app\build\outputs\apk\debug\app-debug.apk`.
+File APK hasil kompilasi berada di `android\app\build\outputs\apk\debug\app-debug.apk`.

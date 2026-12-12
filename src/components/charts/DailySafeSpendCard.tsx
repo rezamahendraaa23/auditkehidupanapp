@@ -58,22 +58,21 @@ export const DailySafeSpendCard: React.FC<DailySafeSpendCardProps> = ({ summary 
           borderColor: 'rgba(255,255,255,0.08)',
         }}
       >
-        {/* Spent fill bar */}
+        {/* Flat matte spent fill bar (no metallic gold sheen) */}
         <div
           className="absolute inset-y-0 left-0 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: `${spendPct}%`,
-            background: 'linear-gradient(90deg, var(--card-pace-fill) 0%, #8A6D19 100%)',
+            backgroundColor: 'var(--card-pace-fill)',
           }}
         />
 
         {/* Crisp full-height "Hari ini" marker line */}
         <div
-          className="absolute inset-y-0 w-[2.5px]"
+          className="absolute inset-y-0 w-[2px]"
           style={{
             left: `${timePct}%`,
             backgroundColor: 'var(--text-primary)',
-            boxShadow: '0 0 8px rgba(255,255,255,0.35)',
           }}
           aria-hidden="true"
         />

@@ -17,6 +17,7 @@ import { useAppStore } from '../store/useAppStore';
 import { AppIcon } from '../components/icons/Icons';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
+import { MonthlyAuditPanel } from '../components/charts/MonthlyAuditPanel';
 
 interface KalenderScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
@@ -41,7 +42,8 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
   }, [selectedSummary, todayIso]);
 
   const initDt = parseIsoDate(initialDate);
-  const [viewMode, setViewMode] = useState<'heatmap' | 'monthly'>('heatmap');
+  const [kalTab, setKalTab] = useState<'harian' | 'bulanan'>('harian');
+  const [viewMode, setViewMode] = useState<'heatmap' | 'monthly'>('monthly');
   const [viewYear, setViewYear] = useState(initDt.getFullYear());
   const [viewMonth, setViewMonth] = useState(initDt.getMonth());
   const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -231,7 +233,48 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   return (
     <div className="space-y-3.5 px-4 pb-32">
-      {/* Interactive Swipeable Calendar / Heatmap Card */}
+      {/* Top switcher: Kalender Harian vs Audit Bulanan */}
+      <div
+        role="tablist"
+        aria-label="Mode tampilan kalender"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border p-1"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {(
+          [
+            { id: 'harian', label: 'Kalender Harian' },
+            { id: 'bulanan', label: 'Audit Bulanan' },
+          ] as const
+        ).map((tab) => {
+          const active = kalTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setKalTab(tab.id)}
+              className="pressable min-h-[40px] rounded-xl text-xs font-bold transition-colors"
+              style={
+                active
+                  ? { backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }
+                  : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
+              }
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {kalTab === 'bulanan' ? (
+        <MonthlyAuditPanel />
+      ) : (
+        <>
+          {/* Interactive Swipeable Calendar / Heatmap Card */}
       <div
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -355,6 +398,13 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                         const isSalary = salaryDates.has(d.iso);
                         const sqStyle = getHeatSquareStyle(d.expense, isFuture);
 
+                        const dayNum = Number(d.iso.slice(8, 10));
+                        const brightTile =
+                          !isFuture &&
+                          d.expense > 0 &&
+                          heatmapData.maxExp > 0 &&
+                          d.expense / heatmapData.maxExp >= 0.48;
+
                         return (
                           <button
                             key={d.iso}
@@ -370,19 +420,23 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                               outlineOffset: isSelected ? '1px' : undefined,
                             }}
                           >
-                            {isToday && (
-                              <span
-                                className="h-1.5 w-1.5 rounded-full"
-                                style={{
-                                  backgroundColor:
-                                    d.expense > heatmapData.maxExp * 0.42
-                                      ? '#09090B'
-                                      : 'var(--text-primary)',
-                                }}
-                              />
-                            )}
-                            {isSalary && !isToday && (
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            <span
+                              className="num-tabular text-[8.5px] font-bold leading-none"
+                              style={{
+                                color: brightTile
+                                  ? state.settings.theme === 'dark'
+                                    ? '#09090B'
+                                    : '#FFFFFF'
+                                  : isToday
+                                    ? 'var(--text-primary)'
+                                    : 'var(--text-muted)',
+                                opacity: isFuture ? 0.4 : 1,
+                              }}
+                            >
+                              {dayNum}
+                            </span>
+                            {isSalary && (
+                              <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />
                             )}
                           </button>
                         );
@@ -643,7 +697,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                     <span
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
                       style={{
-                        background: `linear-gradient(135deg, ${color} 0%, ${color}CC 100%)`,
+                        backgroundColor: color,
                       }}
                     >
                       <AppIcon name={icon} size={18} />
@@ -680,6 +734,8 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

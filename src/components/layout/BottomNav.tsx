@@ -1,5 +1,6 @@
 import React from 'react';
 import type { NavTab } from './AppHeader';
+import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { AppIcon } from '../icons/Icons';
 
 interface BottomNavProps {
@@ -29,7 +30,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <button
         key={tab.id}
         type="button"
-        onClick={() => onSelectTab(tab.id)}
+        onClick={() => {
+          triggerKeyHaptic();
+          onSelectTab(tab.id);
+        }}
         aria-label={tab.label}
         aria-current={isActive ? 'page' : undefined}
         className="pressable flex h-[50px] min-w-[54px] flex-1 flex-col items-center justify-center gap-1 rounded-full px-1.5 py-1 text-[10.5px] font-semibold transition-colors"
@@ -63,7 +67,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
         <button
           type="button"
-          onClick={onQuickAdd}
+          onClick={() => {
+            triggerActionHaptic();
+            onQuickAdd();
+          }}
           aria-label="Catat transaksi baru"
           className="pressable flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full shadow-lg"
           style={{

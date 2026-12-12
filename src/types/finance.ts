@@ -4,6 +4,10 @@ export type BudgetType = 'percentage' | 'fixed' | 'unlimited';
 
 export type PercentageBase = 'all_income' | 'salary_only';
 
+export type PaydayHolidayPolicy = 'previous_workday' | 'next_workday' | 'exact';
+
+export type BackupPreference = 'local_only' | 'google_sheets';
+
 export type BudgetStatus = 'safe' | 'warning' | 'exceeded' | 'unlimited';
 
 export type IconName =
@@ -57,6 +61,7 @@ export interface Category {
   budgetValue: number;
   percentageBase: PercentageBase;
   isSalaryTrigger: boolean;
+  keywords?: string[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -84,6 +89,8 @@ export interface RecurringBill {
   categoryId: string;
   color: string;
   icon: IconName;
+  brandKey?: string;
+  customLogoDataUrl?: string;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -97,16 +104,63 @@ export interface Holiday {
   deletedAt: string | null;
 }
 
+export interface SplitContact {
+  id: string;
+  name: string;
+  phoneWa: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface SplitParticipant {
+  id: string;
+  name: string;
+  phoneWa: string;
+  isMe?: boolean;
+}
+
+export interface SplitBillItem {
+  id: string;
+  name: string;
+  unitPrice: number;
+  qty: number;
+  mode: 'assigned' | 'shared_equal';
+  assigneeIds: string[];
+}
+
+export interface SplitBillRecord {
+  id: string;
+  title: string;
+  date: string;
+  participants: SplitParticipant[];
+  items: SplitBillItem[];
+  finalPaidAmount: number;
+  paidParticipantIds: string[];
+  myExpenseTxId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
 export interface AppSettings {
   theme: 'dark' | 'light';
   privacyHidden: boolean;
+  onboardingCompleted: boolean;
   defaultPayday: number;
+  paydayHolidayPolicy: PaydayHolidayPolicy;
+  backupPreference: BackupPreference;
   savingsTargetPercent: number;
   savingsTargetBase: PercentageBase;
   defaultExpenseCategoryId: string;
   quickNotes: string[];
   syncEndpointUrl: string;
   syncKey: string;
+  holidayApiKey: string;
+  geminiApiKey: string;
+  splitPaymentNote: string;
+  includeJointLeave: boolean;
+  lastHolidaySyncAt: string | null;
   autoSyncEnabled: boolean;
   lastSyncedAt: string | null;
   dirtySince: string | null;
@@ -179,6 +233,8 @@ export interface DatabaseState {
   savingsGoals: SavingsGoal[];
   recurringBills: RecurringBill[];
   holidays: Holiday[];
+  splitContacts: SplitContact[];
+  splitBills: SplitBillRecord[];
   settings: AppSettings;
 }
 
@@ -191,7 +247,12 @@ export interface SyncPayload {
   savingsGoals: SavingsGoal[];
   recurringBills: RecurringBill[];
   holidays: Holiday[];
-  settings: Omit<AppSettings, 'syncEndpointUrl' | 'syncKey'>;
+  splitContacts?: SplitContact[];
+  splitBills?: SplitBillRecord[];
+  settings: Omit<
+    AppSettings,
+    'syncEndpointUrl' | 'syncKey' | 'holidayApiKey' | 'geminiApiKey'
+  >;
   materializedPeriods?: Array<{
     periodId: string;
     label: string;

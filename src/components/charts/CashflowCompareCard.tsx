@@ -48,9 +48,8 @@ export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({
           className="flex flex-col justify-start p-2.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             height: `${inHeight}%`,
-            background: 'linear-gradient(180deg, #91B8FF 0%, #6D9CFA 100%)',
+            backgroundColor: '#82ABFA',
             color: '#091124',
-            boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,0.5)',
           }}
         >
           <span className="num-tabular text-[11px] font-bold leading-tight">
@@ -63,9 +62,8 @@ export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({
           className="flex flex-col justify-start p-2.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             height: `${outHeight}%`,
-            background: 'linear-gradient(180deg, #2B62CC 0%, #1B4291 100%)',
+            backgroundColor: '#2355B8',
             color: '#FFFFFF',
-            boxShadow: 'inset 0 1.5px 0 rgba(160, 198, 255, 0.5)',
           }}
         >
           <span className="num-tabular text-[11px] font-bold leading-tight">

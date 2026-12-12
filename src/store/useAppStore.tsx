@@ -12,12 +12,17 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import type {
   AppSettings,
+  BackupPreference,
   Category,
   DatabaseState,
   Holiday,
+  PaydayHolidayPolicy,
+  PercentageBase,
   PeriodSummary,
   RecurringBill,
   SavingsGoal,
+  SplitBillRecord,
+  SplitContact,
   SyncPayload,
   Transaction,
 } from '../types/finance';
@@ -60,6 +65,20 @@ export interface ToastMessage {
   tone: 'neutral' | 'success' | 'danger';
 }
 
+export interface OnboardingCompletionInput {
+  defaultPayday: number;
+  paydayHolidayPolicy: PaydayHolidayPolicy;
+  savingsTargetPercent: number;
+  savingsTargetBase: PercentageBase;
+  categories: Category[];
+  defaultExpenseCategoryId: string;
+  backupPreference: BackupPreference;
+  syncEndpointUrl: string;
+  syncKey: string;
+  autoSyncEnabled: boolean;
+  loadSampleAfter?: boolean;
+}
+
 interface AppContextValue {
   state: DatabaseState;
   loading: boolean;
@@ -90,6 +109,7 @@ interface AppContextValue {
     existingId?: string
   ) => Category;
   deleteCategory: (id: string) => void;
+  toggleCategoryActive: (id: string) => void;
   setDefaultExpenseCategory: (categoryId: string) => void;
 
   // Savings goal actions
@@ -110,13 +130,36 @@ interface AppContextValue {
   // Holiday actions
   addCustomHoliday: (date: string, name: string) => void;
   removeHoliday: (date: string) => void;
+  mergeSyncedHolidays: (incoming: Holiday[], syncedYear?: number) => void;
+
+  // Split bill & WA contacts actions
+  saveSplitContact: (
+    input: { name: string; phoneWa: string },
+    existingId?: string
+  ) => SplitContact;
+  deleteSplitContact: (id: string) => void;
+  saveSplitBill: (
+    input: Omit<SplitBillRecord, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>,
+    existingId?: string
+  ) => SplitBillRecord;
+  deleteSplitBill: (id: string) => void;
+  toggleSplitBillParticipantPaid: (billId: string, participantId: string) => void;
+  recordMySplitShareAsExpense: (params: {
+    billId: string;
+    amount: number;
+    title: string;
+    date: string;
+    categoryId: string;
+  }) => Transaction;
 
   // Settings & theme actions
   updateSettings: (patch: Partial<AppSettings>, marksDirty?: boolean) => void;
   toggleTheme: () => void;
   togglePrivacy: () => void;
 
-  // Opt-in sample preview mode
+  // Opt-in sample preview mode & onboarding
+  completeOnboarding: (input: OnboardingCompletionInput) => void;
+  reopenOnboarding: () => void;
   enableSamplePreview: () => void;
   clearSamplePreview: () => void;
 
@@ -230,7 +273,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       state.categories,
       state.holidays,
       state.settings.defaultPayday,
-      todayIso
+      todayIso,
+      state.settings.paydayHolidayPolicy
     );
 
     const summaries: PeriodSummary[] = computed.periods.map((period, idx) => {
@@ -436,6 +480,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [mutateWithDirty, showToast]
   );
 
+  const toggleCategoryActive = useCallback(
+    (id: string) => {
+      const target = state.categories.find((c) => c.id === id);
+      if (!target) return;
+      if (target.isSalaryTrigger && !target.deletedAt) {
+        showToast('Kategori Gaji wajib aktif sebagai penanda periode baru.', 'danger');
+        return;
+      }
+      const turningOn = Boolean(target.deletedAt);
+      mutateWithDirty((prev, nowIso) => {
+        const nextCats = prev.categories.map((c) =>
+          c.id === id
+            ? { ...c, deletedAt: turningOn ? null : nowIso, updatedAt: nowIso }
+            : c
+        );
+        let nextDefault = prev.settings.defaultExpenseCategoryId;
+        if (!turningOn && nextDefault === id) {
+          const fallback = nextCats.find((c) => c.kind === 'expense' && !c.deletedAt);
+          if (fallback) nextDefault = fallback.id;
+        }
+        return {
+          ...prev,
+          categories: nextCats,
+          settings: {
+            ...prev.settings,
+            defaultExpenseCategoryId: nextDefault,
+          },
+        };
+      });
+      triggerLightHaptic();
+      showToast(
+        turningOn
+          ? `Kategori "${target.name}" diaktifkan kembali.`
+          : `Kategori "${target.name}" dinonaktifkan (riwayat lama tetap aman).`,
+        turningOn ? 'success' : 'neutral'
+      );
+    },
+    [mutateWithDirty, showToast, state.categories]
+  );
+
   const setDefaultExpenseCategory = useCallback(
     (categoryId: string) => {
       mutateWithDirty((prev) => ({
@@ -594,6 +678,193 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [mutateWithDirty, showToast]
   );
 
+  const mergeSyncedHolidays = useCallback(
+    (incoming: Holiday[], syncedYear?: number) => {
+      if (incoming.length === 0) return;
+      const yearPrefix = syncedYear ? `${syncedYear}-` : null;
+      mutateWithDirty((prev, nowIso) => {
+        const map = new Map<string, Holiday>();
+        for (const h of prev.holidays) {
+          // If syncing a specific year, drop stale official SKB dates for that year while preserving user custom holidays
+          if (yearPrefix && h.date.startsWith(yearPrefix) && !h.isCustom) {
+            continue;
+          }
+          map.set(h.date, h);
+        }
+        for (const h of incoming) {
+          const existing = map.get(h.date);
+          if (!existing || !existing.isCustom) {
+            map.set(h.date, h);
+          }
+        }
+        return {
+          ...prev,
+          holidays: Array.from(map.values()).sort((a, b) =>
+            a.date.localeCompare(b.date)
+          ),
+          settings: {
+            ...prev.settings,
+            lastHolidaySyncAt: nowIso,
+          },
+        };
+      });
+    },
+    [mutateWithDirty]
+  );
+
+  const saveSplitContact = useCallback(
+    (input: { name: string; phoneWa: string }, existingId?: string): SplitContact => {
+      const nowIso = new Date().toISOString();
+      const id = existingId ?? generateId('wa');
+      let saved!: SplitContact;
+      mutateWithDirty((prev) => {
+        const existing = existingId
+          ? prev.splitContacts.find((c) => c.id === existingId)
+          : undefined;
+        saved = {
+          id,
+          name: input.name.trim(),
+          phoneWa: input.phoneWa.trim(),
+          createdAt: existing?.createdAt ?? nowIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        };
+        const nextList = existing
+          ? prev.splitContacts.map((c) => (c.id === id ? saved : c))
+          : [...prev.splitContacts, saved];
+        return { ...prev, splitContacts: nextList };
+      });
+      triggerLightHaptic();
+      showToast(
+        existingId ? 'Kontak WA diperbarui.' : 'Kontak WA tersimpan.',
+        'success'
+      );
+      return saved;
+    },
+    [mutateWithDirty, showToast]
+  );
+
+  const deleteSplitContact = useCallback(
+    (id: string) => {
+      mutateWithDirty((prev, nowIso) => ({
+        ...prev,
+        splitContacts: prev.splitContacts.map((c) =>
+          c.id === id ? { ...c, deletedAt: nowIso, updatedAt: nowIso } : c
+        ),
+      }));
+      showToast('Kontak WA dihapus.', 'neutral');
+    },
+    [mutateWithDirty, showToast]
+  );
+
+  const saveSplitBill = useCallback(
+    (
+      input: Omit<SplitBillRecord, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>,
+      existingId?: string
+    ): SplitBillRecord => {
+      const nowIso = new Date().toISOString();
+      const id = existingId ?? generateId('sb');
+      let saved!: SplitBillRecord;
+      mutateWithDirty((prev) => {
+        const existing = existingId
+          ? prev.splitBills.find((b) => b.id === existingId)
+          : undefined;
+        saved = {
+          ...input,
+          id,
+          createdAt: existing?.createdAt ?? nowIso,
+          updatedAt: nowIso,
+          deletedAt: null,
+        };
+        const nextList = existing
+          ? prev.splitBills.map((b) => (b.id === id ? saved : b))
+          : [saved, ...prev.splitBills];
+        return { ...prev, splitBills: nextList };
+      });
+      triggerLightHaptic();
+      showToast(
+        existingId ? 'Split Bill diperbarui.' : 'Split Bill disimpan.',
+        'success'
+      );
+      return saved;
+    },
+    [mutateWithDirty, showToast]
+  );
+
+  const deleteSplitBill = useCallback(
+    (id: string) => {
+      mutateWithDirty((prev, nowIso) => ({
+        ...prev,
+        splitBills: prev.splitBills.map((b) =>
+          b.id === id ? { ...b, deletedAt: nowIso, updatedAt: nowIso } : b
+        ),
+      }));
+      showToast('Riwayat Split Bill dihapus.', 'neutral');
+    },
+    [mutateWithDirty, showToast]
+  );
+
+  const toggleSplitBillParticipantPaid = useCallback(
+    (billId: string, participantId: string) => {
+      mutateWithDirty((prev, nowIso) => ({
+        ...prev,
+        splitBills: prev.splitBills.map((b) => {
+          if (b.id !== billId) return b;
+          const exists = b.paidParticipantIds.includes(participantId);
+          return {
+            ...b,
+            paidParticipantIds: exists
+              ? b.paidParticipantIds.filter((pid) => pid !== participantId)
+              : [...b.paidParticipantIds, participantId],
+            updatedAt: nowIso,
+          };
+        }),
+      }));
+      triggerLightHaptic();
+    },
+    [mutateWithDirty]
+  );
+
+  const recordMySplitShareAsExpense = useCallback(
+    (params: {
+      billId: string;
+      amount: number;
+      title: string;
+      date: string;
+      categoryId: string;
+    }): Transaction => {
+      const nowIso = new Date().toISOString();
+      const txId = generateId('tx');
+      const tx: Transaction = {
+        id: txId,
+        type: 'expense',
+        amount: Math.max(1, Math.round(params.amount)),
+        date: params.date,
+        categoryId: params.categoryId,
+        goalId: null,
+        billId: null,
+        billPeriodId: null,
+        note: `Split Bill: ${params.title || 'Patungan'}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      };
+      mutateWithDirty((prev) => ({
+        ...prev,
+        transactions: [...prev.transactions, tx],
+        splitBills: prev.splitBills.map((b) =>
+          b.id === params.billId
+            ? { ...b, myExpenseTxId: txId, updatedAt: nowIso }
+            : b
+        ),
+      }));
+      triggerLightHaptic();
+      showToast('Porsi kamu dicatat ke Pengeluaran.', 'success');
+      return tx;
+    },
+    [mutateWithDirty, showToast]
+  );
+
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>, marksDirty = true) => {
       mutateWithDirty(
@@ -627,6 +898,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     }));
     triggerLightHaptic();
+  }, []);
+
+  const completeOnboarding = useCallback(
+    (input: OnboardingCompletionInput) => {
+      const nowIso = new Date().toISOString();
+      const sample = input.loadSampleAfter ? buildOptInSampleData(todayIso) : null;
+      setState((prev) => ({
+        ...prev,
+        categories: input.categories,
+        transactions: sample ? sample.transactions : prev.transactions,
+        savingsGoals: sample ? sample.savingsGoals : prev.savingsGoals,
+        recurringBills: sample ? sample.recurringBills : prev.recurringBills,
+        settings: {
+          ...prev.settings,
+          onboardingCompleted: true,
+          defaultPayday: input.defaultPayday,
+          paydayHolidayPolicy: input.paydayHolidayPolicy,
+          savingsTargetPercent: input.savingsTargetPercent,
+          savingsTargetBase: input.savingsTargetBase,
+          defaultExpenseCategoryId: input.defaultExpenseCategoryId,
+          backupPreference: input.backupPreference,
+          syncEndpointUrl: input.syncEndpointUrl.trim(),
+          syncKey: input.syncKey.trim(),
+          autoSyncEnabled: input.autoSyncEnabled,
+          isSampleMode: Boolean(input.loadSampleAfter),
+          updatedAt: nowIso,
+        },
+      }));
+      triggerLightHaptic();
+      showToast(
+        input.loadSampleAfter
+          ? 'Pengaturan tersimpan dengan data contoh sementara.'
+          : 'Audit Kehidupan siap digunakan!',
+        'success'
+      );
+    },
+    [showToast, todayIso]
+  );
+
+  const reopenOnboarding = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        onboardingCompleted: false,
+      },
+    }));
   }, []);
 
   const enableSamplePreview = useCallback(() => {
@@ -855,6 +1173,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteTransaction,
     saveCategory,
     deleteCategory,
+    toggleCategoryActive,
     setDefaultExpenseCategory,
     saveSavingsGoal,
     deleteSavingsGoal,
@@ -863,9 +1182,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleBillPaid,
     addCustomHoliday,
     removeHoliday,
+    mergeSyncedHolidays,
+    saveSplitContact,
+    deleteSplitContact,
+    saveSplitBill,
+    deleteSplitBill,
+    toggleSplitBillParticipantPaid,
+    recordMySplitShareAsExpense,
     updateSettings,
     toggleTheme,
     togglePrivacy,
+    completeOnboarding,
+    reopenOnboarding,
     enableSamplePreview,
     clearSamplePreview,
     syncPushNow,

@@ -1,14 +1,15 @@
 /**
  * Audit Kehidupan - Google Apps Script Backend & Web Dashboard
  *
- * Cara konfigurasi rahasia (WAJIB):
- * 1. Buka Project Settings (ikon roda gigi) di editor Apps Script.
- * 2. Pada bagian Script Properties, tambahkan properti:
- *    - SYNC_KEY : isi dengan kata sandi acak yang panjang dan rahasia milikmu sendiri.
- * 3. Jalankan fungsi setupAuditKehidupan() sekali untuk menyiapkan semua tab Sheet.
- * 4. Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
- * 5. Salin URL Web App dan SYNC_KEY tersebut ke menu Pengaturan di aplikasi Android.
+ * Cara pemasangan ringkas (otomatis tanpa atur Script Properties manual):
+ * 1. Buat Google Spreadsheet baru -> menu Ekstensi -> Apps Script.
+ * 2. Tempel file ini ke Code.gs, lalu tambah file HTML bernama "Dashboard" dan tempel Dashboard.html.
+ * 3. Klik Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
+ * 4. Buka URL Web App di browser -> klik tombol "Build Sheet & Create SYNC_KEY Otomatis".
+ * 5. Salin URL Web App dan SYNC_KEY yang tampil ke menu Pengaturan aplikasi Android.
  */
+
+const API_INDONESIA_HOLIDAY_URL = 'https://use.apiindonesia.id/api/v1/libur';
 
 const SHEET_SCHEMAS = {
   Transactions: [
@@ -17,7 +18,7 @@ const SHEET_SCHEMAS = {
   ],
   Categories: [
     'id', 'kind', 'name', 'icon', 'color', 'budgetType', 'budgetValue',
-    'percentageBase', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt',
+    'percentageBase', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
   ],
   SavingsGoals: [
     'id', 'name', 'targetAmount', 'initialSaved', 'targetDate',
@@ -28,6 +29,7 @@ const SHEET_SCHEMAS = {
     'color', 'icon', 'active', 'createdAt', 'updatedAt', 'deletedAt',
   ],
   Holidays: ['date', 'name', 'isCustom', 'deletedAt'],
+  SplitContacts: ['id', 'name', 'phoneWa', 'createdAt', 'updatedAt', 'deletedAt'],
   Periods: [
     'periodId', 'label', 'startDate', 'endDate', 'isActive',
     'totalIncome', 'salaryIncome', 'totalExpense', 'totalSavings',
@@ -92,6 +94,13 @@ function doPost(e) {
       return jsonResponse_(handlePull_());
     }
 
+    if (body.action === 'syncHolidays') {
+      const yr = Number(body.year) || new Date().getFullYear();
+      const includeJoint = body.includeJointLeave !== false;
+      const overrideKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+      return jsonResponse_(syncHolidaysFromApiIndonesia(yr, includeJoint, overrideKey));
+    }
+
     return jsonResponse_({ ok: false, message: 'Aksi tidak dikenal.' });
   } catch (err) {
     return jsonResponse_({
@@ -99,6 +108,132 @@ function doPost(e) {
       message: 'Terjadi kesalahan server: ' + (err && err.message ? err.message : String(err)),
     });
   }
+}
+
+/**
+ * Cek status inisialisasi awal tanpa pernah membocorkan nilai kunci rahasia.
+ */
+function getSetupStatus() {
+  const props = PropertiesService.getScriptProperties();
+  const hasSyncKey = Boolean(props.getProperty('SYNC_KEY'));
+  const hasHolidayKey = Boolean(props.getProperty('API_INDONESIA_KEY'));
+  let webAppUrl = '';
+  try {
+    webAppUrl = ScriptApp.getService().getUrl() || '';
+  } catch (_e) {
+    webAppUrl = '';
+  }
+  return {
+    initialized: hasSyncKey,
+    hasHolidayKey: hasHolidayKey,
+    webAppUrl: webAppUrl,
+  };
+}
+
+/**
+ * Inisialisasi 1-klik dari Dashboard Web saat pertama kali dibuka:
+ * membangun seluruh 8 tab Sheet dan membuat SYNC_KEY otomatis ke Script Properties.
+ * Demi keamanan, fungsi ini otomatis terkunci begitu SYNC_KEY sudah pernah dibuat.
+ */
+function initializeAuditKehidupan(customSyncKey, optionalHolidayKey) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('SYNC_KEY')) {
+      return {
+        ok: false,
+        message: 'SYNC_KEY sudah aktif. Masuk ke Dashboard terlebih dahulu jika ingin mengganti kunci.',
+      };
+    }
+
+    const cleanedCustom = typeof customSyncKey === 'string' ? customSyncKey.trim() : '';
+    if (cleanedCustom && cleanedCustom.length < 8) {
+      return {
+        ok: false,
+        message: 'Kunci kustom minimal 8 karakter agar tetap aman (atau kosongkan untuk dibuat otomatis).',
+      };
+    }
+
+    const generatedKey =
+      cleanedCustom ||
+      'ak_' + Utilities.getUuid().replace(/-/g, '') + Math.floor(1000 + Math.random() * 9000);
+
+    setupAuditKehidupan();
+    props.setProperty('SYNC_KEY', generatedKey);
+
+    const cleanHoliday = typeof optionalHolidayKey === 'string' ? optionalHolidayKey.trim() : '';
+    if (cleanHoliday) {
+      props.setProperty('API_INDONESIA_KEY', cleanHoliday);
+    }
+
+    let webAppUrl = '';
+    try {
+      webAppUrl = ScriptApp.getService().getUrl() || '';
+    } catch (_e) {
+      webAppUrl = '';
+    }
+
+    return {
+      ok: true,
+      syncKey: generatedKey,
+      webAppUrl: webAppUrl,
+      sheetCount: Object.keys(SHEET_SCHEMAS).length,
+      message: '8 tab Google Sheet dan SYNC_KEY berhasil dibuat otomatis.',
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Memperbarui SYNC_KEY (rotasi) atau menyimpan API_INDONESIA_KEY dari dalam Dashboard yang sudah terverifikasi.
+ */
+function updateServerKeys(currentSyncKey, options) {
+  if (!verifySyncKey_(currentSyncKey)) {
+    return {
+      ok: false,
+      message: 'Kunci saat ini tidak valid.',
+    };
+  }
+
+  const opts = options && typeof options === 'object' ? options : {};
+  const props = PropertiesService.getScriptProperties();
+  let activeKey = currentSyncKey;
+
+  if (opts.rotateSyncKey) {
+    const customNext = typeof opts.newSyncKey === 'string' ? opts.newSyncKey.trim() : '';
+    if (customNext && customNext.length < 8) {
+      return { ok: false, message: 'SYNC_KEY baru minimal 8 karakter.' };
+    }
+    activeKey =
+      customNext ||
+      'ak_' + Utilities.getUuid().replace(/-/g, '') + Math.floor(1000 + Math.random() * 9000);
+    props.setProperty('SYNC_KEY', activeKey);
+  }
+
+  if (typeof opts.holidayApiKey === 'string' && opts.holidayApiKey.trim()) {
+    props.setProperty('API_INDONESIA_KEY', opts.holidayApiKey.trim());
+  }
+
+  return {
+    ok: true,
+    syncKey: activeKey,
+    hasHolidayKey: Boolean(props.getProperty('API_INDONESIA_KEY')),
+    message: opts.rotateSyncKey
+      ? 'SYNC_KEY baru berhasil dibuat. Perbarui juga kunci di Pengaturan aplikasi HP.'
+      : 'Pengaturan kunci server berhasil diperbarui.',
+  };
+}
+
+/**
+ * Trigger sinkronisasi hari libur SKB 3 Menteri dari dalam Dashboard yang sudah terbuka.
+ */
+function runDashboardHolidaySync(currentSyncKey, year, includeJointLeave) {
+  if (!verifySyncKey_(currentSyncKey)) {
+    return { ok: false, message: 'Sesi kunci tidak valid.' };
+  }
+  return syncHolidaysFromApiIndonesia(year, includeJointLeave !== false, '');
 }
 
 /**
@@ -173,6 +308,16 @@ function handlePush_(payload) {
       'date',
       null
     );
+
+    if (Array.isArray(payload.splitContacts)) {
+      upsertByKey_(
+        ensureSheetWithHeader_(ss, 'SplitContacts', SHEET_SCHEMAS.SplitContacts),
+        SHEET_SCHEMAS.SplitContacts,
+        payload.splitContacts,
+        'id',
+        'updatedAt'
+      );
+    }
 
     if (Array.isArray(payload.materializedPeriods)) {
       replaceSheetRows_(
@@ -267,6 +412,7 @@ function readFullPayloadFromSheets_(ss) {
       createdAt: String(r.createdAt || ''),
       updatedAt: String(r.updatedAt || ''),
       deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+      keywords: parseKeywordsField_(r.keywords),
     };
   });
 
@@ -319,6 +465,20 @@ function readFullPayloadFromSheets_(ss) {
     };
   });
 
+  const splitContactRows = readObjectsFromSheet_(
+    ensureSheetWithHeader_(ss, 'SplitContacts', SHEET_SCHEMAS.SplitContacts),
+    SHEET_SCHEMAS.SplitContacts
+  ).map(function (r) {
+    return {
+      id: String(r.id || ''),
+      name: String(r.name || ''),
+      phoneWa: String(r.phoneWa || ''),
+      createdAt: String(r.createdAt || ''),
+      updatedAt: String(r.updatedAt || ''),
+      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+    };
+  });
+
   const periodRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'Periods', SHEET_SCHEMAS.Periods),
     SHEET_SCHEMAS.Periods
@@ -359,6 +519,7 @@ function readFullPayloadFromSheets_(ss) {
     savingsGoals: goalRows,
     recurringBills: billRows,
     holidays: holidayRows,
+    splitContacts: splitContactRows,
     materializedPeriods: periodRows,
     settings: settings,
   };
@@ -372,6 +533,9 @@ function ensureSheetWithHeader_(ss, sheetName, columns) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
     sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, columns.length).setFontWeight('bold');
+  } else if (sheet.getLastColumn() < columns.length) {
+    sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
     sheet.getRange(1, 1, 1, columns.length).setFontWeight('bold');
   }
   return sheet;
@@ -409,7 +573,9 @@ function upsertByKey_(sheet, columns, incomingItems, keyField, updatedAtField) {
     const obj = map[k];
     return columns.map(function (col) {
       const val = obj[col];
-      return val === null || val === undefined ? '' : val;
+      if (val === null || val === undefined) return '';
+      if (Array.isArray(val)) return JSON.stringify(val);
+      return val;
     });
   });
 
@@ -496,6 +662,113 @@ function formatDateValue_(v) {
 
 function toBool_(v) {
   return v === true || v === 'TRUE' || v === 'true' || v === 1;
+}
+
+function parseKeywordsField_(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map(String);
+  try {
+    const parsed = JSON.parse(String(val));
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch (_e) {
+    return String(val)
+      .split(',')
+      .map(function (s) {
+        return s.trim();
+      })
+      .filter(Boolean);
+  }
+}
+
+/**
+ * Mengambil jadwal hari libur nasional & cuti bersama resmi (SKB 3 Menteri)
+ * dari https://docs.apiindonesia.id/#hari-libur dan menyimpannya ke tab Holidays.
+ * Bisa dijalankan manual, terjadwal tahunan via Trigger, atau dipanggil dari aplikasi HP.
+ */
+function syncHolidaysFromApiIndonesia(year, includeJointLeave, overrideApiKey) {
+  const targetYear = Number(year) || new Date().getFullYear();
+  const includeJoint = includeJointLeave !== false;
+  const key =
+    (overrideApiKey && String(overrideApiKey).trim()) ||
+    PropertiesService.getScriptProperties().getProperty('API_INDONESIA_KEY');
+
+  if (!key) {
+    return {
+      ok: false,
+      message: 'API_INDONESIA_KEY belum diatur di Script Properties Apps Script.',
+      holidays: [],
+    };
+  }
+
+  const url = API_INDONESIA_HOLIDAY_URL + '?tahun=' + encodeURIComponent(String(targetYear));
+  const res = UrlFetchApp.fetch(url, {
+    method: 'get',
+    headers: {
+      'x-api-key': key,
+      Accept: 'application/json',
+    },
+    muteHttpExceptions: true,
+  });
+
+  const code = res.getResponseCode();
+  if (code < 200 || code >= 300) {
+    return {
+      ok: false,
+      message:
+        code === 401 || code === 403
+          ? 'API Key apiindonesia.id ditolak oleh server.'
+          : 'Gagal mengambil data libur dari apiindonesia.id (HTTP ' + code + ').',
+      holidays: [],
+    };
+  }
+
+  const body = JSON.parse(res.getContentText());
+  const rawList = Array.isArray(body && body.data) ? body.data : [];
+  const holidays = [];
+  const seen = {};
+
+  rawList.forEach(function (item) {
+    if (!item || !item.date || !item.name) return;
+    const iso = String(item.date).slice(0, 10);
+    if (seen[iso]) return;
+    const isJoint = item.is_joint_leave === 1 || item.is_joint_leave === true;
+    if (isJoint && !includeJoint) return;
+    const cleanName = String(item.name).trim();
+    const label =
+      isJoint && cleanName.toLowerCase().indexOf('cuti bersama') === -1
+        ? cleanName + ' (Cuti Bersama)'
+        : cleanName;
+    seen[iso] = true;
+    holidays.push({
+      date: iso,
+      name: label,
+      isCustom: false,
+      deletedAt: null,
+    });
+  });
+
+  if (holidays.length === 0) {
+    return {
+      ok: false,
+      message: 'Belum ada data hari libur dari apiindonesia.id untuk tahun ' + targetYear + '.',
+      holidays: [],
+    };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  upsertByKey_(
+    ensureSheetWithHeader_(ss, 'Holidays', SHEET_SCHEMAS.Holidays),
+    SHEET_SCHEMAS.Holidays,
+    holidays,
+    'date',
+    null
+  );
+
+  return {
+    ok: true,
+    message: holidays.length + ' tanggal libur tahun ' + targetYear + ' berhasil diperbarui via Apps Script.',
+    holidays: holidays,
+  };
 }
 
 function jsonResponse_(obj) {

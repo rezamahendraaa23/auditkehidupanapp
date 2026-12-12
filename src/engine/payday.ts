@@ -1,4 +1,10 @@
-import type { Category, Holiday, PaydayPeriod, Transaction } from '../types/finance';
+import type {
+  Category,
+  Holiday,
+  PaydayHolidayPolicy,
+  PaydayPeriod,
+  Transaction,
+} from '../types/finance';
 import {
   addDaysIso,
   daysInMonth,
@@ -25,13 +31,14 @@ export function buildHolidayMap(holidays: Holiday[]): Map<string, string> {
   return map;
 }
 
-// Resolves payday for a given year/month: defaults to day 28 (clamped to month length)
-// and rolls backward to the previous working day if it falls on weekend or national holiday.
+// Resolves payday for a given year/month using the user's chosen holiday policy:
+// previous_workday (default), next_workday, or exact (no shift).
 export function getAdjustedPaydayForMonth(
   year: number,
   monthIndexZeroBased: number,
   defaultPayday: number,
-  holidayMap: Map<string, string>
+  holidayMap: Map<string, string>,
+  policy: PaydayHolidayPolicy = 'previous_workday'
 ): AdjustedPaydayResult {
   const clampedDay = Math.min(
     Math.max(1, Math.floor(defaultPayday)),
@@ -39,10 +46,19 @@ export function getAdjustedPaydayForMonth(
   );
   const nominalDate = `${year}-${String(monthIndexZeroBased + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 
+  if (policy === 'exact') {
+    return {
+      nominalDate,
+      effectiveDate: nominalDate,
+      adjusted: false,
+      reason: null,
+    };
+  }
+
+  const step = policy === 'next_workday' ? 1 : -1;
   let current = nominalDate;
   const reasons: string[] = [];
 
-  // Guard at 15 days backward to avoid infinite loops if someone marks an entire month as holidays
   for (let i = 0; i < 15; i += 1) {
     const dt = parseIsoDate(current);
     const dow = dt.getDay();
@@ -50,17 +66,17 @@ export function getAdjustedPaydayForMonth(
 
     if (dow === 0) {
       reasons.push('Minggu');
-      current = addDaysIso(current, -1);
+      current = addDaysIso(current, step);
       continue;
     }
     if (dow === 6) {
       reasons.push('Sabtu');
-      current = addDaysIso(current, -1);
+      current = addDaysIso(current, step);
       continue;
     }
     if (holidayName) {
       reasons.push(holidayName);
-      current = addDaysIso(current, -1);
+      current = addDaysIso(current, step);
       continue;
     }
     break;
@@ -68,12 +84,13 @@ export function getAdjustedPaydayForMonth(
 
   const adjusted = current !== nominalDate;
   const uniqueReasons = Array.from(new Set(reasons));
+  const verb = policy === 'next_workday' ? 'Dimajukan' : 'Dimundurkan';
   return {
     nominalDate,
     effectiveDate: current,
     adjusted,
     reason: adjusted
-      ? `Dimundurkan dari tgl ${clampedDay} (${uniqueReasons.join(', ')})`
+      ? `${verb} dari tgl ${clampedDay} (${uniqueReasons.join(', ')})`
       : null,
   };
 }
@@ -81,17 +98,21 @@ export function getAdjustedPaydayForMonth(
 export function getNextEstimatedPaydayAfter(
   startDateIso: string,
   defaultPayday: number,
-  holidayMap: Map<string, string>
+  holidayMap: Map<string, string>,
+  policy: PaydayHolidayPolicy = 'previous_workday'
 ): AdjustedPaydayResult {
   const startDt = parseIsoDate(startDateIso);
   let year = startDt.getFullYear();
   let month = startDt.getMonth();
 
-  // Inspect current month and next two months to find the first adjusted payday
-  // that is at least 14 days after the current cycle start (prevents same-month edge wrap
-  // when salary arrives early on e.g. the 25th due to holidays).
   for (let step = 0; step < 3; step += 1) {
-    const candidate = getAdjustedPaydayForMonth(year, month, defaultPayday, holidayMap);
+    const candidate = getAdjustedPaydayForMonth(
+      year,
+      month,
+      defaultPayday,
+      holidayMap,
+      policy
+    );
     if (diffDaysIso(startDateIso, candidate.effectiveDate) >= 14) {
       return candidate;
     }
@@ -102,20 +123,22 @@ export function getNextEstimatedPaydayAfter(
     }
   }
 
-  return getAdjustedPaydayForMonth(year, month, defaultPayday, holidayMap);
+  return getAdjustedPaydayForMonth(year, month, defaultPayday, holidayMap, policy);
 }
 
 export function getMostRecentDefaultPaydayOnOrBefore(
   referenceDateIso: string,
   defaultPayday: number,
-  holidayMap: Map<string, string>
+  holidayMap: Map<string, string>,
+  policy: PaydayHolidayPolicy = 'previous_workday'
 ): AdjustedPaydayResult {
   const refDt = parseIsoDate(referenceDateIso);
   const currentMonth = getAdjustedPaydayForMonth(
     refDt.getFullYear(),
     refDt.getMonth(),
     defaultPayday,
-    holidayMap
+    holidayMap,
+    policy
   );
   if (currentMonth.effectiveDate <= referenceDateIso) {
     return currentMonth;
@@ -125,7 +148,8 @@ export function getMostRecentDefaultPaydayOnOrBefore(
     prevMonthDate.getFullYear(),
     prevMonthDate.getMonth(),
     defaultPayday,
-    holidayMap
+    holidayMap,
+    policy
   );
 }
 
@@ -141,14 +165,13 @@ export interface ComputedPeriodsResult {
   activePeriodId: string;
 }
 
-// Deterministically derives all payday periods from live transactions.
-// Editing or deleting ANY transaction (including a Gaji entry) cleanly recalculates periods.
 export function computePaydayPeriods(
   allTransactions: Transaction[],
   categories: Category[],
   holidays: Holiday[],
   defaultPayday: number,
-  todayIso: string = toLocalDateIso()
+  todayIso: string = toLocalDateIso(),
+  policy: PaydayHolidayPolicy = 'previous_workday'
 ): ComputedPeriodsResult {
   const holidayMap = buildHolidayMap(holidays);
   const salaryCategoryIds = new Set(
@@ -156,7 +179,6 @@ export function computePaydayPeriods(
       .filter((c) => c.kind === 'income' && c.isSalaryTrigger && !c.deletedAt)
       .map((c) => c.id)
   );
-  // Fallback safety if user archived all salary categories
   if (salaryCategoryIds.size === 0) {
     salaryCategoryIds.add('inc_gaji');
   }
@@ -173,17 +195,18 @@ export function computePaydayPeriods(
   const periods: PaydayPeriod[] = [];
   const transactionsByPeriod = new Map<string, Transaction[]>();
 
-  // Case 1: No Gaji recorded yet -> fallback automatic period based on adjusted 28th
   if (salaryTriggers.length === 0) {
     const startInfo = getMostRecentDefaultPaydayOnOrBefore(
       todayIso,
       defaultPayday,
-      holidayMap
+      holidayMap,
+      policy
     );
     const nextInfo = getNextEstimatedPaydayAfter(
       startInfo.effectiveDate,
       defaultPayday,
-      holidayMap
+      holidayMap,
+      policy
     );
     const endIso = addDaysIso(nextInfo.effectiveDate, -1);
     const totalDays = Math.max(1, diffDaysIso(startInfo.effectiveDate, nextInfo.effectiveDate));
@@ -213,8 +236,6 @@ export function computePaydayPeriods(
     return { periods, transactionsByPeriod, activePeriodId: fallbackId };
   }
 
-  // Case 2: One or more Gaji transactions exist.
-  // Transactions strictly before the first Gaji belong to an automatic pre-salary period.
   const firstSalary = salaryTriggers[0];
   const preSalaryTxs = activeTxs.filter(
     (t) => compareTxChronological(t, firstSalary) < 0
@@ -225,7 +246,8 @@ export function computePaydayPeriods(
     const preStart = getMostRecentDefaultPaydayOnOrBefore(
       earliestTxDate,
       defaultPayday,
-      holidayMap
+      holidayMap,
+      policy
     ).effectiveDate;
     const preEnd = addDaysIso(firstSalary.date, -1);
     const safeStart = preStart <= preEnd ? preStart : earliestTxDate;
@@ -249,7 +271,6 @@ export function computePaydayPeriods(
     transactionsByPeriod.set(preId, preSalaryTxs);
   }
 
-  // Build one period per Gaji trigger transaction
   for (let i = 0; i < salaryTriggers.length; i += 1) {
     const trigger = salaryTriggers[i];
     const nextTrigger = salaryTriggers[i + 1] ?? null;
@@ -258,7 +279,8 @@ export function computePaydayPeriods(
     const nextEstimate = getNextEstimatedPaydayAfter(
       trigger.date,
       defaultPayday,
-      holidayMap
+      holidayMap,
+      policy
     );
 
     const endDate = nextTrigger
@@ -295,7 +317,8 @@ export function computePaydayPeriods(
       isActive,
       triggerTransactionId: trigger.id,
       nextEstimatedPayday: nextTrigger ? nextTrigger.date : nextEstimate.effectiveDate,
-      nextPaydayAdjustedFrom: !nextTrigger && nextEstimate.adjusted ? nextEstimate.nominalDate : null,
+      nextPaydayAdjustedFrom:
+        !nextTrigger && nextEstimate.adjusted ? nextEstimate.nominalDate : null,
       nextPaydayReason: !nextTrigger ? nextEstimate.reason : null,
       totalDays,
       elapsedDays,

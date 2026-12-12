@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import type { IconName } from '../../types/finance';
-import { AppIcon } from '../icons/Icons';
+import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
+import { BrandBillBadge } from '../icons/BrandBillBadge';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 
 interface StackedPassCardProps {
@@ -10,6 +11,8 @@ interface StackedPassCardProps {
   badgeText: string;
   color: string;
   icon: IconName;
+  brandKey?: string;
+  customLogoDataUrl?: string;
   index: number;
   muted?: boolean;
   expanded: boolean;
@@ -20,15 +23,15 @@ interface StackedPassCardProps {
   progressPercent?: number;
 }
 
-// Rich 3D enamel gradients mapped to every verified WCAG AA pass color (>= 4.5:1 white text)
+// Restrained matte 2-stop vertical tones (authentic Apple Wallet pass feel, no AI gloss)
 const PASS_GRADIENTS: Record<string, string> = {
-  '#157A4C': 'linear-gradient(135deg, #1E9E63 0%, #147649 52%, #0C5433 100%)',
-  '#B82535': 'linear-gradient(135deg, #DC3548 0%, #B42333 52%, #821723 100%)',
-  '#1958B8': 'linear-gradient(135deg, #2974E3 0%, #1856B4 52%, #103C82 100%)',
-  '#B34B1D': 'linear-gradient(135deg, #D9612A 0%, #B0491C 52%, #803312 100%)',
-  '#0F6E7A': 'linear-gradient(135deg, #1994A3 0%, #0F6C78 52%, #094D56 100%)',
-  '#8F2D5E': 'linear-gradient(135deg, #B53B78 0%, #8C2B5C 52%, #631C40 100%)',
-  '#2B2E38': 'linear-gradient(135deg, #3A3E4C 0%, #282B35 55%, #1A1C23 100%)',
+  '#157A4C': 'linear-gradient(180deg, #168552 0%, #116B41 100%)',
+  '#B82535': 'linear-gradient(180deg, #C72636 0%, #A61C2B 100%)',
+  '#1958B8': 'linear-gradient(180deg, #1A62CC 0%, #144FA8 100%)',
+  '#B34B1D': 'linear-gradient(180deg, #C94D1E 0%, #A63C14 100%)',
+  '#0F6E7A': 'linear-gradient(180deg, #107F8C 0%, #0C6570 100%)',
+  '#8F2D5E': 'linear-gradient(180deg, #9C3166 0%, #7D2450 100%)',
+  '#2B2E38': 'linear-gradient(180deg, #2D303A 0%, #22252E 100%)',
 };
 
 // Sleek 3D overlapping Apple-Wallet pass deck (References 1 & 7).
@@ -40,6 +43,8 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
   badgeText,
   color,
   icon,
+  brandKey,
+  customLogoDataUrl,
   index,
   muted = false,
   expanded,
@@ -97,6 +102,7 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
       if (dragX >= 56 && onActionClick) {
+        triggerActionHaptic();
         onActionClick();
       }
       setDragX(0);
@@ -146,27 +152,24 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
               : '0 -8px 22px rgba(0,0,0,0.44), 0 10px 24px rgba(0,0,0,0.28), inset 0 1.5px 0 rgba(255,255,255,0.32)',
         }}
       >
-        {/* Subtle 3D glossy diagonal light sheen */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(120deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.14) 100%)',
-          }}
-        />
-
         {/* Sleek single-band pass header (matching exact proportions of References 1 & 7) */}
         <button
           type="button"
-          onClick={onToggleExpand}
+          onClick={() => {
+            triggerKeyHaptic();
+            onToggleExpand();
+          }}
           aria-expanded={expanded}
           className="relative z-10 flex w-full items-center justify-between gap-3 px-4 pb-5 pt-4 text-left"
         >
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-white/25 bg-white/18 text-white shadow-sm backdrop-blur-xs">
-              <AppIcon name={icon} size={21} />
-            </div>
+            <BrandBillBadge
+              title={title}
+              icon={icon}
+              brandKey={brandKey}
+              customLogoDataUrl={customLogoDataUrl}
+              size={44}
+            />
             <div className="min-w-0">
               <div className="truncate font-display text-[16px] font-bold leading-snug text-white">
                 {title}

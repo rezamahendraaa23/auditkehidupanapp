@@ -9,3 +9,5 @@ android/local.properties
 android/captures
 android/.idea
 android-release/*.apk
+*.xlsx
+*.xls

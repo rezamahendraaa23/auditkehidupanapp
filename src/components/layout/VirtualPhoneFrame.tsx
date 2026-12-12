@@ -17,6 +17,7 @@ export const VirtualPhoneFrame: React.FC<VirtualPhoneFrameProps> = ({
     state,
     toggleTheme,
     togglePrivacy,
+    reopenOnboarding,
     enableSamplePreview,
     clearSamplePreview,
   } = useAppStore();
@@ -155,6 +156,19 @@ export const VirtualPhoneFrame: React.FC<VirtualPhoneFrameProps> = ({
                 ? 'Tampilkan Nominal'
                 : 'Uji Mode Privasi'}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={reopenOnboarding}
+            className="pressable flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--bg-surface-2)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <span>Uji Onboarding Awal</span>
           </button>
 
           <button

@@ -27,7 +27,13 @@ interface IconProps {
     | 'star'
     | 'backspace'
     | 'grid-heat'
-    | 'sigma';
+    | 'sigma'
+    | 'mic'
+    | 'layers'
+    | 'camera'
+    | 'users'
+    | 'send'
+    | 'copy';
   size?: number;
   className?: string;
   filled?: boolean;
@@ -307,6 +313,52 @@ export const AppIcon: React.FC<IconProps> = ({
       return (
         <svg {...common}>
           <path d="M18 5H7l6 7-6 7h11" strokeWidth={2.2} />
+        </svg>
+      );
+    case 'mic':
+      return (
+        <svg {...common}>
+          <rect x="9" y="3" width="6" height="11" rx="3" fill={fillSoft} fillOpacity={0.28} />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+          <path d="M12 18v3M9 21h6" />
+        </svg>
+      );
+    case 'layers':
+      return (
+        <svg {...common}>
+          <path d="m12 3 9 4.8-9 4.8-9-4.8L12 3Z" fill={fillSoft} fillOpacity={0.25} />
+          <path d="m3 12.2 9 4.8 9-4.8" />
+          <path d="m3 16.5 9 4.8 9-4.8" />
+        </svg>
+      );
+    case 'camera':
+      return (
+        <svg {...common}>
+          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-9Z" fill={fillSoft} fillOpacity={softOpacity} />
+          <circle cx="12" cy="13" r="3.4" fill={fillSoft} fillOpacity={0.28} />
+        </svg>
+      );
+    case 'users':
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="8.5" r="3" fill={fillSoft} fillOpacity={0.26} />
+          <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+          <circle cx="16.5" cy="9.5" r="2.3" />
+          <path d="M16.5 14a4.2 4.2 0 0 1 4 4.5" />
+        </svg>
+      );
+    case 'send':
+      return (
+        <svg {...common}>
+          <path d="M21 3 10 14" />
+          <path d="m21 3-6.5 18-3.5-7-7-3.5L21 3Z" fill={fillSoft} fillOpacity={0.22} />
+        </svg>
+      );
+    case 'copy':
+      return (
+        <svg {...common}>
+          <rect x="9" y="9" width="11" height="11" rx="2.2" fill={fillSoft} fillOpacity={softOpacity} />
+          <path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" />
         </svg>
       );
   }

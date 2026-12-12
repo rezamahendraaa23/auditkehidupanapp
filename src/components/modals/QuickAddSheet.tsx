@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
+import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
+import { parseIndonesianVoiceInput } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -113,10 +115,122 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
+  // Voice Note (VN) + Smart Text-Shortcut state
+  const [voiceInput, setVoiceInput] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  const applySmartTranscript = (rawText: string) => {
+    const clean = rawText.trim();
+    if (!clean) return;
+    const parsed = parseIndonesianVoiceInput(
+      clean,
+      state.categories,
+      state.savingsGoals,
+      state.settings.defaultExpenseCategoryId
+    );
+    setTxType(parsed.type);
+    if (parsed.amount > 0) setExpr(String(parsed.amount));
+    if (parsed.type === 'saving') {
+      setCategoryId('sav_tabungan');
+      setGoalId(parsed.goalId);
+    } else {
+      setCategoryId(parsed.categoryId);
+      setGoalId(null);
+    }
+    if (parsed.note) setNote(parsed.note);
+    setErrorMsg(null);
+
+    const matchedCatName =
+      parsed.type === 'saving'
+        ? 'Tabungan'
+        : state.categories.find((c) => c.id === parsed.categoryId)?.name ??
+          'Kategori';
+    setVoiceFeedback(
+      parsed.matchedKeyword
+        ? `Cocok "${parsed.matchedKeyword}" -> ${matchedCatName}${parsed.amount > 0 ? ` (${formatRupiah(parsed.amount)})` : ''}`
+        : `Masuk ke ${matchedCatName}${parsed.amount > 0 ? ` (${formatRupiah(parsed.amount)})` : ''}`
+    );
+  };
+
+  const handleToggleVoice = () => {
+    triggerActionHaptic();
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    type SpeechRecCtor = new () => {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: (ev: {
+        results: ArrayLike<ArrayLike<{ transcript: string }>>;
+      }) => void;
+      onerror: (ev: { error?: string }) => void;
+      onend: () => void;
+      start: () => void;
+      stop: () => void;
+    };
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecCtor;
+      webkitSpeechRecognition?: SpeechRecCtor;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setVoiceFeedback(
+        'Mikrofon VN belum didukung browser ini. Ketik cepat misal "parkir 2rb" lalu tekan OK.'
+      );
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'id-ID';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript ?? '';
+        if (transcript) {
+          setVoiceInput(transcript);
+          applySmartTranscript(transcript);
+        }
+      };
+      rec.onerror = (ev) => {
+        setIsListening(false);
+        setVoiceFeedback(
+          ev.error === 'not-allowed'
+            ? 'Izin mikrofon ditolak. Aktifkan izin mikrofon atau ketik cepat "parkir 2rb".'
+            : 'Suara kurang jelas atau offline. Coba ucapkan lagi atau ketik cepat.'
+        );
+      };
+      rec.onend = () => {
+        setIsListening(false);
+      };
+      recognitionRef.current = rec;
+      setIsListening(true);
+      setVoiceFeedback('Mendengarkan... ucapkan misal "parkir 2rb" atau "kopi 25 ribu"');
+      rec.start();
+    } catch {
+      setIsListening(false);
+      setVoiceFeedback('Gagal memulai mikrofon. Ketik cepat misal "parkir 2rb".');
+    }
+  };
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
     setErrorMsg(null);
     setConfirmDeleteOpen(false);
+    setVoiceInput('');
+    setVoiceFeedback(null);
     if (editing) {
       setTxType(editing.type);
       setExpr(String(editing.amount));
@@ -178,6 +292,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     txType === 'income' && Boolean(selectedIncomeCategory?.isSalaryTrigger);
 
   const handleSwitchType = (nextType: TransactionType) => {
+    triggerKeyHaptic();
     setTxType(nextType);
     setErrorMsg(null);
     if (nextType === 'expense') {
@@ -197,6 +312,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   };
 
   const handleKeypad = (key: string) => {
+    triggerKeyHaptic();
     setErrorMsg(null);
     if (key === 'C') {
       setExpr('');
@@ -223,6 +339,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   };
 
   const handlePresetAdd = (delta: number) => {
+    triggerKeyHaptic();
     setErrorMsg(null);
     const next = computedAmount + delta;
     setExpr(String(next));
@@ -230,6 +347,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    triggerActionHaptic();
     const finalAmount = evaluateSimpleExpression(expr);
     if (finalAmount <= 0) {
       setErrorMsg('Masukkan nominal lebih dari Rp0 terlebih dahulu.');
@@ -274,7 +392,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[94dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="animate-sheet flex max-h-[92%] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -282,7 +400,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
         }}
       >
         {/* Top handle + header */}
-        <div className="flex items-center justify-between px-4 pb-2 pt-3">
+        <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3">
           <h2 id="quick-add-title" className="font-display text-lg font-bold">
             {editing ? 'Ubah Transaksi' : 'Catat Transaksi'}
           </h2>
@@ -428,7 +546,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategoryId(cat.id)}
+                      onClick={() => {
+                        triggerKeyHaptic();
+                        setCategoryId(cat.id);
+                      }}
                       className="pressable flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors"
                       style={
                         selected
@@ -571,7 +692,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                 <button
                   key={qn}
                   type="button"
-                  onClick={() => setNote(qn)}
+                  onClick={() => {
+                    triggerKeyHaptic();
+                    setNote(qn);
+                  }}
                   className="pressable min-h-[34px] shrink-0 rounded-full border px-2.5 text-[11px] font-medium"
                   style={{
                     backgroundColor:
@@ -587,17 +711,15 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             </div>
           )}
 
-          {/* Built-in one-handed mini calculator keypad */}
-          <div className="mt-3 grid grid-cols-4 gap-1.5">
+          {/* Large, clean 3-column phone numpad with per-tap haptic vibration (fits 4 rows cleanly) */}
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
             {[
-              '7', '8', '9', '/',
-              '4', '5', '6', '*',
-              '1', '2', '3', '-',
-              '000', '0', 'BS', '+',
+              '1', '2', '3',
+              '4', '5', '6',
+              '7', '8', '9',
+              '000', '0', 'BS',
             ].map((k) => {
-              const isOp = ['/', '*', '-', '+'].includes(k);
-              const display =
-                k === '/' ? '÷' : k === '*' ? '×' : k === 'BS' ? '' : k;
+              const isAction = k === 'BS' || k === '000';
               return (
                 <button
                   key={k}
@@ -606,84 +728,164 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   aria-label={
                     k === 'BS'
                       ? 'Hapus satu digit'
-                      : k === '/'
-                        ? 'Bagi'
-                        : k === '*'
-                          ? 'Kali'
-                          : k === '-'
-                            ? 'Kurang'
-                            : k === '+'
-                              ? 'Tambah'
-                              : `Angka ${k}`
+                      : k === '000'
+                        ? 'Tambah tiga nol ribu'
+                        : `Angka ${k}`
                   }
-                  className="pressable num-tabular flex min-h-[46px] items-center justify-center rounded-xl border text-base font-semibold"
+                  className="pressable num-tabular flex min-h-[48px] items-center justify-center rounded-2xl border text-[20px] font-bold"
                   style={{
-                    backgroundColor: isOp
+                    backgroundColor: isAction
                       ? 'var(--bg-surface-3)'
                       : 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
                     color: 'var(--text-primary)',
                   }}
                 >
-                  {k === 'BS' ? <AppIcon name="backspace" size={18} /> : display}
+                  {k === 'BS' ? (
+                    <AppIcon name="backspace" size={21} />
+                  ) : k === '000' ? (
+                    <span className="text-base font-bold tracking-tight">000</span>
+                  ) : (
+                    k
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Sticky submit footer */}
+        {/* Sticky one-handed bottom thumb dock: Smart Text + Submit + VN Mic */}
         <div
-          className="flex gap-2 border-t px-4 py-3"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="shrink-0 space-y-2 border-t px-4 py-2.5"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
-          {hasOperator ? (
-            <button
-              type="button"
-              onClick={() => handleKeypad('=')}
-              className="pressable min-h-[48px] w-16 rounded-xl border text-lg font-bold"
-              style={{
-                backgroundColor: 'var(--bg-surface-2)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-              aria-label="Hitung hasil kalkulator"
-            >
-              =
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleKeypad('C')}
-              className="pressable min-h-[48px] w-16 rounded-xl border text-sm font-semibold"
-              style={{
-                backgroundColor: 'var(--bg-surface-2)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              Reset
-            </button>
+          {!editing && (
+            <div className="space-y-1.5">
+              {voiceFeedback && (
+                <div
+                  role="status"
+                  className="rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: isListening
+                      ? 'var(--danger-bg)'
+                      : 'var(--safe-bg)',
+                    color: isListening ? 'var(--danger-fg)' : 'var(--safe-fg)',
+                  }}
+                >
+                  {voiceFeedback}
+                </div>
+              )}
+              <div
+                className="flex items-center gap-1.5 rounded-xl border px-2.5 py-1"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: isListening
+                    ? 'var(--danger-fg)'
+                    : 'var(--border-subtle)',
+                }}
+              >
+                <input
+                  type="text"
+                  value={voiceInput}
+                  onChange={(e) => setVoiceInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applySmartTranscript(voiceInput);
+                    }
+                  }}
+                  placeholder='Ketik cepat atau tekan VN: "parkir 2rb", "kopi 25rb"'
+                  aria-label="Input cepat suara atau teks"
+                  className="min-h-[34px] flex-1 bg-transparent text-xs outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
+                {voiceInput.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => applySmartTranscript(voiceInput)}
+                    className="pressable shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: 'var(--fab-bg)',
+                      color: 'var(--fab-fg)',
+                    }}
+                  >
+                    Terapkan
+                  </button>
+                )}
+              </div>
+            </div>
           )}
 
-          <button
-            type="submit"
-            className="pressable min-h-[48px] flex-1 rounded-xl text-sm font-bold"
-            style={{
-              backgroundColor: 'var(--fab-bg)',
-              color: 'var(--fab-fg)',
-            }}
-          >
-            {editing
-              ? 'Simpan Perubahan'
-              : txType === 'expense'
-                ? 'Simpan Pengeluaran'
-                : txType === 'income'
-                  ? willTriggerNewPeriod
-                    ? 'Catat Gaji & Mulai Periode Baru'
-                    : 'Simpan Pemasukan'
-                  : 'Simpan ke Tabungan'}
-          </button>
+          <div className="flex gap-2">
+            {hasOperator ? (
+              <button
+                type="button"
+                onClick={() => handleKeypad('=')}
+                className="pressable min-h-[48px] w-14 shrink-0 rounded-xl border text-lg font-bold"
+                style={{
+                  backgroundColor: 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+                aria-label="Hitung hasil kalkulator"
+              >
+                =
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleKeypad('C')}
+                className="pressable min-h-[48px] w-14 shrink-0 rounded-xl border text-xs font-semibold"
+                style={{
+                  backgroundColor: 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                Reset
+              </button>
+            )}
+
+            <button
+              type="submit"
+              className="pressable min-h-[48px] flex-1 rounded-xl px-3 text-sm font-bold"
+              style={{
+                backgroundColor: 'var(--fab-bg)',
+                color: 'var(--fab-fg)',
+              }}
+            >
+              {editing
+                ? 'Simpan Perubahan'
+                : txType === 'expense'
+                  ? 'Simpan Pengeluaran'
+                  : txType === 'income'
+                    ? willTriggerNewPeriod
+                      ? 'Catat Gaji & Periode Baru'
+                      : 'Simpan Pemasukan'
+                    : 'Simpan ke Tabungan'}
+            </button>
+
+            {!editing && (
+              <button
+                type="button"
+                onClick={handleToggleVoice}
+                aria-label={
+                  isListening ? 'Hentikan rekam suara' : 'Catat lewat suara VN'
+                }
+                aria-pressed={isListening}
+                className="pressable flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-white shadow-sm transition-colors"
+                style={{
+                  backgroundColor: isListening ? '#BE123C' : '#157A4C',
+                }}
+              >
+                <AppIcon name="mic" size={17} />
+                <span>{isListening ? 'Stop' : 'VN'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </form>
 
