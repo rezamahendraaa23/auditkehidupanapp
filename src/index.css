@@ -9,7 +9,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Dark Obsidian Theme (Default — calibrated directly to references 4, 5, 6, 7) */
+/* Dark Obsidian Theme (Default, calibrated directly to references 4, 5, 6, 7) */
 html.dark {
   color-scheme: dark;
   --bg-canvas: #050507;

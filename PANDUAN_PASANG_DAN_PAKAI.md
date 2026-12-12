@@ -1,4 +1,4 @@
-# Panduan Pasang & Cara Pakai — Audit Kehidupan
+# Panduan Pasang & Cara Pakai: Audit Kehidupan
 
 Panduan singkat ini menjelaskan cara memasang aplikasi Android **Audit Kehidupan**, cara memakainya sehari-hari, serta cara menghubungkan cadangan ke **Google Sheet + Dashboard Web (Apps Script)** tanpa menyimpan rahasia di dalam aplikasi.
 
