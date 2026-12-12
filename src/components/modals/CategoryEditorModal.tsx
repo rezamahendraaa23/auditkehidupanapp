@@ -53,6 +53,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
   const [budgetType, setBudgetType] = useState<BudgetType>('fixed');
   const [budgetValue, setBudgetValue] = useState('');
   const [percentageBase, setPercentageBase] = useState<PercentageBase>('all_income');
+  const [showDailyAllowance, setShowDailyAllowance] = useState(false);
   const [keywordsText, setKeywordsText] = useState('');
   const [makeDefault, setMakeDefault] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
           : String(editingCategory.budgetValue)
       );
       setPercentageBase(editingCategory.percentageBase);
+      setShowDailyAllowance(Boolean(editingCategory.showDailyAllowance));
       setKeywordsText(getCategoryKeywords(editingCategory).join(', '));
       setMakeDefault(
         editingCategory.id === state.settings.defaultExpenseCategoryId
@@ -86,6 +88,7 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
       setBudgetType(defaultKind === 'expense' ? 'fixed' : 'unlimited');
       setBudgetValue('');
       setPercentageBase('all_income');
+      setShowDailyAllowance(false);
       setKeywordsText('');
       setMakeDefault(false);
     }
@@ -144,6 +147,10 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
         budgetType: kind === 'expense' ? budgetType : 'unlimited',
         budgetValue: kind === 'expense' ? parsedVal : 0,
         percentageBase,
+        showDailyAllowance:
+          kind === 'expense' && budgetType !== 'unlimited'
+            ? showDailyAllowance
+            : false,
         isSalaryTrigger: editingCategory?.isSalaryTrigger ?? false,
         keywords: parsedKeywords,
         sortOrder:
@@ -376,6 +383,33 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
                     ))}
                   </div>
                 </div>
+              )}
+
+              {budgetType !== 'unlimited' && (
+                <label
+                  className="flex min-h-[52px] cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: showDailyAllowance
+                      ? 'var(--safe-fg)'
+                      : 'var(--border-subtle)',
+                  }}
+                >
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Pantau sisa jatah per hari
+                    </div>
+                    <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Cocok untuk Konsumsi/Makan agar tampil sisa harian otomatis sesuai sisa hari periode.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={showDailyAllowance}
+                    onChange={(e) => setShowDailyAllowance(e.target.checked)}
+                    className="h-5 w-5 shrink-0 accent-emerald-600"
+                  />
+                </label>
               )}
 
               <label

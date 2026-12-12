@@ -99,10 +99,18 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             : 'Tanpa batas';
 
       const kws = getCategoryKeywords(item.category).slice(0, 3).join(', ');
+      const dailySummaryText =
+        item.category.showDailyAllowance && item.dailyBudgetRemaining !== null
+          ? item.dailyBudgetRemaining < 0
+            ? `Lewat ${formatRupiah(Math.abs(item.dailyBudgetRemaining), true)} hari ini`
+            : `Sisa hari ini ${formatRupiah(item.dailyBudgetRemaining, true)} / ${formatRupiah(item.dailyBudgetLimit ?? 0, true)}`
+          : null;
 
       return {
         id: item.category.id,
-        eyebrow: `${isDefault ? '★ Bawaan · ' : ''}${ruleInfo}`,
+        eyebrow: `${isDefault ? '★ Bawaan · ' : ''}${
+          item.category.showDailyAllowance ? 'Harian · ' : ''
+        }${ruleInfo}`,
         title: item.category.name,
         amountLabel:
           item.remaining !== null
@@ -118,7 +126,9 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             : `${item.transactionCount} transaksi · VN: ${kws || item.category.name.toLowerCase()}`,
         progressPercent: item.percentUsed ?? undefined,
         rightTopBadge: statusLabel,
-        rightBottomText: kws ? `VN: ${kws}` : `${item.transactionCount} transaksi`,
+        rightBottomText:
+          dailySummaryText ??
+          (kws ? `VN: ${kws}` : `${item.transactionCount} transaksi`),
         gradient:
           item.status === 'exceeded'
             ? CATEGORY_3D_GRADIENTS['#B82535']
@@ -452,7 +462,34 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                         <span className="font-bold">
                           <PrivacyAmount amount={item.spent} />
                         </span>
-                        {item.limit !== null && (
+                        {item.category.showDailyAllowance &&
+                      item.dailyBudgetRemaining !== null && (
+                        <div
+                          className="mt-2.5 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor:
+                              item.dailyBudgetRemaining < 0
+                                ? 'var(--danger-bg)'
+                                : 'var(--safe-bg)',
+                            color:
+                              item.dailyBudgetRemaining < 0
+                                ? 'var(--danger-fg)'
+                                : 'var(--safe-fg)',
+                          }}
+                        >
+                          <span>
+                            {item.dailyBudgetRemaining < 0
+                              ? 'Lewat jatah hari ini '
+                              : 'Sisa hari ini '}
+                            <PrivacyAmount amount={Math.abs(item.dailyBudgetRemaining)} />
+                          </span>
+                          <span className="num-tabular opacity-85">
+                            Jatah <PrivacyAmount amount={item.dailyBudgetLimit ?? 0} compact />/hr
+                          </span>
+                        </div>
+                      )}
+
+                    {item.limit !== null && (
                           <span
                             className="ml-1 text-xs"
                             style={{ color: 'var(--text-muted)' }}
@@ -481,6 +518,33 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                         </span>
                       )}
                     </div>
+
+                    {item.category.showDailyAllowance &&
+                      item.dailyBudgetRemaining !== null && (
+                        <div
+                          className="mt-2.5 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor:
+                              item.dailyBudgetRemaining < 0
+                                ? 'var(--danger-bg)'
+                                : 'var(--safe-bg)',
+                            color:
+                              item.dailyBudgetRemaining < 0
+                                ? 'var(--danger-fg)'
+                                : 'var(--safe-fg)',
+                          }}
+                        >
+                          <span>
+                            {item.dailyBudgetRemaining < 0
+                              ? 'Lewat jatah hari ini '
+                              : 'Sisa hari ini '}
+                            <PrivacyAmount amount={Math.abs(item.dailyBudgetRemaining)} />
+                          </span>
+                          <span className="num-tabular opacity-85">
+                            Jatah <PrivacyAmount amount={item.dailyBudgetLimit ?? 0} compact />/hr
+                          </span>
+                        </div>
+                      )}
 
                     {item.limit !== null && (
                       <div

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   SplitBillItem,
   SplitBillRecord,
@@ -13,11 +13,19 @@ import {
   normalizeWaPhone,
   parseReceiptTextOffline,
 } from '../../engine/splitBill';
-import { scanReceiptScreenshotWithGemini } from '../../engine/receiptScanner';
+import {
+  maskApiKeyPreview,
+  readLocalGeminiApiKey,
+  sanitizeGeminiApiKey,
+  saveLocalGeminiApiKey,
+  scanReceiptScreenshotWithGemini,
+  testGeminiApiConnection,
+} from '../../engine/receiptScanner';
 import { formatMediumDateId, formatRupiah } from '../../engine/date';
 import { generateId } from '../../storage/db';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 
 type SplitSection = 'builder' | 'contacts' | 'history';
 
@@ -68,15 +76,36 @@ export const SplitBillPanel: React.FC = () => {
   // AI Receipt Scanner & Offline Paste Text drawers
   const [showGeminiConfig, setShowGeminiConfig] = useState(false);
   const [geminiKeyInput, setGeminiKeyInput] = useState(
-    state.settings.geminiApiKey || ''
+    () =>
+      sanitizeGeminiApiKey(state.settings.geminiApiKey) ||
+      readLocalGeminiApiKey()
   );
   const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [geminiTestBusy, setGeminiTestBusy] = useState(false);
+  const [geminiTestStatus, setGeminiTestStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanStatus, setScanStatus] = useState<{ ok: boolean; text: string } | null>(
     null
   );
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
+
+  // Keep local Gemini key synced whenever store hydrates or updates
+  const savedGeminiKey = useMemo(
+    () =>
+      sanitizeGeminiApiKey(state.settings.geminiApiKey) ||
+      readLocalGeminiApiKey(),
+    [state.settings.geminiApiKey]
+  );
+
+  useEffect(() => {
+    if (savedGeminiKey && !geminiKeyInput) {
+      setGeminiKeyInput(savedGeminiKey);
+    }
+  }, [savedGeminiKey, geminiKeyInput]);
 
   // Payment note ("Transfer ke: ...")
   const [paymentNote, setPaymentNote] = useState(
@@ -91,8 +120,16 @@ export const SplitBillPanel: React.FC = () => {
 
   // Expanded history record
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const geminiInputRef = useRef<HTMLInputElement>(null);
 
   const savedContacts = useMemo(
     () =>
@@ -154,6 +191,98 @@ export const SplitBillPanel: React.FC = () => {
     setScanStatus(null);
   };
 
+  const resolveCurrentGeminiKey = () =>
+    sanitizeGeminiApiKey(geminiInputRef.current?.value) ||
+    sanitizeGeminiApiKey(geminiKeyInput) ||
+    savedGeminiKey;
+
+  const commitGeminiKeySave = (clean: string) => {
+    saveLocalGeminiApiKey(clean);
+    setGeminiKeyInput(clean);
+    updateSettings({ geminiApiKey: clean }, false);
+    setScanStatus(null);
+    setGeminiTestStatus({
+      ok: true,
+      text: `API Key tersimpan (${maskApiKeyPreview(clean)}). Ketuk Tes Koneksi untuk memastikan aktif.`,
+    });
+    showToast('Gemini API Key disimpan lokal di HP.', 'success');
+  };
+
+  const handleSaveGeminiKey = () => {
+    const clean =
+      sanitizeGeminiApiKey(geminiInputRef.current?.value) ||
+      sanitizeGeminiApiKey(geminiKeyInput);
+    if (!clean) {
+      setGeminiTestStatus({
+        ok: false,
+        text: 'Kolom Gemini API Key masih kosong. Tempel key dari Google AI Studio dulu.',
+      });
+      showToast('Tempel Gemini API Key dulu sebelum klik Simpan.', 'danger');
+      return;
+    }
+    if (savedGeminiKey && clean !== savedGeminiKey) {
+      setPendingConfirm({
+        title: 'Ganti Gemini API Key yang tersimpan?',
+        description: `Key lama (${maskApiKeyPreview(savedGeminiKey)}) akan diganti dengan key baru (${maskApiKeyPreview(clean)}).`,
+        confirmLabel: 'Ya, Ganti Key',
+        onConfirm: () => {
+          setPendingConfirm(null);
+          commitGeminiKeySave(clean);
+        },
+      });
+      return;
+    }
+    commitGeminiKeySave(clean);
+  };
+
+  const handleTestGeminiConnection = async () => {
+    const clean = resolveCurrentGeminiKey();
+    if (!clean) {
+      setGeminiTestStatus({
+        ok: false,
+        text: 'Masukkan Gemini API Key terlebih dahulu sebelum tes koneksi.',
+      });
+      showToast('Masukkan Gemini API Key dulu.', 'danger');
+      return;
+    }
+    // Persist synchronously before testing so key is never lost
+    saveLocalGeminiApiKey(clean);
+    setGeminiKeyInput(clean);
+    if (clean !== state.settings.geminiApiKey) {
+      updateSettings({ geminiApiKey: clean }, false);
+    }
+
+    setGeminiTestBusy(true);
+    setGeminiTestStatus(null);
+    const res = await testGeminiApiConnection(clean);
+    setGeminiTestBusy(false);
+    setGeminiTestStatus({ ok: res.ok, text: res.message });
+    if (res.ok) {
+      setScanStatus(null);
+    }
+    showToast(res.message, res.ok ? 'success' : 'danger');
+  };
+
+  const handleTriggerReceiptUpload = () => {
+    const effectiveKey = resolveCurrentGeminiKey();
+    if (!effectiveKey) {
+      setShowGeminiConfig(true);
+      setScanStatus({
+        ok: false,
+        text: 'Masukkan dan simpan Gemini API Key dulu sebelum memilih screenshot struk.',
+      });
+      showToast('Masukkan Gemini API Key terlebih dahulu.', 'danger');
+      return;
+    }
+    // Ensure key is flushed synchronously before Android launches the external Gallery Picker
+    saveLocalGeminiApiKey(effectiveKey);
+    if (effectiveKey !== state.settings.geminiApiKey) {
+      updateSettings({ geminiApiKey: effectiveKey }, false);
+    }
+    setScanStatus(null);
+    fileInputRef.current?.click();
+  };
+
   const handleUploadReceiptFile = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -161,7 +290,10 @@ export const SplitBillPanel: React.FC = () => {
     e.target.value = '';
     if (!file) return;
 
-    const cleanKey = (geminiKeyInput || state.settings.geminiApiKey || '').trim();
+    const cleanKey =
+      sanitizeGeminiApiKey(geminiKeyInput) ||
+      sanitizeGeminiApiKey(state.settings.geminiApiKey) ||
+      readLocalGeminiApiKey();
     if (!cleanKey) {
       setShowGeminiConfig(true);
       setScanStatus({
@@ -171,6 +303,7 @@ export const SplitBillPanel: React.FC = () => {
       return;
     }
 
+    saveLocalGeminiApiKey(cleanKey);
     if (cleanKey !== state.settings.geminiApiKey) {
       updateSettings({ geminiApiKey: cleanKey }, false);
     }
@@ -474,7 +607,19 @@ export const SplitBillPanel: React.FC = () => {
               {items.length > 0 && (
                 <button
                   type="button"
-                  onClick={handleResetDraft}
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: 'Kosongkan draft Split Bill ini?',
+                      description:
+                        'Daftar item dan pembagian yang belum disimpan akan dibersihkan untuk mulai tagihan baru.',
+                      confirmLabel: 'Ya, Mulai Baru',
+                      danger: true,
+                      onConfirm: () => {
+                        setPendingConfirm(null);
+                        handleResetDraft();
+                      },
+                    })
+                  }
                   className="pressable shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold"
                   style={{
                     borderColor: 'var(--border-subtle)',
@@ -490,7 +635,7 @@ export const SplitBillPanel: React.FC = () => {
               <button
                 type="button"
                 disabled={scanBusy}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleTriggerReceiptUpload}
                 className="pressable flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:opacity-60"
                 style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
               >
@@ -523,15 +668,21 @@ export const SplitBillPanel: React.FC = () => {
 
             {/* Gemini API Key toggle (stored locally only) */}
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span style={{ color: 'var(--text-muted)' }}>
-                {state.settings.geminiApiKey
-                  ? 'Gemini Vision siap untuk scan screenshot'
+              <span
+                className="truncate"
+                style={{
+                  color: savedGeminiKey ? 'var(--safe-fg)' : 'var(--text-muted)',
+                  fontWeight: savedGeminiKey ? 600 : 400,
+                }}
+              >
+                {savedGeminiKey
+                  ? `Gemini aktif (${maskApiKeyPreview(savedGeminiKey)})`
                   : 'Butuh Gemini API Key gratis untuk scan gambar'}
               </span>
               <button
                 type="button"
                 onClick={() => setShowGeminiConfig((v) => !v)}
-                className="font-bold underline"
+                className="shrink-0 font-bold underline"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {showGeminiConfig ? 'Tutup' : 'Atur API Key'}
@@ -540,7 +691,7 @@ export const SplitBillPanel: React.FC = () => {
 
             {showGeminiConfig && (
               <div
-                className="space-y-2 rounded-2xl border p-3"
+                className="space-y-2.5 rounded-2xl border p-3"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -566,10 +717,20 @@ export const SplitBillPanel: React.FC = () => {
                 </div>
                 <div className="flex gap-1.5">
                   <input
+                    ref={geminiInputRef}
                     id="gemini-api-key"
                     type={showGeminiKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={geminiKeyInput}
-                    onChange={(e) => setGeminiKeyInput(e.target.value)}
+                    onChange={(e) => {
+                      setGeminiKeyInput(e.target.value);
+                      setGeminiTestStatus(null);
+                    }}
+                    onInput={(e) => {
+                      setGeminiKeyInput((e.target as HTMLInputElement).value);
+                    }}
                     placeholder="AIzaSy..."
                     className="min-h-[40px] flex-1 rounded-xl border px-3 text-xs"
                     style={{
@@ -582,7 +743,7 @@ export const SplitBillPanel: React.FC = () => {
                     type="button"
                     onClick={() => setShowGeminiKey((v) => !v)}
                     aria-label="Lihat atau sembunyikan Gemini Key"
-                    className="flex h-[40px] w-[40px] items-center justify-center rounded-xl border"
+                    className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border"
                     style={{
                       backgroundColor: 'var(--bg-surface-2)',
                       borderColor: 'var(--border-subtle)',
@@ -590,19 +751,49 @@ export const SplitBillPanel: React.FC = () => {
                   >
                     <AppIcon name={showGeminiKey ? 'eye-off' : 'eye'} size={15} />
                   </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      updateSettings({ geminiApiKey: geminiKeyInput.trim() }, false);
-                      setShowGeminiConfig(false);
-                      showToast('Gemini API Key disimpan lokal di HP.', 'success');
-                    }}
+                    onClick={handleSaveGeminiKey}
                     className="pressable min-h-[40px] rounded-xl px-3 text-xs font-bold"
                     style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
                   >
-                    Simpan
+                    Simpan Key
+                  </button>
+                  <button
+                    type="button"
+                    disabled={geminiTestBusy}
+                    onClick={handleTestGeminiConnection}
+                    className="pressable flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--bg-surface-2)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <AppIcon name="sync" size={14} />
+                    <span>{geminiTestBusy ? 'Menguji...' : 'Tes Koneksi'}</span>
                   </button>
                 </div>
+
+                {geminiTestStatus && (
+                  <div
+                    role="status"
+                    className="rounded-xl px-3 py-2 text-[11px] font-medium"
+                    style={{
+                      backgroundColor: geminiTestStatus.ok
+                        ? 'var(--safe-bg)'
+                        : 'var(--danger-bg)',
+                      color: geminiTestStatus.ok
+                        ? 'var(--safe-fg)'
+                        : 'var(--danger-fg)',
+                    }}
+                  >
+                    {geminiTestStatus.text}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1528,7 +1719,19 @@ export const SplitBillPanel: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteSplitContact(c.id)}
+                      onClick={() =>
+                        setPendingConfirm({
+                          title: `Hapus kontak WA "${c.name}"?`,
+                          description:
+                            'Kontak ini akan dihapus dari buku kontak Split Bill. Riwayat patungan lama tetap aman.',
+                          confirmLabel: 'Ya, Hapus',
+                          danger: true,
+                          onConfirm: () => {
+                            setPendingConfirm(null);
+                            deleteSplitContact(c.id);
+                          },
+                        })
+                      }
                       aria-label={`Hapus kontak ${c.name}`}
                       className="pressable flex h-8 w-8 items-center justify-center rounded-lg"
                       style={{ color: 'var(--danger-fg)' }}
@@ -1712,7 +1915,19 @@ export const SplitBillPanel: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteSplitBill(rec.id)}
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: `Hapus riwayat "${rec.title}"?`,
+                              description:
+                                'Catatan split bill dan status lunas teman untuk transaksi ini akan dihapus.',
+                              confirmLabel: 'Ya, Hapus',
+                              danger: true,
+                              onConfirm: () => {
+                                setPendingConfirm(null);
+                                deleteSplitBill(rec.id);
+                              },
+                            })
+                          }
                           className="pressable min-h-[38px] rounded-xl px-3 text-xs font-semibold"
                           style={{
                             backgroundColor: 'var(--danger-bg)',
@@ -1730,6 +1945,15 @@ export const SplitBillPanel: React.FC = () => {
           )}
         </section>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ''}
+        description={pendingConfirm?.description ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel ?? 'Lanjutkan'}
+        danger={pendingConfirm?.danger}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+      />
     </div>
   );
 };

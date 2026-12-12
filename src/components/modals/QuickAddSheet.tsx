@@ -77,6 +77,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const {
     state,
     todayIso,
+    selectedSummary,
     saveTransaction,
     deleteTransaction,
   } = useAppStore();
@@ -119,6 +120,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [voiceInput, setVoiceInput] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [vnAutoSelected, setVnAutoSelected] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const applySmartTranscript = (rawText: string) => {
@@ -139,6 +141,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
       setCategoryId(parsed.categoryId);
       setGoalId(null);
     }
+    setVnAutoSelected(true);
     if (parsed.note) setNote(parsed.note);
     setErrorMsg(null);
 
@@ -231,6 +234,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     setConfirmDeleteOpen(false);
     setVoiceInput('');
     setVoiceFeedback(null);
+    setVnAutoSelected(false);
     if (editing) {
       setTxType(editing.type);
       setExpr(String(editing.amount));
@@ -294,6 +298,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const handleSwitchType = (nextType: TransactionType) => {
     triggerKeyHaptic();
     setTxType(nextType);
+    setVnAutoSelected(false);
     setErrorMsg(null);
     if (nextType === 'expense') {
       const def = expenseCategories.some(
@@ -380,6 +385,24 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
       : txType === 'income'
         ? incomeCategories
         : [];
+
+  const activeSelectedCategory =
+    categoriesToShow.find((c) => c.id === categoryId) ?? categoriesToShow[0] ?? null;
+
+  const selectedCategoryDailyInfo = (() => {
+    if (txType !== 'expense' || !selectedSummary || !selectedSummary.period.isActive) {
+      return null;
+    }
+    const found = selectedSummary.categories.find(
+      (c) => c.category.id === (activeSelectedCategory?.id ?? categoryId)
+    );
+    if (!found || !found.category.showDailyAllowance || found.dailyBudgetLimit === null) {
+      return null;
+    }
+    return found;
+  })();
+
+  const activeSelectedGoal = activeGoals.find((g) => g.id === goalId) ?? null;
 
   return (
     <div
@@ -526,106 +549,171 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             ))}
           </div>
 
-          {/* Category / Goal selector (Zero bank or cash fields!) */}
+          {/* Category / Goal Dropdown Selector (Zero bank or cash fields! Auto-selects from VN!) */}
           {txType !== 'saving' ? (
             <div className="mt-3">
               <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                <label
+                  htmlFor="quick-category-select"
+                  className="font-semibold"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   {txType === 'expense' ? 'Kategori Pengeluaran' : 'Sumber Pemasukan'}
-                </span>
-                {txType === 'expense' && (
+                </label>
+                {vnAutoSelected ? (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10.5px] font-bold"
+                    style={{
+                      backgroundColor: 'var(--safe-bg)',
+                      color: 'var(--safe-fg)',
+                    }}
+                  >
+                    Terpilih otomatis dari VN
+                  </span>
+                ) : txType === 'expense' ? (
                   <span style={{ color: 'var(--text-muted)' }}>
                     Bawaan otomatis terpilih
                   </span>
+                ) : null}
+              </div>
+
+              <div
+                className="relative flex min-h-[48px] items-center gap-2.5 rounded-2xl border px-3 transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: vnAutoSelected
+                    ? 'var(--safe-fg)'
+                    : 'var(--border-subtle)',
+                }}
+              >
+                {activeSelectedCategory && (
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
+                    style={{ backgroundColor: activeSelectedCategory.color }}
+                  >
+                    <AppIcon name={activeSelectedCategory.icon} size={15} />
+                  </span>
                 )}
-              </div>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                {categoriesToShow.map((cat) => {
-                  const selected = categoryId === cat.id;
-                  return (
-                    <button
+                <select
+                  id="quick-category-select"
+                  value={activeSelectedCategory?.id ?? categoryId}
+                  onChange={(e) => {
+                    triggerKeyHaptic();
+                    setCategoryId(e.target.value);
+                    setVnAutoSelected(false);
+                  }}
+                  className="min-h-[46px] w-full flex-1 appearance-none bg-transparent pr-7 text-sm font-bold outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {categoriesToShow.map((cat) => (
+                    <option
                       key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        triggerKeyHaptic();
-                        setCategoryId(cat.id);
+                      value={cat.id}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
                       }}
-                      className="pressable flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors"
-                      style={
-                        selected
-                          ? {
-                              backgroundColor: cat.color,
-                              borderColor: cat.color,
-                              color: '#FFFFFF',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-surface-2)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                            }
-                      }
                     >
-                      <AppIcon name={cat.icon} size={15} />
-                      <span>{cat.name}</span>
-                    </button>
-                  );
-                })}
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <AppIcon name="chevron-down" size={16} />
+                </span>
               </div>
+
+              {selectedCategoryDailyInfo &&
+                selectedCategoryDailyInfo.dailyBudgetRemaining !== null && (
+                  <div
+                    className="mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor:
+                        selectedCategoryDailyInfo.dailyBudgetRemaining < 0
+                          ? 'var(--danger-bg)'
+                          : 'var(--safe-bg)',
+                      color:
+                        selectedCategoryDailyInfo.dailyBudgetRemaining < 0
+                          ? 'var(--danger-fg)'
+                          : 'var(--safe-fg)',
+                    }}
+                  >
+                    <span>
+                      {selectedCategoryDailyInfo.dailyBudgetRemaining < 0
+                        ? `Lewat ${formatRupiah(Math.abs(selectedCategoryDailyInfo.dailyBudgetRemaining))} hari ini`
+                        : `Sisa hari ini: ${formatRupiah(selectedCategoryDailyInfo.dailyBudgetRemaining)}`}
+                    </span>
+                    <span className="num-tabular opacity-85">
+                      Jatah {formatRupiah(selectedCategoryDailyInfo.dailyBudgetLimit ?? 0, true)}/hr
+                    </span>
+                  </div>
+                )}
             </div>
           ) : (
             <div className="mt-3">
-              <div className="mb-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              <label
+                htmlFor="quick-goal-select"
+                className="mb-1.5 block text-xs font-semibold"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 Pos Tujuan Tabungan
-              </div>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-                <button
-                  type="button"
-                  onClick={() => setGoalId(null)}
-                  className="pressable flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold"
-                  style={
-                    goalId === null
-                      ? {
-                          backgroundColor: '#157A4C',
-                          borderColor: '#157A4C',
-                          color: '#FFFFFF',
-                        }
-                      : {
-                          backgroundColor: 'var(--bg-surface-2)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                        }
-                  }
+              </label>
+              <div
+                className="relative flex min-h-[48px] items-center gap-2.5 rounded-2xl border px-3"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
+                  style={{ backgroundColor: activeSelectedGoal?.color ?? '#157A4C' }}
                 >
-                  <AppIcon name="saving" size={15} />
-                  <span>Tabungan Umum</span>
-                </button>
-                {activeGoals.map((g) => {
-                  const selected = goalId === g.id;
-                  return (
-                    <button
+                  <AppIcon name={activeSelectedGoal?.icon ?? 'saving'} size={15} />
+                </span>
+                <select
+                  id="quick-goal-select"
+                  value={goalId ?? ''}
+                  onChange={(e) => {
+                    triggerKeyHaptic();
+                    setGoalId(e.target.value || null);
+                  }}
+                  className="min-h-[46px] w-full flex-1 appearance-none bg-transparent pr-7 text-sm font-bold outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <option
+                    value=""
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    Tabungan Umum
+                  </option>
+                  {activeGoals.map((g) => (
+                    <option
                       key={g.id}
-                      type="button"
-                      onClick={() => setGoalId(g.id)}
-                      className="pressable flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold"
-                      style={
-                        selected
-                          ? {
-                              backgroundColor: g.color,
-                              borderColor: g.color,
-                              color: '#FFFFFF',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-surface-2)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                            }
-                      }
+                      value={g.id}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                      }}
                     >
-                      <AppIcon name={g.icon} size={15} />
-                      <span>{g.name}</span>
-                    </button>
-                  );
-                })}
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <AppIcon name="chevron-down" size={16} />
+                </span>
               </div>
             </div>
           )}

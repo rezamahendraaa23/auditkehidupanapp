@@ -54,12 +54,20 @@ export function mapApiIndonesiaHolidays(
 
 // Fetches SKB 3 Menteri Indonesian holidays from apiindonesia.id using the user's own local API key.
 // Never hardcodes or ships an API key inside source code or public git.
-export async function fetchIndonesiaHolidaysFromApi(
+export function fetchIndonesiaHolidaysFromApi(
   year: number,
   apiKey: string,
   includeJointLeave = true
 ): Promise<HolidaySyncResult> {
-  const cleanKey = apiKey.trim();
+  return fetchIndonesiaHolidaysFromApiInternal(year, apiKey, includeJointLeave);
+}
+
+async function fetchIndonesiaHolidaysFromApiInternal(
+  year: number,
+  apiKey: string,
+  includeJointLeave = true
+): Promise<HolidaySyncResult> {
+  const cleanKey = String(apiKey || '').replace(/\s+/g, '');
   if (!cleanKey) {
     return {
       ok: false,
@@ -68,7 +76,7 @@ export async function fetchIndonesiaHolidaysFromApi(
     };
   }
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       ok: false,
       holidays: [],
@@ -87,13 +95,24 @@ export async function fetchIndonesiaHolidaysFromApi(
     });
 
     if (!res.ok) {
+      let detail = '';
+      try {
+        const errBody = (await res.json()) as { message?: string; error?: string };
+        detail = String(errBody?.message || errBody?.error || '').trim();
+      } catch {
+        // Ignore non-JSON error body
+      }
       return {
         ok: false,
         holidays: [],
         message:
           res.status === 401 || res.status === 403
-            ? 'API Key apiindonesia.id ditolak. Periksa kembali nilai x-api-key.'
-            : `Gagal mengambil data libur (HTTP ${res.status}).`,
+            ? detail
+              ? `API Key apiindonesia.id ditolak (HTTP ${res.status}): ${detail}`
+              : 'API Key apiindonesia.id ditolak. Periksa kembali nilai x-api-key.'
+            : detail
+              ? `Gagal mengambil data libur (HTTP ${res.status}): ${detail}`
+              : `Gagal mengambil data libur (HTTP ${res.status}).`,
       };
     }
 
@@ -208,7 +227,8 @@ export async function syncIndonesiaHolidays(params: {
   syncEndpointUrl?: string;
   syncKey?: string;
 }): Promise<HolidaySyncResult> {
-  const hasKey = Boolean(params.apiKey.trim());
+  const cleanApiKey = String(params.apiKey || '').replace(/\s+/g, '');
+  const hasKey = Boolean(cleanApiKey);
   const hasAppsScript = Boolean(
     params.syncEndpointUrl?.trim() && params.syncKey?.trim()
   );
@@ -225,7 +245,7 @@ export async function syncIndonesiaHolidays(params: {
   if (hasKey) {
     const direct = await fetchIndonesiaHolidaysFromApi(
       params.year,
-      params.apiKey,
+      cleanApiKey,
       params.includeJointLeave
     );
     if (direct.ok) return direct;
@@ -236,7 +256,7 @@ export async function syncIndonesiaHolidays(params: {
         params.syncKey!,
         params.year,
         params.includeJointLeave,
-        params.apiKey
+        cleanApiKey
       );
       if (viaGas.ok) return viaGas;
     }

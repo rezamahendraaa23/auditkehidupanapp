@@ -79,4 +79,31 @@ describe('budget limits, percentage bases, status indicators, and savings target
     expect(summary.savingsGapAmount).toBe(0);
     expect(summary.remainingBalance).toBe(12000000 - 1700000 - 2400000);
   });
+
+  it('computes dynamic daily budget limit and today remaining allowance for daily-tracked categories', () => {
+    const categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+    // Period 2026-11-27 -> next estimated payday 2026-12-28 (total 31 days).
+    // On 2026-12-13, remainingDays = 15 (Dec 13..Dec 27 inclusive).
+    // Konsumsi limit = 1.500.000; spent before today = 750.000 => remainingBeforeToday = 750.000 => 750.000 / 15 = 50.000/day.
+    // Spent today = 20.000 => dailyBudgetRemaining = 30.000.
+    const txs: Transaction[] = [
+      makeTx('g1', 'income', 8000000, '2026-11-27', 'inc_gaji'),
+      makeTx('k1', 'expense', 750000, '2026-12-05', 'cat_konsumsi'),
+      makeTx('k2', 'expense', 20000, '2026-12-13', 'cat_konsumsi'),
+    ];
+    const computed = computePaydayPeriods(txs, categories, [], 28, '2026-12-13');
+    const period = computed.periods[0];
+    const summary = computePeriodSummary(
+      period,
+      computed.transactionsByPeriod.get(period.id) ?? [],
+      [],
+      categories,
+      DEFAULT_SETTINGS,
+      '2026-12-13'
+    );
+    const konsumsi = summary.categories.find((c) => c.category.id === 'cat_konsumsi')!;
+    expect(konsumsi.spentToday).toBe(20000);
+    expect(konsumsi.dailyBudgetLimit).toBe(50000);
+    expect(konsumsi.dailyBudgetRemaining).toBe(30000);
+  });
 });

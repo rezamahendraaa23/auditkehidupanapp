@@ -33,7 +33,9 @@ interface IconProps {
     | 'camera'
     | 'users'
     | 'send'
-    | 'copy';
+    | 'copy'
+    | 'grip'
+    | 'chevron-up';
   size?: number;
   className?: string;
   filled?: boolean;
@@ -255,6 +257,8 @@ export const AppIcon: React.FC<IconProps> = ({
           <path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16.8 16.8 0 0 1-3.1 3.9M6.7 6.7C4.2 8.3 2.5 12 2.5 12s3.5 6 9.5 6c1.5 0 2.9-.3 4.1-.9" />
         </svg>
       );
+    case 'chevron-up':
+      return <svg {...common}><path d="m6 15 6-6 6 6" /></svg>;
     case 'chevron-down':
       return <svg {...common}><path d="m6 9 6 6 6-6" /></svg>;
     case 'chevron-left':
@@ -359,6 +363,17 @@ export const AppIcon: React.FC<IconProps> = ({
         <svg {...common}>
           <rect x="9" y="9" width="11" height="11" rx="2.2" fill={fillSoft} fillOpacity={softOpacity} />
           <path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" />
+        </svg>
+      );
+    case 'grip':
+      return (
+        <svg {...common}>
+          <circle cx="9" cy="6.5" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="6.5" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="9" cy="12" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="12" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="9" cy="17.5" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="17.5" r="1.25" fill="currentColor" stroke="none" />
         </svg>
       );
   }

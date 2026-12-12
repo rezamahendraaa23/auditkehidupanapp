@@ -7,6 +7,7 @@ import type {
   PeriodSummary,
   Transaction,
 } from '../types/finance';
+import { toLocalDateIso } from './date';
 
 export function resolveCategoryLimit(
   category: Category,
@@ -44,7 +45,8 @@ export function computePeriodSummary(
   periodTransactions: Transaction[],
   previousPeriodTransactions: Transaction[],
   categories: Category[],
-  settings: AppSettings
+  settings: AppSettings,
+  todayIso: string = toLocalDateIso()
 ): PeriodSummary {
   const salaryCategoryIds = new Set(
     categories
@@ -59,6 +61,7 @@ export function computePeriodSummary(
   let totalSavings = 0;
 
   const spentByCategory = new Map<string, number>();
+  const spentTodayByCategory = new Map<string, number>();
   const countByCategory = new Map<string, number>();
 
   for (const tx of periodTransactions) {
@@ -74,6 +77,12 @@ export function computePeriodSummary(
         tx.categoryId,
         (spentByCategory.get(tx.categoryId) ?? 0) + tx.amount
       );
+      if (period.isActive && tx.date === todayIso) {
+        spentTodayByCategory.set(
+          tx.categoryId,
+          (spentTodayByCategory.get(tx.categoryId) ?? 0) + tx.amount
+        );
+      }
       countByCategory.set(
         tx.categoryId,
         (countByCategory.get(tx.categoryId) ?? 0) + 1
@@ -123,6 +132,25 @@ export function computePeriodSummary(
     const deltaPercent =
       previousSpent > 0 ? ((spent - previousSpent) / previousSpent) * 100 : null;
 
+    const spentToday = spentTodayByCategory.get(cat.id) ?? 0;
+    let dailyBudgetLimit: number | null = null;
+    let dailyBudgetRemaining: number | null = null;
+    if (cat.showDailyAllowance && limit !== null) {
+      if (period.isActive) {
+        const daysLeft = Math.max(1, period.remainingDays);
+        const remainingBeforeToday = limit - (spent - spentToday);
+        dailyBudgetLimit =
+          remainingBeforeToday > 0 ? Math.floor(remainingBeforeToday / daysLeft) : 0;
+        dailyBudgetRemaining =
+          remainingBeforeToday > 0
+            ? dailyBudgetLimit - spentToday
+            : remainingBeforeToday - spentToday;
+      } else {
+        dailyBudgetLimit = Math.round(limit / Math.max(1, period.totalDays));
+        dailyBudgetRemaining = null;
+      }
+    }
+
     return {
       category: cat,
       spent,
@@ -134,6 +162,9 @@ export function computePeriodSummary(
       previousSpent,
       deltaAmount,
       deltaPercent,
+      spentToday,
+      dailyBudgetLimit,
+      dailyBudgetRemaining,
     };
   });
 

@@ -49,6 +49,7 @@ import {
   generateId,
   loadDatabaseState,
   saveDatabaseState,
+  writeLocalSecretsMirror,
 } from '../storage/db';
 
 export type SyncBannerState =
@@ -110,6 +111,7 @@ interface AppContextValue {
   ) => Category;
   deleteCategory: (id: string) => void;
   toggleCategoryActive: (id: string) => void;
+  reorderCategories: (kind: 'expense' | 'income', orderedActiveIds: string[]) => void;
   setDefaultExpenseCategory: (categoryId: string) => void;
 
   // Savings goal actions
@@ -288,7 +290,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentTxs,
         prevTxs,
         state.categories,
-        state.settings
+        state.settings,
+        todayIso
       );
     });
 
@@ -518,6 +521,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     },
     [mutateWithDirty, showToast, state.categories]
+  );
+
+  const reorderCategories = useCallback(
+    (kind: 'expense' | 'income', orderedActiveIds: string[]) => {
+      if (orderedActiveIds.length === 0) return;
+      const orderMap = new Map<string, number>();
+      orderedActiveIds.forEach((id, idx) => {
+        orderMap.set(id, idx + 1);
+      });
+      mutateWithDirty((prev, nowIso) => {
+        let inactiveCursor = orderedActiveIds.length + 1;
+        const nextCategories = prev.categories.map((cat) => {
+          if (cat.kind !== kind) return cat;
+          const nextOrder = orderMap.get(cat.id);
+          if (nextOrder !== undefined) {
+            if (cat.sortOrder === nextOrder) return cat;
+            return { ...cat, sortOrder: nextOrder, updatedAt: nowIso };
+          }
+          const assigned = inactiveCursor++;
+          if (cat.sortOrder === assigned) return cat;
+          return { ...cat, sortOrder: assigned, updatedAt: nowIso };
+        });
+        return { ...prev, categories: nextCategories };
+      });
+      triggerLightHaptic();
+    },
+    [mutateWithDirty]
   );
 
   const setDefaultExpenseCategory = useCallback(
@@ -867,6 +897,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>, marksDirty = true) => {
+      if (
+        patch.geminiApiKey !== undefined ||
+        patch.holidayApiKey !== undefined ||
+        patch.syncEndpointUrl !== undefined ||
+        patch.syncKey !== undefined
+      ) {
+        writeLocalSecretsMirror({
+          geminiApiKey: patch.geminiApiKey,
+          holidayApiKey: patch.holidayApiKey,
+          syncEndpointUrl: patch.syncEndpointUrl,
+          syncKey: patch.syncKey,
+        });
+      }
       mutateWithDirty(
         (prev, nowIso) => ({
           ...prev,
@@ -1117,12 +1160,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             message: 'Format file cadangan JSON tidak valid atau rusak.',
           };
         }
-        setState((prev) => mergeRemoteIntoLocalState(prev, parsed, replaceLocal));
+        const txCount = parsed.transactions.filter((t) => !t.deletedAt).length;
+        setState((prev) => {
+          const merged = mergeRemoteIntoLocalState(prev, parsed, replaceLocal);
+          const nowIso = new Date().toISOString();
+          return {
+            ...merged,
+            settings: {
+              ...merged.settings,
+              lastSyncedAt: prev.settings.lastSyncedAt,
+              dirtySince: nowIso,
+              isSampleMode: false,
+              onboardingCompleted: true,
+            },
+          };
+        });
+        setSelectedPeriodId('');
+        triggerLightHaptic();
         return {
           ok: true,
           message: replaceLocal
-            ? 'Cadangan lokal berhasil dipulihkan.'
-            : 'Cadangan lokal berhasil digabungkan tanpa duplikat.',
+            ? `Migrasi berhasil (${txCount.toLocaleString('id-ID')} transaksi). Ketuk Cadangkan untuk kirim ke Google Sheet.`
+            : `Cadangan lokal digabungkan (${txCount.toLocaleString('id-ID')} transaksi, tanpa duplikat).`,
         };
       } catch {
         return { ok: false, message: 'File JSON tidak dapat dibaca.' };
@@ -1174,6 +1233,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     saveCategory,
     deleteCategory,
     toggleCategoryActive,
+    reorderCategories,
     setDefaultExpenseCategory,
     saveSavingsGoal,
     deleteSavingsGoal,

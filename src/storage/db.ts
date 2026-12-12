@@ -1,12 +1,61 @@
 import type { AppSettings, DatabaseState } from '../types/finance';
 import { createEmptyDatabaseState } from '../data/defaults';
 import { BUILTIN_INDONESIA_HOLIDAYS } from '../data/holidays';
+import {
+  readLocalGeminiApiKey,
+  sanitizeGeminiApiKey,
+  saveLocalGeminiApiKey,
+} from '../engine/receiptScanner';
 
 const DB_NAME = 'audit_kehidupan_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'app_state';
 const STATE_KEY = 'singleton_v1';
 const FALLBACK_LS_KEY = 'audit_kehidupan_state_v1';
+const LOCAL_SECRETS_LS_KEY = 'ak_local_secrets_v1';
+
+export interface LocalSecretsMirror {
+  geminiApiKey?: string;
+  holidayApiKey?: string;
+  syncEndpointUrl?: string;
+  syncKey?: string;
+}
+
+export function readLocalSecretsMirror(): LocalSecretsMirror {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(LOCAL_SECRETS_LS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as LocalSecretsMirror;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalSecretsMirror(patch: Partial<LocalSecretsMirror>): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const prev = readLocalSecretsMirror();
+    const next: LocalSecretsMirror = { ...prev };
+    if (patch.geminiApiKey !== undefined) {
+      next.geminiApiKey = sanitizeGeminiApiKey(patch.geminiApiKey);
+      saveLocalGeminiApiKey(next.geminiApiKey);
+    }
+    if (patch.holidayApiKey !== undefined) {
+      next.holidayApiKey = String(patch.holidayApiKey).replace(/\s+/g, '');
+    }
+    if (patch.syncEndpointUrl !== undefined) {
+      next.syncEndpointUrl = String(patch.syncEndpointUrl).trim();
+    }
+    if (patch.syncKey !== undefined) {
+      next.syncKey = String(patch.syncKey).trim();
+    }
+    localStorage.setItem(LOCAL_SECRETS_LS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore restricted storage environments
+  }
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -49,6 +98,21 @@ function hydrateState(raw: Partial<DatabaseState> | null | undefined): DatabaseS
       ? rawSettings.onboardingCompleted
       : loadedTxs.some((t) => !t.deletedAt);
 
+  const secrets = readLocalSecretsMirror();
+  const hydratedGeminiKey =
+    sanitizeGeminiApiKey(rawSettings.geminiApiKey) ||
+    sanitizeGeminiApiKey(secrets.geminiApiKey) ||
+    readLocalGeminiApiKey();
+  const hydratedHolidayKey =
+    String(rawSettings.holidayApiKey || '').replace(/\s+/g, '') ||
+    String(secrets.holidayApiKey || '').replace(/\s+/g, '');
+  const hydratedSyncUrl =
+    String(rawSettings.syncEndpointUrl || '').trim() ||
+    String(secrets.syncEndpointUrl || '').trim();
+  const hydratedSyncKey =
+    String(rawSettings.syncKey || '').trim() ||
+    String(secrets.syncKey || '').trim();
+
   return {
     transactions: loadedTxs,
     categories:
@@ -65,6 +129,10 @@ function hydrateState(raw: Partial<DatabaseState> | null | undefined): DatabaseS
     settings: {
       ...base.settings,
       ...rawSettings,
+      geminiApiKey: hydratedGeminiKey,
+      holidayApiKey: hydratedHolidayKey,
+      syncEndpointUrl: hydratedSyncUrl,
+      syncKey: hydratedSyncKey,
       onboardingCompleted: inferredOnboarded,
     },
   };
@@ -99,19 +167,31 @@ export async function loadDatabaseState(): Promise<DatabaseState> {
 }
 
 export async function saveDatabaseState(state: DatabaseState): Promise<void> {
+  // Always flush local credentials synchronously so Android Activity pause/kill never loses them
+  writeLocalSecretsMirror({
+    geminiApiKey: state.settings.geminiApiKey,
+    holidayApiKey: state.settings.holidayApiKey,
+    syncEndpointUrl: state.settings.syncEndpointUrl,
+    syncKey: state.settings.syncKey,
+  });
   try {
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.put(state, STATE_KEY);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error ?? new Error('Gagal menyimpan ke IndexedDB.'));
+      store.put(state, STATE_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan ke IndexedDB.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Transaksi penyimpanan dibatalkan.'));
     });
     db.close();
   } catch {
     // Fallback to localStorage if IndexedDB fails
-    localStorage.setItem(FALLBACK_LS_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(FALLBACK_LS_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors
+    }
   }
 }
 

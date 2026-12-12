@@ -3,13 +3,174 @@ import {
   type ParsedReceiptDraft,
 } from './splitBill';
 
+export const GEMINI_VISION_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+] as const;
+
 export const GEMINI_VISION_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+
+const LOCAL_GEMINI_KEY_STORAGE = 'ak_local_gemini_api_key_v1';
+
+export function sanitizeGeminiApiKey(raw: string | null | undefined): string {
+  return String(raw ?? '').replace(/\s+/g, '');
+}
+
+export function saveLocalGeminiApiKey(rawKey: string): string {
+  const clean = sanitizeGeminiApiKey(rawKey);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (clean) {
+        localStorage.setItem(LOCAL_GEMINI_KEY_STORAGE, clean);
+      } else {
+        localStorage.removeItem(LOCAL_GEMINI_KEY_STORAGE);
+      }
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return clean;
+}
+
+export function readLocalGeminiApiKey(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return sanitizeGeminiApiKey(localStorage.getItem(LOCAL_GEMINI_KEY_STORAGE));
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return '';
+}
+
+export function maskApiKeyPreview(rawKey: string): string {
+  const clean = sanitizeGeminiApiKey(rawKey);
+  if (!clean) return '';
+  if (clean.length <= 10) return `${clean.slice(0, 4)}***`;
+  return `${clean.slice(0, 6)}...${clean.slice(-4)}`;
+}
 
 export interface ReceiptScanResult {
   ok: boolean;
   draft?: ParsedReceiptDraft;
   message: string;
+}
+
+export interface GeminiConnectionTestResult {
+  ok: boolean;
+  model?: string;
+  latencyMs?: number;
+  message: string;
+}
+
+function buildGeminiModelEndpoint(model: string, apiKey: string): string {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+async function extractGoogleErrorDetail(res: Response): Promise<string> {
+  try {
+    const json = (await res.json()) as {
+      error?: { message?: string; status?: string };
+    };
+    const msg = json?.error?.message?.trim();
+    if (msg) return msg;
+  } catch {
+    // Ignore JSON parse error on non-JSON error bodies
+  }
+  return '';
+}
+
+/**
+ * Verifies the user's Gemini API Key with a tiny live request to Google AI Studio
+ * and returns exact latency + model status or exact Google error detail.
+ */
+export async function testGeminiApiConnection(
+  apiKey: string
+): Promise<GeminiConnectionTestResult> {
+  const cleanKey = sanitizeGeminiApiKey(apiKey);
+  if (!cleanKey) {
+    return {
+      ok: false,
+      message: 'Masukkan Gemini API Key terlebih dahulu sebelum tes koneksi.',
+    };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      message: 'Perangkat sedang offline. Sambungkan internet untuk tes koneksi Gemini.',
+    };
+  }
+
+  const started = Date.now();
+  let lastErrorMsg = '';
+
+  for (const model of GEMINI_VISION_MODELS) {
+    try {
+      const res = await fetch(buildGeminiModelEndpoint(model, cleanKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: 'Balas satu kata: OK' }] }],
+          generationConfig: { maxOutputTokens: 8, temperature: 0 },
+        }),
+      });
+
+      if (res.ok) {
+        const latencyMs = Math.max(1, Date.now() - started);
+        return {
+          ok: true,
+          model,
+          latencyMs,
+          message: `Terhubung ke Gemini (${model} · ${latencyMs} ms). Siap scan screenshot struk!`,
+        };
+      }
+
+      const detail = await extractGoogleErrorDetail(res);
+
+      // Try fallback model only when this model is unavailable/not found
+      if (res.status === 404) {
+        lastErrorMsg = detail || `Model ${model} tidak tersedia (HTTP 404).`;
+        continue;
+      }
+
+      if (res.status === 429) {
+        return {
+          ok: false,
+          message: detail
+            ? `Key valid tapi kuota Gemini penuh (HTTP 429): ${detail}`
+            : 'Key valid tetapi kuota sementara Gemini sedang penuh (HTTP 429). Coba lagi sebentar.',
+        };
+      }
+
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        return {
+          ok: false,
+          message: detail
+            ? `Gemini menolak API Key (HTTP ${res.status}): ${detail}`
+            : `Gemini API Key tidak valid atau belum aktif (HTTP ${res.status}).`,
+        };
+      }
+
+      return {
+        ok: false,
+        message: detail
+          ? `Server Gemini error (HTTP ${res.status}): ${detail}`
+          : `Gagal terhubung ke Gemini (HTTP ${res.status}).`,
+      };
+    } catch (err) {
+      lastErrorMsg =
+        err instanceof Error ? err.message : 'Gagal menghubungi server Google Gemini.';
+    }
+  }
+
+  return {
+    ok: false,
+    message: lastErrorMsg
+      ? `Gagal tes koneksi Gemini: ${lastErrorMsg}`
+      : 'Tidak dapat terhubung ke server Gemini API.',
+  };
 }
 
 async function compressImageToBase64Jpeg(
@@ -57,7 +218,7 @@ export async function scanReceiptScreenshotWithGemini(
   file: File,
   apiKey: string
 ): Promise<ReceiptScanResult> {
-  const cleanKey = apiKey.trim();
+  const cleanKey = sanitizeGeminiApiKey(apiKey);
   if (!cleanKey) {
     return {
       ok: false,
@@ -66,7 +227,7 @@ export async function scanReceiptScreenshotWithGemini(
     };
   }
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       ok: false,
       message:
@@ -101,51 +262,64 @@ export async function scanReceiptScreenshotWithGemini(
       '- Jika ada item "Take Away", "Biaya Bungkus", "Ongkir", masukkan ke items dengan isShared: true.',
     ].join('\n');
 
-    const res = await fetch(GEMINI_VISION_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': cleanKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64,
-                },
+    const payloadBody = JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType,
+                data: base64,
               },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
+            },
+          ],
         },
-      }),
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+      },
     });
 
-    if (!res.ok) {
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
+    let res: Response | null = null;
+    for (const model of GEMINI_VISION_MODELS) {
+      res = await fetch(buildGeminiModelEndpoint(model, cleanKey), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: payloadBody,
+      });
+      if (res.status !== 404) {
+        break;
+      }
+    }
+
+    if (!res || !res.ok) {
+      const status = res?.status ?? 0;
+      const detail = res ? await extractGoogleErrorDetail(res) : '';
+      if (status === 400 || status === 401 || status === 403) {
         return {
           ok: false,
-          message:
-            'Gemini API Key tidak valid atau belum aktif. Periksa kembali key dari Google AI Studio.',
+          message: detail
+            ? `Gemini menolak permintaan (HTTP ${status}): ${detail}`
+            : `Gemini API Key tidak valid atau belum aktif (HTTP ${status}). Coba tekan Tes Koneksi di Atur API Key.`,
         };
       }
-      if (res.status === 429) {
+      if (status === 429) {
         return {
           ok: false,
-          message:
-            'Kuota sementara Gemini API penuh. Tunggu sebentar atau input item secara manual.',
+          message: detail
+            ? `Kuota Gemini API penuh (HTTP 429): ${detail}`
+            : 'Kuota sementara Gemini API penuh. Tunggu sebentar atau input item secara manual.',
         };
       }
       return {
         ok: false,
-        message: `Gagal memindai struk (HTTP ${res.status}).`,
+        message: detail
+          ? `Gagal memindai struk (HTTP ${status}): ${detail}`
+          : `Gagal memindai struk (HTTP ${status}).`,
       };
     }
 

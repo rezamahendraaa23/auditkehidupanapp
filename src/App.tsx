@@ -17,6 +17,11 @@ import { PengaturanScreen } from './screens/PengaturanScreen';
 import { OnboardingFlow } from './screens/OnboardingFlow';
 import { BrandMark } from './components/icons/Icons';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
+import {
+  downloadAndInstallApkUpdate,
+  supportsInAppApkInstall,
+  type ApkDownloadProgress,
+} from './engine/apkUpdater';
 
 const TAB_TITLES: Record<NavTab, string> = {
   ringkasan: 'Ringkasan',
@@ -32,6 +37,7 @@ const AppShell: React.FC = () => {
     loading,
     loadError,
     toast,
+    showToast,
     dismissToast,
     clearSamplePreview,
   } = useAppStore();
@@ -45,6 +51,21 @@ const AppShell: React.FC = () => {
   );
   const [historyCategoryFilter, setHistoryCategoryFilter] = useState('');
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+  const [bannerDownloading, setBannerDownloading] = useState(false);
+  const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
+
+  const handleBannerInstallUpdate = async () => {
+    if (!availableUpdate?.downloadUrl || bannerDownloading) return;
+    setBannerDownloading(true);
+    setBannerProgress({ percent: 0, downloadedBytes: 0, totalBytes: availableUpdate.apkSizeBytes ?? 0 });
+    const res = await downloadAndInstallApkUpdate({
+      url: availableUpdate.downloadUrl,
+      version: availableUpdate.latestVersion || 'baru',
+      onProgress: (p) => setBannerProgress(p),
+    });
+    setBannerDownloading(false);
+    showToast(res.message, res.ok ? 'success' : 'danger');
+  };
 
   // Silent non-blocking GitHub Releases check on startup when online
   useEffect(() => {
@@ -153,34 +174,68 @@ const AppShell: React.FC = () => {
         {availableUpdate && availableUpdate.downloadUrl && activeTab !== 'pengaturan' && (
           <div className="px-4 pb-3">
             <div
-              className="flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs"
+              className="overflow-hidden rounded-2xl border text-xs"
               style={{
                 backgroundColor: 'var(--safe-bg)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--safe-fg)',
               }}
             >
-              <span className="font-semibold">
-                Update v{availableUpdate.latestVersion} tersedia
-              </span>
-              <div className="flex items-center gap-1.5">
-                <a
-                  href={availableUpdate.downloadUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pressable rounded-full bg-white px-3 py-1 text-[11px] font-bold text-zinc-950"
-                >
-                  Unduh APK
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setAvailableUpdate(null)}
-                  aria-label="Tutup pemberitahuan update"
-                  className="px-1.5 text-xs font-bold"
-                >
-                  ×
-                </button>
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">
+                    {bannerDownloading
+                      ? bannerProgress && bannerProgress.percent >= 0
+                        ? `Mengunduh v${availableUpdate.latestVersion} (${bannerProgress.percent}%)`
+                        : `Mengunduh v${availableUpdate.latestVersion}...`
+                      : `Update v${availableUpdate.latestVersion} tersedia`}
+                  </div>
+                  {bannerDownloading && bannerProgress && bannerProgress.totalBytes > 0 && (
+                    <div className="text-[10.5px] opacity-80">
+                      {(bannerProgress.downloadedBytes / 1024 / 1024).toFixed(1)} MB /{' '}
+                      {(bannerProgress.totalBytes / 1024 / 1024).toFixed(1)} MB
+                    </div>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={bannerDownloading}
+                    onClick={handleBannerInstallUpdate}
+                    className="pressable rounded-full bg-white px-3 py-1 text-[11px] font-bold text-zinc-950 disabled:opacity-70"
+                  >
+                    {bannerDownloading
+                      ? 'Mengunduh...'
+                      : supportsInAppApkInstall()
+                        ? 'Pasang'
+                        : 'Unduh APK'}
+                  </button>
+                  {!bannerDownloading && (
+                    <button
+                      type="button"
+                      onClick={() => setAvailableUpdate(null)}
+                      aria-label="Tutup pemberitahuan update"
+                      className="px-1.5 text-xs font-bold"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
+              {bannerDownloading && (
+                <div className="h-1 w-full bg-black/15">
+                  <div
+                    className="h-full bg-current transition-all duration-150"
+                    style={{
+                      width: `${
+                        bannerProgress && bannerProgress.percent >= 0
+                          ? Math.min(100, Math.max(4, bannerProgress.percent))
+                          : 35
+                      }%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}

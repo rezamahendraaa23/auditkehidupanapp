@@ -18,7 +18,7 @@ const SHEET_SCHEMAS = {
   ],
   Categories: [
     'id', 'kind', 'name', 'icon', 'color', 'budgetType', 'budgetValue',
-    'percentageBase', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
+    'percentageBase', 'showDailyAllowance', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
   ],
   SavingsGoals: [
     'id', 'name', 'targetAmount', 'initialSaved', 'targetDate',
@@ -407,6 +407,7 @@ function readFullPayloadFromSheets_(ss) {
       budgetType: String(r.budgetType || 'unlimited'),
       budgetValue: Number(r.budgetValue || 0),
       percentageBase: String(r.percentageBase || 'all_income'),
+      showDailyAllowance: toBool_(r.showDailyAllowance),
       isSalaryTrigger: toBool_(r.isSalaryTrigger),
       sortOrder: Number(r.sortOrder || 0),
       createdAt: String(r.createdAt || ''),

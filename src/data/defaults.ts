@@ -67,6 +67,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     budgetType: 'fixed',
     budgetValue: 1500000,
     percentageBase: 'all_income',
+    showDailyAllowance: true,
     isSalaryTrigger: false,
     keywords: DEFAULT_CATEGORY_KEYWORDS.cat_konsumsi,
     sortOrder: 1,

@@ -11,3 +11,4 @@ android/.idea
 android-release/*.apk
 *.xlsx
 *.xls
+migrasi-*.json

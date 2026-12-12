@@ -177,6 +177,15 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     .filter((c) => c.status === 'exceeded' || c.status === 'warning')
     .sort((a, b) => (b.percentUsed ?? 0) - (a.percentUsed ?? 0));
 
+  const dailyTrackedCategories = selectedSummary.period.isActive
+    ? selectedSummary.categories.filter(
+        (c) =>
+          c.category.showDailyAllowance &&
+          c.dailyBudgetLimit !== null &&
+          c.dailyBudgetRemaining !== null
+      )
+    : [];
+
   return (
     <div className="space-y-4 px-4 pb-32">
       <HeroBalanceCard
@@ -202,6 +211,95 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         <>
           {/* Tactile 3D swipeable stacked highlight cards (geser hanya kartunya saja!) */}
           <SwipeCardDeck items={deckItems} />
+
+          {/* Daily Remaining Budget strip for daily-tracked categories (e.g. Konsumsi) */}
+          {dailyTrackedCategories.length > 0 && (
+            <div className="space-y-2">
+              {dailyTrackedCategories.map((item) => {
+                const remToday = item.dailyBudgetRemaining ?? 0;
+                const dailyCap = item.dailyBudgetLimit ?? 0;
+                const isOver = remToday < 0;
+                const isLow = !isOver && dailyCap > 0 && remToday <= dailyCap * 0.25;
+                return (
+                  <div
+                    key={item.category.id}
+                    className="flex items-center justify-between gap-3 rounded-[20px] border px-3.5 py-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: isOver
+                        ? 'var(--danger-fg)'
+                        : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                        style={{ backgroundColor: item.category.color }}
+                      >
+                        <AppIcon name={item.category.icon} size={17} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-bold">
+                            Sisa Harian · {item.category.name}
+                          </span>
+                        </div>
+                        <div
+                          className="num-tabular truncate text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          Hari ini <PrivacyAmount amount={item.spentToday} compact /> /{' '}
+                          <PrivacyAmount amount={dailyCap} compact /> ·{' '}
+                          {Math.max(1, selectedSummary.period.remainingDays)} hr lagi
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="text-right">
+                        <div
+                          className="num-tabular font-display text-sm font-extrabold"
+                          style={{
+                            color: isOver
+                              ? 'var(--danger-fg)'
+                              : isLow
+                                ? 'var(--warn-fg)'
+                                : 'var(--safe-fg)',
+                          }}
+                        >
+                          {isOver ? '-' : ''}
+                          <PrivacyAmount amount={Math.abs(remToday)} />
+                        </div>
+                        <div
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {isOver ? 'Lewat jatah' : 'Sisa hari ini'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenQuickAdd({
+                            type: 'expense',
+                            categoryId: item.category.id,
+                          })
+                        }
+                        aria-label={`Catat ${item.category.name}`}
+                        className="pressable flex h-9 w-9 items-center justify-center rounded-xl"
+                        style={{
+                          backgroundColor: 'var(--fab-bg)',
+                          color: 'var(--fab-fg)',
+                        }}
+                      >
+                        <AppIcon name="plus" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* 1-tap Split Bill shortcut bar */}
           <button

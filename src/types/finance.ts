@@ -60,6 +60,7 @@ export interface Category {
   budgetType: BudgetType;
   budgetValue: number;
   percentageBase: PercentageBase;
+  showDailyAllowance?: boolean;
   isSalaryTrigger: boolean;
   keywords?: string[];
   sortOrder: number;
@@ -195,6 +196,9 @@ export interface CategoryBudgetProgress {
   previousSpent: number;
   deltaAmount: number;
   deltaPercent: number | null;
+  spentToday: number;
+  dailyBudgetLimit: number | null;
+  dailyBudgetRemaining: number | null;
 }
 
 export interface PeriodSummary {
