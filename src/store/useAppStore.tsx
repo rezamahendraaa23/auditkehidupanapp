@@ -1060,7 +1060,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err) {
       const msg =
         err instanceof Error
-          ? `Gagal terhubung ke Apps Script: ${err.message}`
+          ? `Gagal mencadangkan: ${err.message}`
           : 'Gagal terhubung ke server cadangan.';
       setSyncError(msg);
       return { ok: false, message: msg };

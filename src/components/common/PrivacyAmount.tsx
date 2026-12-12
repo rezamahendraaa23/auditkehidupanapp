@@ -18,19 +18,7 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
   className = '',
 }) => {
   const { state } = useAppStore();
-
-  if (state.settings.privacyHidden) {
-    const prefix = signed ? (amount > 0 ? '+' : amount < 0 ? '-' : '') : '';
-    return (
-      <span
-        className={`num-tabular tracking-widest ${className}`}
-        aria-label="Nominal disembunyikan"
-      >
-        {prefix}
-        {hidePrefix ? '••••••' : 'Rp••••••'}
-      </span>
-    );
-  }
+  const hidden = state.settings.privacyHidden;
 
   const formatted = hidePrefix
     ? formatRupiahNumberOnly(Math.abs(amount), compact)
@@ -40,5 +28,14 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
   if (amount < 0) prefix = '-';
   else if (signed && amount > 0) prefix = '+';
 
-  return <span className={`num-tabular ${className}`}>{`${prefix}${formatted}`}</span>;
+  // Hidden amounts are blurred instead of replaced, so the toggle animates in place
+  // and the layout does not jump. Screen readers get a label, not the blurred digits.
+  return (
+    <span
+      className={`num-tabular privacy-amount ${hidden ? 'is-hidden' : ''} ${className}`}
+      aria-label={hidden ? 'Nominal disembunyikan' : undefined}
+    >
+      <span aria-hidden={hidden || undefined}>{`${prefix}${formatted}`}</span>
+    </span>
+  );
 };

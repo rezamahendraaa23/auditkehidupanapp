@@ -96,6 +96,17 @@
       letter-spacing: -0.02em;
     }
 
+    .pv-blur {
+      display: inline-block;
+      filter: blur(0.32em);
+      opacity: 0.85;
+      user-select: none;
+      -webkit-user-select: none;
+      animation: pv-in 260ms ease;
+    }
+    @keyframes pv-in { from { filter: blur(0); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .pv-blur { animation: none; } }
+
     /* Full-width fluid container: stays edge-to-edge flush left and right on zoom-out (50%-100%) and zoom-in (200%) */
     .shell {
       width: 100%;
@@ -403,6 +414,22 @@
     th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); text-align: left; }
     th { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
     .table-wrap { overflow-x: auto; margin-top: 12px; width: 100%; }
+
+    .pager {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .pager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .pager .btn { min-height: 34px; padding: 0 11px; font-size: 12px; }
+    .pager .btn[disabled] { opacity: 0.4; cursor: default; }
+    .pager .btn.is-current { background: var(--cta-bg); color: var(--cta-fg); border-color: transparent; }
+    .pager .select { min-height: 34px; font-size: 12px; }
 
     .lock-wrap {
       min-height: 100vh;
@@ -732,7 +759,7 @@
         <div class="topbar">
           <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Riwayat Transaksi Periode</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="txSearch" type="search" class="input" placeholder="Cari catatan atau kategori..." />
+            <input id="txSearch" type="search" class="input" placeholder="Cari catatan, kategori, tanggal, nominal..." style="min-width:240px;" />
             <select id="txTypeFilter" class="select" aria-label="Saring jenis transaksi">
               <option value="all">Semua jenis</option>
               <option value="expense">Pengeluaran</option>
@@ -754,6 +781,18 @@
             </thead>
             <tbody id="txTableBody"></tbody>
           </table>
+        </div>
+        <div class="pager">
+          <span id="txPagerInfo" aria-live="polite"></span>
+          <div class="pager-controls">
+            <label for="txPageSize">Baris</label>
+            <select id="txPageSize" class="select" aria-label="Jumlah baris per halaman">
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+            <div id="txPagerButtons" class="pager-controls"></div>
+          </div>
         </div>
       </section>
     </div>
@@ -897,9 +936,9 @@
     let selectedYear = new Date().getFullYear();
     let selectedMonthKey = '';
     let hideNumbers = false;
+    let txPage = 1;
 
     function fmtRp(n, compact) {
-      if (hideNumbers) return 'Rp••••••';
       const sign = n < 0 ? '-' : '';
       const abs = Math.abs(Math.round(n || 0));
       if (compact && abs >= 1000000) {
@@ -909,6 +948,46 @@
         return sign + 'Rp' + Math.round(abs / 1000) + 'rb';
       }
       return sign + 'Rp' + abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    // Privacy mode keeps real figures but frosts them. fmtRp output lands in both textContent
+    // and HTML strings, so amounts are wrapped after rendering instead of inside fmtRp.
+    const RP_PATTERN = /[-+]?Rp[\d.,]+(?:jt|rb)?/g;
+    function applyPrivacyBlur() {
+      const root = document.getElementById('dashView');
+      root.querySelectorAll('.month-bar-btn .num').forEach(function (el) {
+        el.classList.toggle('pv-blur', hideNumbers);
+      });
+      if (!hideNumbers) return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (node) {
+          const parent = node.parentElement;
+          if (!parent || parent.closest('.pv-blur, script, style, option, input, select, textarea')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          RP_PATTERN.lastIndex = 0;
+          return RP_PATTERN.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        },
+      });
+      const targets = [];
+      while (walker.nextNode()) targets.push(walker.currentNode);
+      targets.forEach(function (node) {
+        const text = node.nodeValue;
+        const frag = document.createDocumentFragment();
+        let last = 0;
+        text.replace(RP_PATTERN, function (match, offset) {
+          if (offset > last) frag.appendChild(document.createTextNode(text.slice(last, offset)));
+          const span = document.createElement('span');
+          span.className = 'pv-blur';
+          span.setAttribute('aria-label', 'Nominal disembunyikan');
+          span.textContent = match;
+          frag.appendChild(span);
+          last = offset + match.length;
+          return match;
+        });
+        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+        node.parentNode.replaceChild(frag, node);
+      });
     }
 
     function escapeHtml(str) {
@@ -1476,6 +1555,9 @@
           renderMonthlyView(payload);
         });
       });
+
+      // Runs last in every render path (renderDashboard and the month click handlers)
+      applyPrivacyBlur();
     }
 
     function renderTxTable(cur, payload) {
@@ -1484,20 +1566,64 @@
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
       const typeF = document.getElementById('txTypeFilter').value;
 
+      const labels = { expense: 'Pengeluaran', income: 'Pemasukan', saving: 'Tabungan' };
+      // "20.000", "20rb" style queries are matched against the raw amount digits
+      const qDigits = q.replace(/rb$/, '000').replace(/jt$/, '000000').replace(/[^0-9]/g, '');
+
       const rows = cur.period.transactions
         .filter((t) => {
           if (typeF !== 'all' && t.type !== typeF) return false;
           if (!q) return true;
           const catName = (t.type === 'saving' ? 'tabungan' : (catMap[t.categoryId] || '')).toLowerCase();
-          return (t.note || '').toLowerCase().includes(q) || catName.includes(q);
+          return (t.note || '').toLowerCase().includes(q) ||
+            catName.includes(q) ||
+            (labels[t.type] || '').toLowerCase().includes(q) ||
+            String(t.date).includes(q) ||
+            (qDigits.length >= 3 && String(t.amount).includes(qDigits));
         })
         .slice()
         .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 
-      const labels = { expense: 'Pengeluaran', income: 'Pemasukan', saving: 'Tabungan' };
+      const pageSize = Number(document.getElementById('txPageSize').value) || 25;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      if (txPage > totalPages) txPage = totalPages;
+      if (txPage < 1) txPage = 1;
+      const startIdx = (txPage - 1) * pageSize;
+      const pageRows = rows.slice(startIdx, startIdx + pageSize);
+
+      const net = rows.reduce((s, t) => s + (t.type === 'expense' ? -t.amount : t.amount), 0);
+      document.getElementById('txPagerInfo').textContent = rows.length === 0
+        ? '0 transaksi'
+        : (startIdx + 1) + '–' + (startIdx + pageRows.length) + ' dari ' + rows.length +
+          ' transaksi · Total ' + (net < 0 ? '-' : '+') + fmtRp(Math.abs(net));
+
+      const pageBtn = (label, page, opts) => {
+        opts = opts || {};
+        return '<button type="button" class="btn' + (opts.current ? ' is-current' : '') + '"' +
+          (opts.disabled ? ' disabled' : ' data-page="' + page + '"') +
+          (opts.current ? ' aria-current="page"' : '') +
+          (opts.aria ? ' aria-label="' + opts.aria + '"' : '') + '>' + label + '</button>';
+      };
+      let btns = pageBtn('‹', txPage - 1, { disabled: txPage <= 1, aria: 'Halaman sebelumnya' });
+      const windowStart = Math.max(1, Math.min(txPage - 2, totalPages - 4));
+      const windowEnd = Math.min(totalPages, windowStart + 4);
+      if (windowStart > 1) {
+        btns += pageBtn('1', 1);
+        if (windowStart > 2) btns += '<span>…</span>';
+      }
+      for (let p = windowStart; p <= windowEnd; p += 1) {
+        btns += pageBtn(String(p), p, { current: p === txPage });
+      }
+      if (windowEnd < totalPages) {
+        if (windowEnd < totalPages - 1) btns += '<span>…</span>';
+        btns += pageBtn(String(totalPages), totalPages);
+      }
+      btns += pageBtn('›', txPage + 1, { disabled: txPage >= totalPages, aria: 'Halaman berikutnya' });
+      document.getElementById('txPagerButtons').innerHTML = totalPages > 1 ? btns : '';
+
       document.getElementById('txTableBody').innerHTML = rows.length === 0
         ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Tidak ada transaksi yang cocok.</td></tr>'
-        : rows.map((t) =>
+        : pageRows.map((t) =>
             '<tr>' +
               '<td class="num" style="white-space:nowrap;">' + escapeHtml(t.date) + '</td>' +
               '<td>' + escapeHtml(labels[t.type] || t.type) + '</td>' +
@@ -1561,6 +1687,7 @@
 
     document.getElementById('periodSelect').addEventListener('change', function (e) {
       selectedPeriodId = e.target.value;
+      txPage = 1;
       renderDashboard();
     });
 
@@ -1588,8 +1715,19 @@
       if (currentKey && typeof google !== 'undefined' && google.script) loadWithKey(currentKey);
     });
 
-    document.getElementById('txSearch').addEventListener('input', renderDashboard);
-    document.getElementById('txTypeFilter').addEventListener('change', renderDashboard);
+    function resetTxPageAndRender() {
+      txPage = 1;
+      renderDashboard();
+    }
+    document.getElementById('txSearch').addEventListener('input', resetTxPageAndRender);
+    document.getElementById('txTypeFilter').addEventListener('change', resetTxPageAndRender);
+    document.getElementById('txPageSize').addEventListener('change', resetTxPageAndRender);
+    document.getElementById('txPagerButtons').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-page]');
+      if (!btn) return;
+      txPage = Number(btn.getAttribute('data-page')) || 1;
+      renderDashboard();
+    });
 
     function showLockPane(paneId) {
       ['checkingPane', 'setupPane', 'createdPane', 'unlockPane'].forEach(function (id) {

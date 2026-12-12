@@ -148,6 +148,20 @@ body {
   letter-spacing: -0.025em;
 }
 
+/* Privacy mode: the real figure stays in place but is frosted, blur scales with font size */
+.privacy-amount {
+  display: inline-block;
+  transition: filter 260ms ease, opacity 260ms ease;
+}
+
+.privacy-amount.is-hidden {
+  filter: blur(0.32em);
+  opacity: 0.85;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
 /* Visible keyboard focus ring across both themes (R-32, R-34) */
 button:focus-visible,
 a:focus-visible,

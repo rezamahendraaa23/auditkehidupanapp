@@ -9,7 +9,6 @@ import {
   daysInMonth,
   formatFullDateId,
   formatMonthYearId,
-  formatRupiahNumberOnly,
   formatShortMonthId,
   parseIsoDate,
 } from '../engine/date';
@@ -43,7 +42,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   const initDt = parseIsoDate(initialDate);
   const [kalTab, setKalTab] = useState<'harian' | 'bulanan'>('harian');
-  const [viewMode, setViewMode] = useState<'heatmap' | 'monthly'>('monthly');
+  const [viewMode, setViewMode] = useState<'heatmap' | 'monthly'>('heatmap');
   const [viewYear, setViewYear] = useState(initDt.getFullYear());
   const [viewMonth, setViewMonth] = useState(initDt.getMonth());
   const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -93,8 +92,8 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       days: Array<{ iso: string; expense: number }>;
     }> = [];
 
-    let maxExp = 0;
     let lastMonthSeen = -1;
+    const pastAmounts: number[] = [];
 
     for (let w = 0; w < totalWeeks; w += 1) {
       const days: Array<{ iso: string; expense: number }> = [];
@@ -103,7 +102,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       for (let r = 0; r < 7; r += 1) {
         const iso = addDaysIso(gridStartIso, w * 7 + r);
         const exp = dailyMap.get(iso)?.expenseTotal ?? 0;
-        if (exp > maxExp) maxExp = exp;
+        if (exp > 0 && iso <= todayIso) pastAmounts.push(exp);
         const m = Number(iso.slice(5, 7)) - 1;
         if (r === 0 && m !== lastMonthSeen) {
           monthTag = formatShortMonthId(m).toUpperCase();
@@ -114,8 +113,26 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       weeks.push({ monthTag, days });
     }
 
-    return { weeks, maxExp };
-  }, [viewYear, viewMonth, dailyMap]);
+    // Quantile thresholds instead of a ratio to the max: one big day (rent, monthly
+    // transfer) would otherwise push every normal day into the same dim shade.
+    pastAmounts.sort((a, b) => a - b);
+    const q = (p: number) =>
+      pastAmounts.length === 0
+        ? 0
+        : pastAmounts[Math.min(pastAmounts.length - 1, Math.floor(p * pastAmounts.length))];
+    const thresholds = [q(0.4), q(0.7), q(0.9)];
+
+    return { weeks, thresholds };
+  }, [viewYear, viewMonth, dailyMap, todayIso]);
+
+  const heatLevel = (expense: number): 0 | 1 | 2 | 3 | 4 => {
+    if (expense <= 0) return 0;
+    const [t1, t2, t3] = heatmapData.thresholds;
+    if (expense >= t3) return 4;
+    if (expense >= t2) return 3;
+    if (expense >= t1) return 2;
+    return 1;
+  };
 
   const calendarCells = useMemo(() => {
     const total = daysInMonth(viewYear, viewMonth);
@@ -205,15 +222,10 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
         backgroundColor: isDark ? '#1D1D22' : '#E7E9EF',
       };
     }
-    const ratio = heatmapData.maxExp > 0 ? expense / heatmapData.maxExp : 0;
-    if (isDark) {
-      if (ratio > 0.72) return { backgroundColor: '#EAEAEF' };
-      if (ratio > 0.42) return { backgroundColor: '#9A9AA6' };
-      return { backgroundColor: '#52525E' };
-    }
-    if (ratio > 0.72) return { backgroundColor: '#111622' };
-    if (ratio > 0.42) return { backgroundColor: '#525A6B' };
-    return { backgroundColor: '#9AA2B2' };
+    const level = heatLevel(expense);
+    const darkScale = ['#1D1D22', '#3B3B45', '#6E6E7B', '#A9A9B5', '#EDEDF2'];
+    const lightScale = ['#E7E9EF', '#C6CCD8', '#8E97A9', '#525A6B', '#111622'];
+    return { backgroundColor: (isDark ? darkScale : lightScale)[level] };
   };
 
   const getMonthCellBg = (expense: number): string => {
@@ -399,18 +411,18 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                         const sqStyle = getHeatSquareStyle(d.expense, isFuture);
 
                         const dayNum = Number(d.iso.slice(8, 10));
-                        const brightTile =
-                          !isFuture &&
-                          d.expense > 0 &&
-                          heatmapData.maxExp > 0 &&
-                          d.expense / heatmapData.maxExp >= 0.48;
+                        const brightTile = !isFuture && heatLevel(d.expense) >= 3;
 
                         return (
                           <button
                             key={d.iso}
                             type="button"
                             onClick={() => setSelectedDate(d.iso)}
-                            aria-label={`${formatFullDateId(d.iso)}, keluar Rp${d.expense}`}
+                            aria-label={
+                              state.settings.privacyHidden
+                                ? formatFullDateId(d.iso)
+                                : `${formatFullDateId(d.iso)}, keluar Rp${d.expense}`
+                            }
                             className="pressable relative flex aspect-square w-full items-center justify-center rounded-[6px] transition-transform"
                             style={{
                               ...sqStyle,
@@ -535,11 +547,11 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                               : 'var(--text-muted)',
                         }}
                       >
-                        {expense > 0
-                          ? state.settings.privacyHidden
-                            ? '•••'
-                            : formatRupiahNumberOnly(expense, true)
-                          : '-'}
+                        {expense > 0 ? (
+                          <PrivacyAmount amount={expense} compact hidePrefix />
+                        ) : (
+                          '-'
+                        )}
                       </span>
                     </button>
                   );

@@ -20,6 +20,7 @@ export interface DeckCardItem {
   onSecondaryAction?: () => void;
   onAction?: () => void;
   actionLabel?: string;
+  onCardClick?: () => void;
 }
 
 interface SwipeCardDeckProps {
@@ -132,6 +133,8 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
   const startRef = useRef<{ x: number; y: number; locked: boolean | null; id: number } | null>(
     null
   );
+  // A swipe must not also count as a tap that opens the card detail
+  const movedRef = useRef(false);
 
   if (items.length === 0) return null;
 
@@ -172,6 +175,7 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    movedRef.current = false;
     if (!hasMultiple || flingDir !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
     startRef.current = { x: e.clientX, y: e.clientY, locked: null, id: e.pointerId };
@@ -187,6 +191,7 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
       if (Math.abs(dx) > Math.abs(dy)) {
         st.locked = true;
+        movedRef.current = true;
         setIsDragging(true);
         e.currentTarget.setPointerCapture(e.pointerId);
       } else {
@@ -280,6 +285,11 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
           onPointerMove={onPointerMove}
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
+          onClick={(e) => {
+            if (!frontCard.onCardClick || movedRef.current) return;
+            if ((e.target as HTMLElement).closest('button')) return;
+            frontCard.onCardClick();
+          }}
           className="relative z-10 min-h-[166px] cursor-grab overflow-hidden rounded-[24px] border border-white/25 p-4 active:cursor-grabbing"
           style={{
             background: frontCard.gradient,

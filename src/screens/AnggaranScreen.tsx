@@ -17,6 +17,7 @@ import { SplitBillPanel } from '../components/split/SplitBillPanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { GoalEditorModal } from '../components/modals/GoalEditorModal';
 import { BillEditorModal } from '../components/modals/BillEditorModal';
+import { CategorySpendingSheet } from '../components/modals/CategorySpendingSheet';
 
 export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan' | 'split';
 
@@ -61,6 +62,8 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<RecurringBill | null>(null);
+
+  const [detailCatId, setDetailCatId] = useState<string | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -144,6 +147,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
         actionLabel: '+ Catat',
         onAction: () =>
           onOpenQuickAdd({ type: 'expense', categoryId: item.category.id }),
+        onCardClick: () => setDetailCatId(item.category.id),
       };
     });
   }, [selectedSummary, state.settings.defaultExpenseCategoryId, onOpenQuickAdd]);
@@ -308,7 +312,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                 items={categoryDeckItems}
                 activeIndex={deckIndex}
                 onActiveIndexChange={setDeckIndex}
-                hintText="Geser kartu 3D · Ketuk chip di bawah untuk lompat"
+                hintText="Geser kartu · Ketuk untuk rincian"
               />
 
               {/* Quick-jump interactive category pill rail with live mini status dots */}
@@ -328,7 +332,11 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                     <button
                       key={item.category.id}
                       type="button"
-                      onClick={() => setDeckIndex(idx)}
+                      onClick={() => {
+                        // First tap jumps the deck; tapping the already selected chip opens the detail
+                        if (selected) setDetailCatId(item.category.id);
+                        else setDeckIndex(idx);
+                      }}
                       className="pressable flex min-h-[54px] items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-colors"
                       style={{
                         backgroundColor: selected
@@ -400,10 +408,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                   <button
                     key={item.category.id}
                     type="button"
-                    onClick={() => {
-                      setEditingCat(item.category);
-                      setCatModalOpen(true);
-                    }}
+                    onClick={() => setDetailCatId(item.category.id)}
                     className="pressable w-full rounded-[22px] border p-4 text-left shadow-sm"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
@@ -925,6 +930,24 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
         open={billModalOpen}
         editingBill={editingBill}
         onClose={() => setBillModalOpen(false)}
+      />
+
+      <CategorySpendingSheet
+        item={
+          selectedSummary.categories.find((c) => c.category.id === detailCatId) ?? null
+        }
+        onClose={() => setDetailCatId(null)}
+        onEditCategory={() => {
+          const cat = state.categories.find((c) => c.id === detailCatId) ?? null;
+          setDetailCatId(null);
+          setEditingCat(cat);
+          setCatModalOpen(true);
+        }}
+        onAddExpense={() => {
+          const catId = detailCatId;
+          setDetailCatId(null);
+          if (catId) onOpenQuickAdd({ type: 'expense', categoryId: catId });
+        }}
       />
     </div>
   );

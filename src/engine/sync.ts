@@ -5,6 +5,7 @@ import type {
   PeriodSummary,
   SyncPayload,
 } from '../types/finance';
+import { postToAppsScript } from './appsScriptClient';
 
 export const SYNC_SCHEMA_VERSION = 1;
 
@@ -151,7 +152,6 @@ export interface SyncApiResult {
   payload?: SyncPayload;
 }
 
-// Apps Script Web App rejects custom CORS preflight headers, so POST uses text/plain JSON body.
 export async function pushBackupToAppsScript(
   endpointUrl: string,
   syncKey: string,
@@ -166,24 +166,11 @@ export async function pushBackupToAppsScript(
     };
   }
 
-  const response = await fetch(cleanUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'push',
-      syncKey: cleanKey,
-      payload,
-    }),
+  const data = await postToAppsScript<SyncApiResult>(cleanUrl, {
+    action: 'push',
+    syncKey: cleanKey,
+    payload,
   });
-
-  if (!response.ok) {
-    return {
-      ok: false,
-      message: `Server Google Sheet membalas status HTTP ${response.status}. Periksa URL deployment Web App.`,
-    };
-  }
-
-  const data = (await response.json()) as SyncApiResult;
   if (!data.ok) {
     return {
       ok: false,
@@ -206,23 +193,10 @@ export async function pullBackupFromAppsScript(
     };
   }
 
-  const response = await fetch(cleanUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'pull',
-      syncKey: cleanKey,
-    }),
+  const data = await postToAppsScript<SyncApiResult>(cleanUrl, {
+    action: 'pull',
+    syncKey: cleanKey,
   });
-
-  if (!response.ok) {
-    return {
-      ok: false,
-      message: `Gagal menarik data (HTTP ${response.status}). Periksa URL Web App.`,
-    };
-  }
-
-  const data = (await response.json()) as SyncApiResult;
   if (!data.ok || !data.payload) {
     return {
       ok: false,

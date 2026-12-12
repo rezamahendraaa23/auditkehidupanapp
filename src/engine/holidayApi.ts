@@ -1,4 +1,5 @@
 import type { Holiday } from '../types/finance';
+import { postToAppsScript } from './appsScriptClient';
 
 export const API_INDONESIA_HOLIDAY_ENDPOINT =
   'https://use.apiindonesia.id/api/v1/libur';
@@ -167,31 +168,17 @@ export async function fetchIndonesiaHolidaysViaAppsScript(
   }
 
   try {
-    const res = await fetch(cleanUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'syncHolidays',
-        syncKey: cleanSyncKey,
-        year,
-        includeJointLeave,
-        ...(optionalApiKey?.trim() ? { apiKey: optionalApiKey.trim() } : {}),
-      }),
-    });
-
-    if (!res.ok) {
-      return {
-        ok: false,
-        holidays: [],
-        message: `Relay Apps Script gagal (HTTP ${res.status}).`,
-      };
-    }
-
-    const data = (await res.json()) as {
+    const data = await postToAppsScript<{
       ok?: boolean;
       message?: string;
       holidays?: Holiday[];
-    };
+    }>(cleanUrl, {
+      action: 'syncHolidays',
+      syncKey: cleanSyncKey,
+      year,
+      includeJointLeave,
+      ...(optionalApiKey?.trim() ? { apiKey: optionalApiKey.trim() } : {}),
+    });
     if (!data.ok || !Array.isArray(data.holidays)) {
       return {
         ok: false,
