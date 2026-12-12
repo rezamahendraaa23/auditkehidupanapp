@@ -96,11 +96,12 @@
       letter-spacing: -0.02em;
     }
 
-    /* Fluid zoom-safe container: razor-aligned left & right edges across 50%-200% zoom */
+    /* Full-width fluid container: stays edge-to-edge flush left and right on zoom-out (50%-100%) and zoom-in (200%) */
     .shell {
-      width: min(1320px, 100%);
-      margin-inline: auto;
-      padding: 20px clamp(16px, 3vw, 32px) 64px;
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 20px clamp(16px, 2.2vw, 36px) 64px;
     }
 
     .card {
