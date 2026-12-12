@@ -1,0 +1,220 @@
+@import "tailwindcss";
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+:root {
+  --font-display: 'Outfit Variable', 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Dark Obsidian Theme (Default — calibrated directly to references 4, 5, 6, 7) */
+html.dark {
+  color-scheme: dark;
+  --bg-canvas: #050507;
+  --bg-surface: #121216;
+  --bg-surface-2: #1B1B21;
+  --bg-surface-3: #24242C;
+  --bg-hero-slab: #F4F4F6;
+  --bg-hero-track: #18181D;
+  --text-on-hero: #09090B;
+  --text-on-hero-muted: #4A4A52;
+  --text-primary: #F7F7FA;
+  --text-secondary: #A6A6B0;
+  --text-muted: #8E8E99;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --nav-bg: rgba(16, 16, 20, 0.88);
+  --nav-active-bg: #F7F7FA;
+  --nav-active-fg: #09090B;
+  --fab-bg: #F7F7FA;
+  --fab-fg: #09090B;
+  --focus-ring: #F7F7FA;
+
+  /* Semantic status pills (WCAG AA verified) */
+  --safe-bg: #0D291F;
+  --safe-fg: #34D399;
+  --warn-bg: #2D2108;
+  --warn-fg: #FBBF24;
+  --danger-bg: #321118;
+  --danger-fg: #FB7185;
+  --info-bg: #11223E;
+  --info-fg: #7CB3FF;
+
+  /* Purpose-tinted ambient analytics surfaces matching reference 4 */
+  --card-trend-bg: linear-gradient(180deg, #24151D 0%, #150D12 100%);
+  --card-trend-accent: #E6649E;
+  --card-trend-prev: #8E305D;
+  --card-cat-bg: linear-gradient(180deg, #231912 0%, #16100C 100%);
+  --card-pace-bg: linear-gradient(180deg, #211D10 0%, #15120A 100%);
+  --card-pace-fill: #695312;
+  --card-pace-track: #352C12;
+  --card-flow-bg: linear-gradient(180deg, #131B28 0%, #0C121B 100%);
+  --card-save-bg: linear-gradient(180deg, #0E1F19 0%, #091410 100%);
+  --contour-opacity: 0.085;
+}
+
+/* Crisp Off-White Light Theme + Deep Obsidian Hero (calibrated to references 1, 8, 9) */
+html.light {
+  color-scheme: light;
+  --bg-canvas: #F3F4F7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-2: #ECEEF2;
+  --bg-surface-3: #DFE2E9;
+  --bg-hero-slab: #111622;
+  --bg-hero-track: #252C3D;
+  --text-on-hero: #FFFFFF;
+  --text-on-hero-muted: #BFC7D8;
+  --text-primary: #111318;
+  --text-secondary: #4B505C;
+  --text-muted: #595F6D;
+  --border-subtle: rgba(17, 19, 24, 0.08);
+  --border-strong: rgba(17, 19, 24, 0.16);
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --nav-active-bg: #111622;
+  --nav-active-fg: #FFFFFF;
+  --fab-bg: #111622;
+  --fab-fg: #FFFFFF;
+  --focus-ring: #111622;
+
+  /* Semantic status pills (WCAG AA verified) */
+  --safe-bg: #E6F6EF;
+  --safe-fg: #047857;
+  --warn-bg: #FEF3C7;
+  --warn-fg: #92400E;
+  --danger-bg: #FFE4E6;
+  --danger-fg: #BE123C;
+  --info-bg: #E8F0FE;
+  --info-fg: #1D4ED8;
+
+  /* Soft editorial analytics card surfaces in Light mode */
+  --card-trend-bg: linear-gradient(180deg, #FFFFFF 0%, #FDF4F8 100%);
+  --card-trend-accent: #BE185D;
+  --card-trend-prev: #E8A6C4;
+  --card-cat-bg: linear-gradient(180deg, #FFFFFF 0%, #FDF7F2 100%);
+  --card-pace-bg: linear-gradient(180deg, #FFFFFF 0%, #FCF9EE 100%);
+  --card-pace-fill: #E7CE7B;
+  --card-pace-track: #EFEAD7;
+  --card-flow-bg: linear-gradient(180deg, #FFFFFF 0%, #F2F6FE 100%);
+  --card-save-bg: linear-gradient(180deg, #FFFFFF 0%, #F0FAF5 100%);
+  --contour-opacity: 0.065;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.48;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/* Flowing silk topographic wave contour motif inspired directly by references 1, 4, 5, 6, 7 */
+.app-canvas-bg {
+  position: relative;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+}
+
+.app-canvas-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--contour-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='260' viewBox='0 0 520 260'%3E%3Cg fill='none' stroke='%239A9AA6' stroke-width='1'%3E%3Cpath d='M-40 16 C 45 -6, 135 42, 240 20 C 345 -2, 430 46, 560 16'/%3E%3Cpath d='M-40 34 C 52 12, 140 58, 244 38 C 348 18, 434 62, 560 34'/%3E%3Cpath d='M-40 54 C 58 34, 146 76, 250 58 C 354 40, 440 80, 560 54'/%3E%3Cpath d='M-40 76 C 64 56, 152 96, 256 78 C 360 60, 446 98, 560 76'/%3E%3Cpath d='M-40 100 C 70 80, 158 118, 260 102 C 362 86, 452 120, 560 100'/%3E%3Cpath d='M-40 126 C 66 108, 154 142, 258 128 C 362 114, 448 144, 560 126'/%3E%3Cpath d='M-40 152 C 60 136, 148 168, 252 154 C 356 140, 442 170, 560 152'/%3E%3Cpath d='M-40 180 C 54 162, 142 196, 246 182 C 350 168, 436 198, 560 180'/%3E%3Cpath d='M-40 208 C 48 190, 138 224, 242 210 C 346 196, 432 226, 560 208'/%3E%3Cpath d='M-40 236 C 44 218, 134 252, 238 238 C 342 224, 428 254, 560 236'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 520px 260px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.num-tabular {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+/* Visible keyboard focus ring across both themes (R-32, R-34) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+button {
+  cursor: pointer;
+}
+
+.pressable {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), opacity 110ms ease, background-color 150ms ease;
+}
+
+.pressable:active {
+  transform: scale(0.975);
+  opacity: 0.92;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet {
+  animation: sheetSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fadeInSoft {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade {
+  animation: fadeInSoft 150ms ease-out both;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet,
+  .animate-fade {
+    animation: none !important;
+  }
+  .pressable,
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
