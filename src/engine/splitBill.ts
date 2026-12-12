@@ -380,6 +380,109 @@ export function buildGroupWaMessage(params: {
   return lines.join('\n');
 }
 
+export interface ItemAfterDiscount {
+  item: SplitBillItem;
+  originalTotal: number;
+  finalTotal: number;
+}
+
+export interface ReceiptAfterDiscount {
+  lines: ItemAfterDiscount[];
+  grossSubtotal: number;
+  finalPaidAmount: number;
+  totalSaving: number;
+  sharedLines: ItemAfterDiscount[];
+  sharedPerHeadNote: boolean;
+}
+
+/**
+ * Per-item price after discount/fees, no participants needed.
+ * Shared fees (take away, ongkir, layanan) keep their price; the difference between the
+ * menu subtotal and what was actually paid is spread over menu items proportionally,
+ * rounded so the lines always add up to exactly finalPaidAmount.
+ */
+export function computeItemsAfterDiscount(
+  items: SplitBillItem[],
+  finalPaidAmountInput: number
+): ReceiptAfterDiscount {
+  const withTotals = items.map((item) => ({
+    item,
+    originalTotal: Math.max(0, Math.round(item.unitPrice * Math.max(1, item.qty))),
+  }));
+  const grossSubtotal = withTotals.reduce((s, l) => s + l.originalTotal, 0);
+  const finalPaidAmount =
+    finalPaidAmountInput > 0 ? Math.round(finalPaidAmountInput) : grossSubtotal;
+
+  const menu = withTotals.filter((l) => l.item.mode !== 'shared_equal');
+  const shared = withTotals.filter((l) => l.item.mode === 'shared_equal');
+  const sharedSubtotal = shared.reduce((s, l) => s + l.originalTotal, 0);
+
+  // Normal case: discount lands on menu items only. If the paid total is even below the
+  // shared fees (or there are no menu items), spread over every line instead.
+  const menuTarget = finalPaidAmount - sharedSubtotal;
+  const spreadOverAll = menu.length === 0 || menuTarget < 0;
+  const targetLines = spreadOverAll ? withTotals : menu;
+  const target = spreadOverAll ? finalPaidAmount : menuTarget;
+  const apportioned = apportionExactIntegers(
+    targetLines.map((l) => l.originalTotal),
+    target
+  );
+  const finalById = new Map<string, number>();
+  targetLines.forEach((l, idx) => finalById.set(l.item.id, apportioned[idx] ?? 0));
+
+  const lines = withTotals.map((l) => ({
+    item: l.item,
+    originalTotal: l.originalTotal,
+    finalTotal: finalById.get(l.item.id) ?? l.originalTotal,
+  }));
+
+  return {
+    lines,
+    grossSubtotal,
+    finalPaidAmount,
+    totalSaving: grossSubtotal - finalPaidAmount,
+    sharedLines: lines.filter((l) => l.item.mode === 'shared_equal'),
+    sharedPerHeadNote: !spreadOverAll && shared.length > 0,
+  };
+}
+
+export function buildReceiptShareMessage(params: {
+  title: string;
+  date: string;
+  receipt: ReceiptAfterDiscount;
+  paymentNote?: string;
+}): string {
+  const { title, date, receipt, paymentNote } = params;
+  const out: string[] = [];
+  out.push(`*${title || 'Pesanan Bersama'}* (${formatMediumDateId(date)})`);
+  out.push(
+    receipt.totalSaving > 0
+      ? 'Harga per menu sudah dipotong diskon:'
+      : 'Harga per menu:'
+  );
+  out.push('');
+  for (const l of receipt.lines) {
+    if (l.item.mode === 'shared_equal' && receipt.sharedPerHeadNote) continue;
+    const qty = l.item.qty > 1 ? `${l.item.qty}x ` : '';
+    out.push(`- ${qty}${l.item.name}: *${formatRupiah(l.finalTotal)}*`);
+  }
+  if (receipt.sharedPerHeadNote) {
+    out.push('');
+    for (const l of receipt.sharedLines) {
+      out.push(`- ${l.item.name} (bagi rata): ${formatRupiah(l.finalTotal)}`);
+    }
+  }
+  out.push('');
+  out.push(`Total dibayar: *${formatRupiah(receipt.finalPaidAmount)}*`);
+  if (receipt.totalSaving > 0) {
+    out.push(`Hemat diskon: ${formatRupiah(receipt.totalSaving)}`);
+  }
+  if (paymentNote?.trim()) {
+    out.push(`Transfer ke: ${paymentNote.trim()}`);
+  }
+  return out.join('\n');
+}
+
 export function buildWaDeepLink(phoneWa: string, message: string): string {
   const normalized = normalizeWaPhone(phoneWa);
   const encoded = encodeURIComponent(message);

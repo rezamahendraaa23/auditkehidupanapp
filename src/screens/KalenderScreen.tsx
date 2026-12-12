@@ -17,6 +17,9 @@ import { AppIcon } from '../components/icons/Icons';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
 import { MonthlyAuditPanel } from '../components/charts/MonthlyAuditPanel';
+import { useTabSlideClass } from '../components/common/useTabSlide';
+
+const KAL_TAB_ORDER = ['harian', 'bulanan'] as const;
 
 interface KalenderScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
@@ -42,6 +45,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   const initDt = parseIsoDate(initialDate);
   const [kalTab, setKalTab] = useState<'harian' | 'bulanan'>('harian');
+  const kalSlideClass = useTabSlideClass(kalTab, KAL_TAB_ORDER);
   const [viewMode, setViewMode] = useState<'heatmap' | 'monthly'>('heatmap');
   const [viewYear, setViewYear] = useState(initDt.getFullYear());
   const [viewMonth, setViewMonth] = useState(initDt.getMonth());
@@ -282,6 +286,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
         })}
       </div>
 
+      <div key={kalTab} className={`${kalSlideClass} space-y-3.5`}>
       {kalTab === 'bulanan' ? (
         <MonthlyAuditPanel />
       ) : (
@@ -748,6 +753,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       </section>
         </>
       )}
+      </div>
     </div>
   );
 };

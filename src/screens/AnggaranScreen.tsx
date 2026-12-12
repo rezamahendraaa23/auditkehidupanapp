@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { Category, RecurringBill, SavingsGoal } from '../types/finance';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
 import { formatRupiah, formatShortDateId } from '../engine/date';
-import { getCategoryKeywords } from '../engine/voiceParser';
 import { useAppStore } from '../store/useAppStore';
 import { AppIcon } from '../components/icons/Icons';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
@@ -18,8 +17,11 @@ import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { GoalEditorModal } from '../components/modals/GoalEditorModal';
 import { BillEditorModal } from '../components/modals/BillEditorModal';
 import { CategorySpendingSheet } from '../components/modals/CategorySpendingSheet';
+import { useTabSlideClass } from '../components/common/useTabSlide';
 
 export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan' | 'split';
+
+const SUB_TAB_ORDER: readonly BudgetSubTab[] = ['kategori', 'tagihan', 'tabungan', 'split'];
 
 interface AnggaranScreenProps {
   initialSubTab?: BudgetSubTab;
@@ -49,6 +51,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
   } = useAppStore();
 
   const [subTab, setSubTab] = useState<BudgetSubTab>(initialSubTab);
+  const subTabSlideClass = useTabSlideClass(subTab, SUB_TAB_ORDER);
   const [catViewMode, setCatViewMode] = useState<'deck' | 'list'>('deck');
   const [deckIndex, setDeckIndex] = useState(0);
   const [expandedPassId, setExpandedPassId] = useState<string | null>(null);
@@ -101,7 +104,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             ? `Batas ${formatRupiah(item.limit ?? 0, true)}`
             : 'Tanpa batas';
 
-      const kws = getCategoryKeywords(item.category).slice(0, 3).join(', ');
       const dailySummaryText =
         item.category.showDailyAllowance && item.dailyBudgetRemaining !== null
           ? item.dailyBudgetRemaining < 0
@@ -126,12 +128,11 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
         subtitle:
           item.limit !== null
             ? `Terpakai ${formatRupiah(item.spent, true)} / ${formatRupiah(item.limit, true)}`
-            : `${item.transactionCount} transaksi · VN: ${kws || item.category.name.toLowerCase()}`,
+            : `${item.transactionCount} transaksi`,
         progressPercent: item.percentUsed ?? undefined,
         rightTopBadge: statusLabel,
         rightBottomText:
-          dailySummaryText ??
-          (kws ? `VN: ${kws}` : `${item.transactionCount} transaksi`),
+          dailySummaryText ?? `${item.transactionCount} transaksi`,
         gradient:
           item.status === 'exceeded'
             ? CATEGORY_3D_GRADIENTS['#B82535']
@@ -239,7 +240,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
       {/* TAB 1: REDESIGNED 3D INTERACTIVE BUDGET VISUALIZATION */}
       {subTab === 'kategori' && (
-        <div className="animate-fade space-y-4">
+        <div className={`${subTabSlideClass} space-y-4`}>
           {/* Interactive Multi-Segment Radial Ring + Allocation Ribbon */}
           <BudgetHealthHero
             summary={selectedSummary}
@@ -638,7 +639,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
       {/* TAB 2: TAGIHAN RUTIN (3D Overlapping Wallet Pass Deck) */}
       {subTab === 'tagihan' && (
-        <div className="animate-fade space-y-4">
+        <div className={`${subTabSlideClass} space-y-4`}>
           <div
             className="rounded-[24px] border p-5 shadow-md"
             style={{
@@ -772,7 +773,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
       {/* TAB 3: TARGET TABUNGAN (3D Overlapping Wallet Pass Deck) */}
       {subTab === 'tabungan' && (
-        <div className="animate-fade space-y-4">
+        <div className={`${subTabSlideClass} space-y-4`}>
           <div
             className="rounded-[24px] border p-5 shadow-md"
             style={{
@@ -911,7 +912,11 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
       )}
 
       {/* TAB 4: SPLIT BILL PATUNGAN + SCAN SS STRUK + KIRIM WA */}
-      {subTab === 'split' && <SplitBillPanel />}
+      {subTab === 'split' && (
+        <div className={subTabSlideClass}>
+          <SplitBillPanel />
+        </div>
+      )}
 
       <CategoryEditorModal
         open={catModalOpen}

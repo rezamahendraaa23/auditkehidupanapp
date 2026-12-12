@@ -121,6 +121,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
+  // The typed shortcut row is collapsed by default so the numpad always fits on screen
+  const [showSmartText, setShowSmartText] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const applySmartTranscript = (rawText: string) => {
@@ -235,6 +237,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     setVoiceInput('');
     setVoiceFeedback(null);
     setVnAutoSelected(false);
+    setShowSmartText(false);
     if (editing) {
       setTxType(editing.type);
       setExpr(String(editing.amount));
@@ -458,7 +461,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto px-4 pb-3">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-1">
           {/* Type segmented tabs */}
           <div
             className="grid grid-cols-3 gap-1.5 rounded-2xl p-1"
@@ -798,9 +801,11 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
               ))}
             </div>
           )}
+        </div>
 
-          {/* Large, clean 3-column phone numpad with per-tap haptic vibration (fits 4 rows cleanly) */}
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+        {/* Numpad sits outside the scroll area so its last row is never hidden behind the dock */}
+        <div className="shrink-0 px-4 pb-2 pt-2">
+          <div className="grid grid-cols-3 gap-1.5">
             {[
               '1', '2', '3',
               '4', '5', '6',
@@ -820,7 +825,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                         ? 'Tambah tiga nol ribu'
                         : `Angka ${k}`
                   }
-                  className="pressable num-tabular flex min-h-[48px] items-center justify-center rounded-2xl border text-[20px] font-bold"
+                  className="pressable num-tabular flex min-h-[46px] items-center justify-center rounded-2xl border text-[20px] font-bold"
                   style={{
                     backgroundColor: isAction
                       ? 'var(--bg-surface-3)'
@@ -850,7 +855,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          {!editing && (
+          {!editing &&
+            (showSmartText || isListening || voiceFeedback || voiceInput.trim()) && (
             <div className="space-y-1.5">
               {voiceFeedback && (
                 <div
@@ -877,6 +883,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
               >
                 <input
                   type="text"
+                  autoFocus={showSmartText && !isListening}
                   value={voiceInput}
                   onChange={(e) => setVoiceInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -955,6 +962,23 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                       : 'Simpan Pemasukan'
                     : 'Simpan ke Tabungan'}
             </button>
+
+            {!editing && (
+              <button
+                type="button"
+                onClick={() => setShowSmartText((v) => !v)}
+                aria-label={showSmartText ? 'Tutup ketik cepat' : 'Buka ketik cepat'}
+                aria-pressed={showSmartText}
+                className="pressable flex min-h-[48px] w-12 shrink-0 items-center justify-center rounded-xl border"
+                style={{
+                  backgroundColor: showSmartText ? 'var(--fab-bg)' : 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-subtle)',
+                  color: showSmartText ? 'var(--fab-fg)' : 'var(--text-primary)',
+                }}
+              >
+                <AppIcon name="edit" size={17} />
+              </button>
+            )}
 
             {!editing && (
               <button

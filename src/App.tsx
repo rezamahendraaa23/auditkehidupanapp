@@ -17,6 +17,9 @@ import { PengaturanScreen } from './screens/PengaturanScreen';
 import { OnboardingFlow } from './screens/OnboardingFlow';
 import { BrandMark } from './components/icons/Icons';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
+import { useTabSlideClass } from './components/common/useTabSlide';
+
+const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
 import {
   downloadAndInstallApkUpdate,
   supportsInAppApkInstall,
@@ -53,6 +56,7 @@ const AppShell: React.FC = () => {
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
+  const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
 
   const handleBannerInstallUpdate = async () => {
     if (!availableUpdate?.downloadUrl || bannerDownloading) return;
@@ -240,7 +244,8 @@ const AppShell: React.FC = () => {
           </div>
         )}
 
-        <main id="main-content">
+        <main id="main-content" className="overflow-x-clip">
+          <div key={activeTab} className={tabSlideClass}>
           {activeTab === 'ringkasan' && (
             <RingkasanScreen
               onOpenQuickAdd={handleOpenQuickAdd}
@@ -277,6 +282,7 @@ const AppShell: React.FC = () => {
           {activeTab === 'pengaturan' && (
             <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
           )}
+          </div>
         </main>
 
         {/* Honest dismissible banner whenever opt-in sample data is loaded (References 4-7) */}
