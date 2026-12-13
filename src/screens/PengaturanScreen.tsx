@@ -18,7 +18,6 @@ import {
   supportsInAppApkInstall,
   type ApkDownloadProgress,
 } from '../engine/apkUpdater';
-import { triggerActionHaptic, triggerKeyHaptic } from '../engine/haptics';
 import { maskApiKeyPreview } from '../engine/receiptScanner';
 import { readLocalSecretsMirror, writeLocalSecretsMirror } from '../storage/db';
 import { useAppStore } from '../store/useAppStore';
@@ -207,7 +206,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
       paydayHolidayPolicy: draftHolidayPolicy,
       savingsTargetBase: draftSavingsBase,
     });
-    triggerActionHaptic();
     showToast('Aturan gajian & target tabungan disimpan.', 'success');
   };
 
@@ -216,13 +214,11 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
       setDefaultExpenseCategory(draftDefaultCatId);
     }
     updateSettings({ quickNotes: draftQuickNotes });
-    triggerActionHaptic();
     showToast('Pengaturan input cepat & catatan favorit disimpan.', 'success');
   };
 
   const handleSaveHolidayPrefs = () => {
     updateSettings({ includeJointLeave: draftIncludeJointLeave }, false);
-    triggerActionHaptic();
     showToast('Preferensi cuti bersama disimpan.', 'success');
   };
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -358,7 +354,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     setDraggingCatId(catId);
     setDragOrderIds([...ids]);
     setDraggedRowOffset(catId, 0);
-    triggerActionHaptic();
   };
 
   // The dragged row follows the finger through direct style writes; React re-renders
@@ -387,7 +382,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
       meta.orderIds = nextIds;
       meta.currentIndex = targetIndex;
       setDragOrderIds(nextIds);
-      triggerKeyHaptic();
     }
     const residualDy =
       rawDy - (meta.currentIndex - meta.startIndex) * meta.rowHeight;
@@ -425,7 +419,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     const [moved] = nextIds.splice(idx, 1);
     nextIds.splice(target, 0, moved);
     setPendingCategoryOrderIds(nextIds);
-    triggerKeyHaptic();
   };
 
   const handleSaveCategoryOrder = () => {

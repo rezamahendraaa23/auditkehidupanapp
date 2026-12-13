@@ -21,9 +21,9 @@ Panduan ringkas ini menjelaskan cara memasang aplikasi Android **Audit Kehidupan
 - Tanggal bawaan (`28`) otomatis disesuaikan (mundur/maju/tetap sesuai pilihanmu) saat jatuh pada akhir pekan atau Hari Libur Nasional Indonesia.
 - Untuk memperbarui jadwal libur SKB 3 Menteri bila ada revisi pemerintah, buka **Pengaturan -> Libur**, tempel API Key pribadimu dari `apiindonesia.id` (hanya tersimpan lokal di HP), lalu ketuk **Perbarui Libur**.
 
-### B. Catat Pengeluaran Satu Tangan (Numpad Besar + Getar Haptic + VN)
+### B. Catat Pengeluaran Satu Tangan (Keyboard Angka HP + VN)
 1. Ketuk **`+`** di tengah navigasi bawah (tab **Pengeluaran** dan kategori bawaan **Konsumsi** otomatis terpilih, tanpa pilihan rekening/cash).
-2. Gunakan numpad besar 3 kolom (`1-9`, `000`, `0`, `⌫`) dengan getar haptic di tiap ketukan, atau ketuk chip cepat (`+10rb`, `+25rb`, `+50rb`, `+100rb`).
+2. Ketik nominal dengan keyboard angka bawaan HP yang langsung muncul; titik ribuan terpasang otomatis (`1500000` tampil `1.500.000`). Bisa juga ketuk chip cepat (`+10rb`, `+25rb`, `+50rb`, `+100rb`).
 3. **Mode Buru-buru VN (Suara / Ketik Cepat)**: tekan tombol hijau **`VN`** di pojok kanan bawah dan ucapkan misalnya `"parkir 2rb"` atau `"kopi 25 ribu"`. Aplikasi otomatis mencocokkan kata kunci ke kategori (`Transportasi Rp2.000`). Kata kunci tiap kategori bisa diubah di editor kategori.
 
 ### C. Anggaran 3D, Tagihan Logo Resmi App Store, & Split Bill WA

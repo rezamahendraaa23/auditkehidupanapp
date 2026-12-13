@@ -16,7 +16,6 @@ import {
   type ClaspProgressEvent,
 } from '../../engine/claspDeployer';
 import { maskApiKeyPreview } from '../../engine/receiptScanner';
-import { triggerActionHaptic } from '../../engine/haptics';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 
@@ -90,7 +89,6 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
     setClaspState(next);
     setClientIdInput(clientId);
     setClientSecretInput(clientSecret);
-    triggerActionHaptic();
     setFeedback({
       ok: true,
       text: `Kredensial OAuth disimpan lokal di HP (${maskApiKeyPreview(clientId)}).`,
@@ -109,7 +107,6 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
       setClientIdInput(res.state.clientId);
       setClientSecretInput(res.state.clientSecret);
       setShowOAuthGuide(false);
-      triggerActionHaptic();
     }
     setFeedback({ ok: res.ok, text: res.message });
     onNotice(res.message, res.ok ? 'success' : 'danger');
@@ -138,7 +135,6 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
       if (res.claspState.webAppUrl) {
         onWebAppDeployed(res.claspState.webAppUrl);
       }
-      triggerActionHaptic();
     }
     setFeedback({
       ok: res.ok,
@@ -163,7 +159,6 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
       if (res.claspState.webAppUrl) {
         onWebAppDeployed(res.claspState.webAppUrl);
       }
-      triggerActionHaptic();
     }
     setFeedback({
       ok: res.ok,

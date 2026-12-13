@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import { AppIcon } from '../icons/Icons';
-import { triggerActionHaptic } from '../../engine/haptics';
 
 interface SwipeToDeleteProps {
   onDelete: () => void;
@@ -68,14 +67,10 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
     d.dx = Math.max(-width, Math.min(maxRight, dx));
     setX(d.dx, false);
 
-    // One crisp haptic tick when crossing either action threshold
+    // Which action fires on release, if any
     const editThreshold = Math.min(92, width * 0.26);
-    const nextArmed: 'delete' | 'edit' | null =
+    armed.current =
       -d.dx > width / 3 ? 'delete' : onEdit && d.dx > editThreshold ? 'edit' : null;
-    if (nextArmed !== armed.current) {
-      armed.current = nextArmed;
-      if (nextArmed !== null) triggerActionHaptic();
-    }
   };
 
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {

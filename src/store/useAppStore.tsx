@@ -8,7 +8,6 @@ import React, {
   useState,
 } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import type {
   AppSettings,
@@ -189,12 +188,6 @@ const ToastContext = createContext<{
   toast: ToastMessage | null;
   dismissToast: () => void;
 } | null>(null);
-
-function triggerLightHaptic(): void {
-  if (Capacitor.isNativePlatform()) {
-    Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
-  }
-}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<DatabaseState>(() => createEmptyDatabaseState());
@@ -443,7 +436,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...prev, transactions: [...prev.transactions, saved] };
       });
 
-      triggerLightHaptic();
       // A new entry can be taken back for a few seconds right from the toast
       const undoNew: ToastAction | undefined = existingId
         ? undefined
@@ -485,7 +477,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const restoreTransaction = useCallback(
     (id: string) => {
       setDeletedAt(id, null);
-      triggerLightHaptic();
       showToast('Transaksi dikembalikan.', 'success');
     },
     [setDeletedAt, showToast]
@@ -494,7 +485,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteTransaction = useCallback(
     (id: string) => {
       setDeletedAt(id, new Date().toISOString());
-      triggerLightHaptic();
       showToast('Transaksi dihapus.', 'neutral', {
         label: 'Urungkan',
         onPress: () => restoreTransaction(id),
@@ -587,7 +577,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
         };
       });
-      triggerLightHaptic();
       showToast(
         turningOn
           ? `Kategori "${target.name}" diaktifkan kembali.`
@@ -620,7 +609,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         return { ...prev, categories: nextCategories };
       });
-      triggerLightHaptic();
     },
     [mutateWithDirty]
   );
@@ -631,7 +619,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         settings: { ...prev.settings, defaultExpenseCategoryId: categoryId },
       }));
-      triggerLightHaptic();
       showToast('Kategori bawaan pengeluaran diubah.', 'success');
     },
     [mutateWithDirty, showToast]
@@ -752,7 +739,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const existing = findExistingBillPayment(billStatus.bill, selectedSummary.transactions);
       if (existing) {
         setBillLink(existing.id, billStatus.bill.id, selectedSummary.period.id);
-        triggerLightHaptic();
         showToast(
           `${billStatus.bill.name} ditandai lunas pakai transaksi yang sudah ada (${existing.date}), tidak dicatat dobel.`,
           'success'
@@ -874,7 +860,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : [...prev.splitContacts, saved];
         return { ...prev, splitContacts: nextList };
       });
-      triggerLightHaptic();
       showToast(
         existingId ? 'Kontak WA diperbarui.' : 'Kontak WA tersimpan.',
         'success'
@@ -921,7 +906,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : [saved, ...prev.splitBills];
         return { ...prev, splitBills: nextList };
       });
-      triggerLightHaptic();
       showToast(
         existingId ? 'Split Bill diperbarui.' : 'Split Bill disimpan.',
         'success'
@@ -960,7 +944,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         }),
       }));
-      triggerLightHaptic();
     },
     [mutateWithDirty]
   );
@@ -998,7 +981,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : b
         ),
       }));
-      triggerLightHaptic();
       showToast('Porsi kamu dicatat ke Pengeluaran.', 'success');
       return tx;
     },
@@ -1039,7 +1021,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         theme: prev.settings.theme === 'dark' ? 'light' : 'dark',
       },
     }));
-    triggerLightHaptic();
   }, []);
 
   const togglePrivacy = useCallback(() => {
@@ -1050,7 +1031,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         privacyHidden: !prev.settings.privacyHidden,
       },
     }));
-    triggerLightHaptic();
   }, []);
 
   const completeOnboarding = useCallback(
@@ -1079,7 +1059,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           updatedAt: nowIso,
         },
       }));
-      triggerLightHaptic();
       showToast(
         input.loadSampleAfter
           ? 'Pengaturan tersimpan dengan data contoh sementara.'
@@ -1286,7 +1265,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
         setSelectedPeriodId('');
-        triggerLightHaptic();
         return {
           ok: true,
           message: replaceLocal

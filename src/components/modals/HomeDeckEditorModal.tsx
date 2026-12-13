@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_HOME_DECK_CARDS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
-import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { ModalPortal } from '../common/ModalPortal';
 import { AppIcon } from '../icons/Icons';
@@ -132,7 +131,6 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
   if (!sheet.mounted) return null;
 
   const toggleCard = (id: string) => {
-    triggerKeyHaptic();
     setSelectedIds((prev) => {
       if (prev.includes(id)) {
         return prev.filter((x) => x !== id);
@@ -147,7 +145,6 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
   const moveSlot = (idx: number, dir: -1 | 1) => {
     const target = idx + dir;
     if (target < 0 || target >= selectedIds.length) return;
-    triggerKeyHaptic();
     setSelectedIds((prev) => {
       const next = [...prev];
       const [item] = next.splice(idx, 1);
@@ -159,7 +156,6 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
   const handleSave = () => {
     if (selectedIds.length === 0) return;
     updateSettings({ homeDeckCards: selectedIds.slice(0, 3) });
-    triggerActionHaptic();
     showToast('Susunan 3 kartu depan disimpan.', 'success');
     onClose();
   };
@@ -302,7 +298,6 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  triggerKeyHaptic();
                   setSelectedIds([...DEFAULT_HOME_DECK_CARDS]);
                 }}
                 className="font-semibold underline"

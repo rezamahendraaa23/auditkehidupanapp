@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { computePeriodAudit } from '../../engine/monthlyAudit';
 import { formatRupiah } from '../../engine/date';
-import { triggerKeyHaptic } from '../../engine/haptics';
 import { useAppStore } from '../../store/useAppStore';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 import { EmptyState } from '../common/EmptyState';
@@ -187,7 +186,6 @@ export const MonthlyAuditPanel: React.FC = () => {
                   aria-label={`Periode ${p.fullLabel}`}
                   aria-pressed={selected}
                   onClick={() => {
-                    triggerKeyHaptic();
                     setFocusedKey(p.key);
                   }}
                   className="pressable flex min-h-[34px] flex-col items-center justify-center rounded-xl text-center transition-colors"

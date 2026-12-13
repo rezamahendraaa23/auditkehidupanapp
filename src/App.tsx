@@ -20,7 +20,6 @@ import { ToastHost } from './components/common/ToastHost';
 import { ReleaseNotesList } from './components/common/ReleaseNotesList';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
-import { triggerKeyHaptic } from './engine/haptics';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
 const SWIPE_TABS: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat'];
@@ -194,7 +193,6 @@ const AppShell: React.FC = () => {
       const nextIdx = s.dx < 0 ? activeMainIdx + 1 : activeMainIdx - 1;
       const nextTab = SWIPE_TABS[nextIdx];
       if (nextTab) {
-        triggerKeyHaptic();
         setActiveTab(nextTab);
         return;
       }
@@ -621,7 +619,6 @@ const AppShell: React.FC = () => {
           <BottomNav
             activeTab={activeTab}
             onSelectTab={(tab) => {
-              if (tab !== activeTab) triggerKeyHaptic();
               setActiveTab(tab);
             }}
             onQuickAdd={() => handleOpenQuickAdd({ type: 'expense' })}

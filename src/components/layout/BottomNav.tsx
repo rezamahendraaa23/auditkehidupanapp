@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import type { NavTab } from './AppHeader';
-import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { AppIcon } from '../icons/Icons';
 
 interface BottomNavProps {
@@ -67,7 +66,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     const target = tabAtClientX(e.clientX);
     if (target && target !== s.lastTab) {
       s.lastTab = target;
-      triggerKeyHaptic();
       onSelectTab(target);
     }
   };
@@ -132,7 +130,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => {
-                  triggerKeyHaptic();
                   onSelectTab(tab.id);
                 }}
                 aria-label={tab.label}
@@ -164,7 +161,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <button
           type="button"
           onClick={() => {
-            triggerActionHaptic();
             onQuickAdd();
           }}
           aria-label="Catat transaksi baru"

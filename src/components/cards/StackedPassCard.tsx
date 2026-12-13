@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import type { IconName } from '../../types/finance';
-import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { BrandBillBadge } from '../icons/BrandBillBadge';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 
@@ -102,7 +101,6 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
       if (dragX >= 56 && onActionClick) {
-        triggerActionHaptic();
         onActionClick();
       }
       setDragX(0);
@@ -156,7 +154,6 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
         <button
           type="button"
           onClick={() => {
-            triggerKeyHaptic();
             onToggleExpand();
           }}
           aria-expanded={expanded}

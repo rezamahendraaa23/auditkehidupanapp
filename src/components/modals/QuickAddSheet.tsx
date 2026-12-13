@@ -3,7 +3,6 @@ import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberI
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
-import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { findCategoryByKeyword, parseIndonesianVoiceInput } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
 import { useSheetMotion } from '../common/useSheetMotion';
@@ -172,7 +171,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   };
 
   const handleToggleVoice = () => {
-    triggerActionHaptic();
     if (isListening) {
       recognitionRef.current?.stop();
       setIsListening(false);
@@ -317,7 +315,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     txType === 'income' && Boolean(selectedIncomeCategory?.isSalaryTrigger);
 
   const handleSwitchType = (nextType: TransactionType) => {
-    triggerKeyHaptic();
     setTxType(nextType);
     setVnAutoSelected(false);
     setErrorMsg(null);
@@ -348,7 +345,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   };
 
   const handlePresetAdd = (delta: number) => {
-    triggerKeyHaptic();
     setErrorMsg(null);
     const next = computedAmount + delta;
     setExpr(String(next));
@@ -356,7 +352,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    triggerActionHaptic();
     const finalAmount = evaluateSimpleExpression(expr);
     if (finalAmount <= 0) {
       setErrorMsg('Masukkan nominal lebih dari Rp0 terlebih dahulu.');
@@ -620,7 +615,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   id="quick-category-select"
                   value={activeSelectedCategory?.id ?? categoryId}
                   onChange={(e) => {
-                    triggerKeyHaptic();
                     setCategoryId(e.target.value);
                     setVnAutoSelected(false);
                   }}
@@ -701,7 +695,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   id="quick-goal-select"
                   value={goalId ?? ''}
                   onChange={(e) => {
-                    triggerKeyHaptic();
                     setGoalId(e.target.value || null);
                   }}
                   className="min-h-[46px] w-full flex-1 appearance-none bg-transparent pr-7 text-sm font-bold outline-none"
@@ -803,7 +796,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   key={qn}
                   type="button"
                   onClick={() => {
-                    triggerKeyHaptic();
                     setNote(qn);
                     // "bensin" is a Transportasi keyword, so the chip also picks that category
                     const match = findCategoryByKeyword(qn, state.categories, 'expense');

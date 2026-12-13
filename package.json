@@ -1,7 +1,7 @@
 {
   "name": "audit-kehidupan",
   "private": true,
-  "version": "1.5.2",
+  "version": "1.5.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,6 @@
     "@capacitor/android": "^7.4.3",
     "@capacitor/app": "^7.1.0",
     "@capacitor/core": "^7.4.3",
-    "@capacitor/haptics": "^7.0.2",
     "@capacitor/share": "^7.0.4",
     "@capacitor/status-bar": "^7.0.3",
     "@fontsource-variable/outfit": "^5.2.5",
