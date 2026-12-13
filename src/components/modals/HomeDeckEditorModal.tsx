@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DEFAULT_HOME_DECK_CARDS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
 import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
@@ -231,9 +232,9 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
     );
   };
 
-  return (
+  const modalContent = (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="home-deck-editor-title"
@@ -241,11 +242,11 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[88%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="animate-sheet flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
-          paddingBottom: 'var(--safe-bottom)',
+          paddingBottom: 'calc(var(--safe-bottom) + 8px)',
         }}
       >
         {/* Header */}
@@ -377,14 +378,14 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
 
         {/* Footer Save Button */}
         <div
-          className="border-t px-4 py-3"
+          className="shrink-0 border-t px-4 py-3"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <button
             type="button"
             disabled={selectedIds.length === 0}
             onClick={handleSave}
-            className="pressable min-h-[46px] w-full rounded-xl text-sm font-bold disabled:opacity-45"
+            className="pressable min-h-[48px] w-full rounded-xl text-sm font-bold disabled:opacity-45"
             style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
           >
             Simpan {selectedIds.length} Kartu Depan
@@ -393,4 +394,8 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };
