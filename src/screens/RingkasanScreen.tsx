@@ -24,7 +24,7 @@ import { AppIcon } from '../components/icons/Icons';
 
 interface RingkasanScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
-  onNavigateBudget: (subTab?: 'kategori' | 'tagihan' | 'tabungan' | 'split') => void;
+  onNavigateBudget: (subTab?: 'kategori' | 'tagihan' | 'tabungan') => void;
   onNavigateHistoryCategory: (categoryId: string) => void;
 }
 
@@ -507,38 +507,6 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
               })}
             </div>
           )}
-
-          {/* 1-tap Split Bill shortcut bar */}
-          <button
-            type="button"
-            onClick={() => onNavigateBudget('split')}
-            className="pressable flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-                style={{
-                  backgroundColor: 'var(--safe-bg)',
-                  color: 'var(--safe-fg)',
-                }}
-              >
-                <AppIcon name="users" size={16} />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-bold">
-                  Split Bill & Tagih WA
-                </div>
-                <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Scan SS struk, bagi rata Take Away & kirim rincian WA
-                </div>
-              </div>
-            </div>
-            <AppIcon name="chevron-right" size={16} />
-          </button>
 
           {/* Full-bleed cumulative spending trend vs previous payday period (Reference 4) */}
           <SpendingTrendChart

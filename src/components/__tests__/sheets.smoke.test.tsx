@@ -68,18 +68,18 @@ describe('popups mount, open and close without crashing', () => {
       const wait = (ms: number) => act(async () => {
         await new Promise((r) => setTimeout(r, ms));
       });
-      const { rerender, container } = render(<AppProvider>{make(false)}</AppProvider>);
+      const { rerender } = render(<AppProvider>{make(false)}</AppProvider>);
       await act(async () => {
         rerender(<AppProvider>{make(true)}</AppProvider>);
       });
       await wait(50);
-      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
 
       await act(async () => {
         rerender(<AppProvider>{make(false)}</AppProvider>);
       });
       await wait(350);
-      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
       // Page scroll is unlocked again once the popup is gone
       expect(document.body.style.position).toBe('');
 

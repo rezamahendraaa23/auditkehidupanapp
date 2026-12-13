@@ -13,16 +13,15 @@ import {
 } from '../components/cards/SwipeCardDeck';
 import { BudgetHealthHero } from '../components/charts/BudgetHealthHero';
 import { EmptyState } from '../components/common/EmptyState';
-import { SplitBillPanel } from '../components/split/SplitBillPanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { GoalEditorModal } from '../components/modals/GoalEditorModal';
 import { BillEditorModal } from '../components/modals/BillEditorModal';
 import { CategorySpendingSheet } from '../components/modals/CategorySpendingSheet';
 import { useTabSlideClass } from '../components/common/useTabSlide';
 
-export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan' | 'split';
+export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan';
 
-const SUB_TAB_ORDER: readonly BudgetSubTab[] = ['kategori', 'tagihan', 'tabungan', 'split'];
+const SUB_TAB_ORDER: readonly BudgetSubTab[] = ['kategori', 'tagihan', 'tabungan'];
 
 interface AnggaranScreenProps {
   initialSubTab?: BudgetSubTab;
@@ -168,19 +167,13 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
     goalsTargetTotal > 0 ? Math.round((goalsSavedTotal / goalsTargetTotal) * 100) : 0;
 
   const tabIndex =
-    subTab === 'kategori'
-      ? 0
-      : subTab === 'tagihan'
-        ? 1
-        : subTab === 'tabungan'
-          ? 2
-          : 3;
+    subTab === 'kategori' ? 0 : subTab === 'tagihan' ? 1 : 2;
 
   return (
     <div className="space-y-4 px-4 pb-32">
-      {/* Smooth sliding segmented tab indicator (4 crisp tabs including Split Bill) */}
+      {/* Smooth sliding segmented tab indicator */}
       <div
-        className="relative grid grid-cols-4 rounded-2xl border p-1"
+        className="relative grid grid-cols-3 rounded-2xl border p-1"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -190,7 +183,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-1 left-1 w-[calc(25%-2px)] rounded-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute inset-y-1 left-1 w-[calc(33.333%-2.67px)] rounded-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             backgroundColor: 'var(--fab-bg)',
             transform: `translate3d(${tabIndex * 100}%, 0, 0)`,
@@ -207,7 +200,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                   : 'Tagihan',
             },
             { id: 'tabungan', label: 'Tabungan' },
-            { id: 'split', label: 'Split Bill' },
           ] as const
         ).map((tab) => {
           const active = subTab === tab.id;
@@ -845,13 +837,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* TAB 4: SPLIT BILL PATUNGAN + SCAN SS STRUK + KIRIM WA */}
-      {subTab === 'split' && (
-        <div className={subTabSlideClass}>
-          <SplitBillPanel />
         </div>
       )}
 

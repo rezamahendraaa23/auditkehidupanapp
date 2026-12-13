@@ -6,6 +6,7 @@ import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
 import { NumberField } from '../common/NumberField';
 import { useSheetMotion } from '../common/useSheetMotion';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface GoalEditorModalProps {
   open: boolean;
@@ -94,8 +95,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="goal-modal-title"
@@ -323,5 +325,6 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         }}
       />
     </div>
+    </ModalPortal>
   );
 };

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { lockPageScroll } from '../common/scrollLock';
+import { ModalPortal } from '../common/ModalPortal';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -39,8 +40,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!open) return null;
 
   return (
+    <ModalPortal>
     <div
-      className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+      className="animate-fade fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -88,5 +90,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

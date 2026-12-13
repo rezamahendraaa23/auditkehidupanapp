@@ -78,7 +78,18 @@ const AppShell: React.FC = () => {
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
 
-  // Smooth horizontal swipe between main tabs without fighting vertical scroll or inner decks
+  const activeMainIdx = Math.max(0, SWIPE_TABS.indexOf(activeTab));
+
+  // Mount active tab + immediate left/right neighbors so 1:1 horizontal swipe always shows live content
+  const visitedTabsRef = useRef<Set<NavTab>>(new Set(['ringkasan', 'anggaran']));
+  visitedTabsRef.current.add(activeTab);
+  if (activeTab !== 'pengaturan') {
+    if (activeMainIdx > 0) visitedTabsRef.current.add(SWIPE_TABS[activeMainIdx - 1]);
+    if (activeMainIdx < SWIPE_TABS.length - 1) visitedTabsRef.current.add(SWIPE_TABS[activeMainIdx + 1]);
+  }
+
+  // Smooth 1:1 live horizontal pager between main tabs, synced with BottomNav glass pill
+  const shellRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const swipeTrackRef = useRef<HTMLDivElement>(null);
   const tabSwipeRef = useRef<{
@@ -88,32 +99,26 @@ const AppShell: React.FC = () => {
     startTime: number;
     axis: 'x' | 'y' | null;
     dx: number;
+    width: number;
   } | null>(null);
   const suppressTabClickRef = useRef(false);
-  const snapBackTimerRef = useRef<number | null>(null);
 
-  const clearSwipeTransform = (animateBack: boolean) => {
-    const track = swipeTrackRef.current;
-    if (!track) return;
-    if (snapBackTimerRef.current !== null) {
-      window.clearTimeout(snapBackTimerRef.current);
-      snapBackTimerRef.current = null;
-    }
-    if (animateBack) {
-      track.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
-      track.style.transform = 'translate3d(0, 0, 0)';
-      snapBackTimerRef.current = window.setTimeout(() => {
-        if (swipeTrackRef.current) {
-          swipeTrackRef.current.style.transition = '';
-          swipeTrackRef.current.style.transform = '';
-        }
-        snapBackTimerRef.current = null;
-      }, 230);
-    } else {
-      track.style.transition = '';
-      track.style.transform = '';
-    }
+  const syncPagerProgress = (progress: number, animate: boolean) => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    shell.style.setProperty('--pager-progress', String(progress));
+    shell.style.setProperty('--pager-pill-transition', animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none');
   };
+
+  useLayoutEffect(() => {
+    if (activeTab === 'pengaturan') return;
+    const track = swipeTrackRef.current;
+    if (track) {
+      track.style.transition = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transform = `translate3d(-${activeMainIdx * 100}%, 0, 0)`;
+    }
+    syncPagerProgress(activeMainIdx, true);
+  }, [activeTab, activeMainIdx]);
 
   const handleMainPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (activeTab === 'pengaturan' || quickAddOpen) return;
@@ -129,6 +134,7 @@ const AppShell: React.FC = () => {
       startTime: performance.now(),
       axis: null,
       dx: 0,
+      width: Math.max(280, mainRef.current?.offsetWidth ?? window.innerWidth),
     };
   };
 
@@ -139,8 +145,8 @@ const AppShell: React.FC = () => {
     const dy = e.clientY - s.startY;
 
     if (s.axis === null) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.45) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.35) {
         s.axis = 'x';
         suppressTabClickRef.current = true;
       } else {
@@ -151,20 +157,21 @@ const AppShell: React.FC = () => {
     }
 
     s.dx = dx;
-    const currentIdx = SWIPE_TABS.indexOf(activeTab);
     const hasTarget =
-      (dx < 0 && currentIdx < SWIPE_TABS.length - 1) || (dx > 0 && currentIdx > 0);
-    const damp = hasTarget ? 0.38 : 0.14;
-    const visualX = Math.max(-108, Math.min(108, dx * damp));
+      (dx < 0 && activeMainIdx < SWIPE_TABS.length - 1) || (dx > 0 && activeMainIdx > 0);
+    // 1:1 follow when neighbor exists, soft rubber-band at edges
+    const visualDx = hasTarget ? dx : dx * 0.24;
+    const clampedDx = Math.max(-s.width, Math.min(s.width, visualDx));
+
     const track = swipeTrackRef.current;
     if (track) {
-      if (snapBackTimerRef.current !== null) {
-        window.clearTimeout(snapBackTimerRef.current);
-        snapBackTimerRef.current = null;
-      }
       track.style.transition = 'none';
-      track.style.transform = `translate3d(${visualX}px, 0, 0)`;
+      track.style.transform = `translate3d(calc(-${activeMainIdx * 100}% + ${clampedDx}px), 0, 0)`;
     }
+
+    const rawProgress = activeMainIdx - clampedDx / s.width;
+    const clampedProgress = Math.max(0, Math.min(SWIPE_TABS.length - 1, rawProgress));
+    syncPagerProgress(clampedProgress, false);
   };
 
   const handleMainPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
@@ -175,25 +182,27 @@ const AppShell: React.FC = () => {
 
     const elapsed = Math.max(1, performance.now() - s.startTime);
     const velocity = Math.abs(s.dx) / elapsed;
-    const currentIdx = SWIPE_TABS.indexOf(activeTab);
-    const shouldSwitch = Math.abs(s.dx) >= 54 || (Math.abs(s.dx) >= 28 && velocity >= 0.35);
+    const threshold = Math.min(84, s.width * 0.22);
+    const shouldSwitch = Math.abs(s.dx) >= threshold || (Math.abs(s.dx) >= 24 && velocity >= 0.32);
 
-    if (shouldSwitch && currentIdx >= 0) {
-      const nextIdx = s.dx < 0 ? currentIdx + 1 : currentIdx - 1;
+    if (shouldSwitch) {
+      const nextIdx = s.dx < 0 ? activeMainIdx + 1 : activeMainIdx - 1;
       const nextTab = SWIPE_TABS[nextIdx];
       if (nextTab) {
-        clearSwipeTransform(false);
         triggerKeyHaptic();
         setActiveTab(nextTab);
         return;
       }
     }
-    clearSwipeTransform(true);
-  };
 
-  // Tabs are mounted on first visit and kept afterwards (see renderKeptTab)
-  const visitedTabsRef = useRef<Set<NavTab>>(new Set(['ringkasan']));
-  visitedTabsRef.current.add(activeTab);
+    // Spring back smoothly to current tab
+    const track = swipeTrackRef.current;
+    if (track) {
+      track.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transform = `translate3d(-${activeMainIdx * 100}%, 0, 0)`;
+    }
+    syncPagerProgress(activeMainIdx, true);
+  };
 
   // Kept tabs share the window scroll, so each tab's position is saved and restored
   const scrollByTabRef = useRef<Partial<Record<NavTab, number>>>({});
@@ -206,13 +215,23 @@ const AppShell: React.FC = () => {
     window.scrollTo(0, scrollByTabRef.current[activeTab] ?? 0);
   }, [activeTab]);
 
-  const renderKeptTab = (tab: NavTab, screen: React.ReactNode) => {
-    if (!visitedTabsRef.current.has(tab)) return null;
+  const renderPagerTab = (tab: NavTab, screen: React.ReactNode) => {
     const isActive = activeTab === tab;
+    const isMounted = visitedTabsRef.current.has(tab);
     return (
-      // The slide class is only on the visible tab, so it replays each time the tab returns
-      <div className={isActive ? tabSlideClass : undefined} hidden={!isActive}>
-        <Activity mode={isActive ? 'visible' : 'hidden'}>{screen}</Activity>
+      <div
+        key={tab}
+        aria-hidden={!isActive}
+        className="w-full shrink-0"
+        style={
+          isActive
+            ? undefined
+            : { maxHeight: '100dvh', overflow: 'hidden', pointerEvents: 'none' }
+        }
+      >
+        {isMounted ? (
+          <Activity mode={isActive ? 'visible' : 'hidden'}>{screen}</Activity>
+        ) : null}
       </div>
     );
   };
@@ -337,7 +356,11 @@ const AppShell: React.FC = () => {
   }
 
   return (
-    <div className="app-canvas-bg">
+    <div
+      ref={shellRef}
+      className="app-canvas-bg"
+      style={{ '--pager-progress': String(activeMainIdx) } as React.CSSProperties}
+    >
       <div className="relative z-10 mx-auto min-h-dvh w-full max-w-[480px]">
         <AppHeader
           title={TAB_TITLES[activeTab]}
@@ -431,7 +454,7 @@ const AppShell: React.FC = () => {
         <main
           ref={mainRef}
           id="main-content"
-          className="overflow-x-clip"
+          className="overflow-x-hidden"
           style={{ touchAction: 'pan-y' }}
           onPointerDown={handleMainPointerDown}
           onPointerMove={handleMainPointerMove}
@@ -445,44 +468,47 @@ const AppShell: React.FC = () => {
             }
           }}
         >
-          <div ref={swipeTrackRef}>
-          {/* Each main tab is built once on first visit and then kept. <Activity> holds
-              a hidden tab's updates until it is shown again, so switching tabs no
-              longer rebuilds whole screens (Riwayat with every transaction) mid-slide. */}
-          {renderKeptTab(
-            'ringkasan',
-            <RingkasanScreen
-              onOpenQuickAdd={handleOpenQuickAdd}
-              onNavigateBudget={(sub) => {
-                if (sub) setBudgetSubTab(sub);
-                setActiveTab('anggaran');
-              }}
-              onNavigateHistoryCategory={(catId) => {
-                setHistoryCategoryFilter(catId);
-                setActiveTab('riwayat');
-              }}
-            />
-          )}
-          {renderKeptTab(
-            'anggaran',
-            <AnggaranScreen initialSubTab={budgetSubTab} onOpenQuickAdd={handleOpenQuickAdd} />
-          )}
-          {renderKeptTab('kalender', <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />)}
-          {renderKeptTab(
-            'riwayat',
-            <RiwayatScreen
-              initialCategoryFilter={historyCategoryFilter}
-              onClearInitialCategoryFilter={() => setHistoryCategoryFilter('')}
-              onOpenQuickAdd={handleOpenQuickAdd}
-            />
-          )}
-
-          {activeTab === 'pengaturan' && (
+          {activeTab === 'pengaturan' ? (
             <div key="pengaturan" className={tabSlideClass}>
               <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
             </div>
+          ) : (
+            <div
+              ref={swipeTrackRef}
+              className="flex w-full items-start will-change-transform"
+              style={{
+                transform: `translate3d(-${activeMainIdx * 100}%, 0, 0)`,
+              }}
+            >
+              {renderPagerTab(
+                'ringkasan',
+                <RingkasanScreen
+                  onOpenQuickAdd={handleOpenQuickAdd}
+                  onNavigateBudget={(sub) => {
+                    if (sub) setBudgetSubTab(sub);
+                    setActiveTab('anggaran');
+                  }}
+                  onNavigateHistoryCategory={(catId) => {
+                    setHistoryCategoryFilter(catId);
+                    setActiveTab('riwayat');
+                  }}
+                />
+              )}
+              {renderPagerTab(
+                'anggaran',
+                <AnggaranScreen initialSubTab={budgetSubTab} onOpenQuickAdd={handleOpenQuickAdd} />
+              )}
+              {renderPagerTab('kalender', <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />)}
+              {renderPagerTab(
+                'riwayat',
+                <RiwayatScreen
+                  initialCategoryFilter={historyCategoryFilter}
+                  onClearInitialCategoryFilter={() => setHistoryCategoryFilter('')}
+                  onOpenQuickAdd={handleOpenQuickAdd}
+                />
+              )}
+            </div>
           )}
-          </div>
         </main>
 
         {/* Honest dismissible banner whenever opt-in sample data is loaded (References 4-7) */}

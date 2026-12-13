@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ModalPortal } from '../common/ModalPortal';
 import type { IconName, RecurringBill } from '../../types/finance';
 import { PASS_COLORS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
@@ -181,8 +182,9 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
   };
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bill-modal-title"
@@ -552,5 +554,6 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
         }}
       />
     </div>
+    </ModalPortal>
   );
 };

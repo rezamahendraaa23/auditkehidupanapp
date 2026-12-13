@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useSheetMotion } from '../common/useSheetMotion';
+import { ModalPortal } from '../common/ModalPortal';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { CategoryBudgetProgress, Transaction } from '../../types/finance';
 import { formatDayGroupLabel } from '../../engine/date';
@@ -83,8 +84,9 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
   const topMax = topNotes[0]?.total ?? 0;
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cat-spend-title"
@@ -275,5 +277,6 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

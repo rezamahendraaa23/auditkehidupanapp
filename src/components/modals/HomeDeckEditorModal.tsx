@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { DEFAULT_HOME_DECK_CARDS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
 import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
-import { lockPageScroll } from '../common/scrollLock';
+import { useSheetMotion } from '../common/useSheetMotion';
+import { ModalPortal } from '../common/ModalPortal';
 import { AppIcon } from '../icons/Icons';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { IconName } from '../../types/finance';
@@ -72,17 +72,16 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
   }, [state.settings.homeDeckCards]);
 
   const [selectedIds, setSelectedIds] = useState<string[]>(currentSaved);
+  const sheet = useSheetMotion(open, onClose);
 
   useEffect(() => {
     if (!open) return;
     setSelectedIds(currentSaved);
-    const unlock = lockPageScroll();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      unlock();
       window.removeEventListener('keydown', onKey);
     };
   }, [open, currentSaved, onClose]);
@@ -130,7 +129,7 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
     return m;
   }, [categoryOptions, goalOptions]);
 
-  if (!open) return null;
+  if (!sheet.mounted) return null;
 
   const toggleCard = (id: string) => {
     triggerKeyHaptic();
@@ -232,25 +231,38 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
     );
   };
 
-  const modalContent = (
-    <div
-      className="animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="home-deck-editor-title"
-      onClick={onClose}
-    >
+  return (
+    <ModalPortal>
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-strong)',
-          paddingBottom: 'calc(var(--safe-bottom) + 8px)',
-        }}
+        className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="home-deck-editor-title"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+        <div
+          ref={sheet.overlayRef}
+          aria-hidden="true"
+          className="absolute inset-0 bg-black/70"
+          style={sheet.overlayStyle}
+          onClick={onClose}
+        />
+        <div
+          ref={sheet.panelRef as React.Ref<HTMLDivElement>}
+          className="relative flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+            paddingBottom: 'calc(var(--safe-bottom) + 8px)',
+            ...sheet.panelStyle,
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full"
+            style={{ backgroundColor: 'var(--border-strong)' }}
+          />
+          {/* Header (draggable handle) */}
+          <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
           <div>
             <h2 id="home-deck-editor-title" className="font-display text-base font-bold">
               Atur 3 Kartu Sorotan Depan
@@ -393,9 +405,6 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
-
-  return typeof document !== 'undefined'
-    ? createPortal(modalContent, document.body)
-    : modalContent;
 };

@@ -115,11 +115,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {activeIdx >= 0 && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 rounded-full border transition-transform duration-300"
+              className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 rounded-full border will-change-transform"
               style={{
                 width: 'calc((100% - 12px) / 4)',
-                transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
-                transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                transform: `translate3d(calc(var(--pager-progress, ${activeIdx}) * 100%), 0, 0)`,
+                transition: 'var(--pager-pill-transition, transform 340ms cubic-bezier(0.22, 1, 0.36, 1))',
                 backgroundColor: 'var(--nav-pill-glass)',
                 borderColor: 'var(--nav-pill-border)',
               }}

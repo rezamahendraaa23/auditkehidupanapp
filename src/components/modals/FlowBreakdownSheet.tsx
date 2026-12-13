@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useSheetMotion } from '../common/useSheetMotion';
+import { ModalPortal } from '../common/ModalPortal';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
@@ -61,8 +62,9 @@ export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
   const isIncome = kind === 'income';
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flow-breakdown-title"
@@ -172,5 +174,6 @@ export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

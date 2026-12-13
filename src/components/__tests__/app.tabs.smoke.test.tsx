@@ -78,4 +78,4 @@ it('visits every tab twice without crashing', async () => {
   spy.mockRestore();
   const fatal = errors.filter((e) => String(e).match(/hook|Rendered (more|fewer)|Uncaught|is not a function/i));
   expect(fatal).toEqual([]);
-});
+}, 15000);

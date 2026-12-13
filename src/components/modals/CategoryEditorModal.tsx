@@ -14,6 +14,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useSheetMotion } from '../common/useSheetMotion';
+import { ModalPortal } from '../common/ModalPortal';
 import { NumberField } from '../common/NumberField';
 
 interface CategoryEditorModalProps {
@@ -222,8 +223,9 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
   const iconOptions = kind === 'expense' ? EXPENSE_ICONS : INCOME_ICONS;
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cat-modal-title"
@@ -729,5 +731,6 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
         }}
       />
     </div>
+    </ModalPortal>
   );
 };
