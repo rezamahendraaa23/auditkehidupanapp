@@ -63,6 +63,8 @@ export interface Category {
   showDailyAllowance?: boolean;
   isSalaryTrigger: boolean;
   keywords?: string[];
+  /** Uploaded image or App Store icon URL; replaces the built-in icon when set */
+  customIconDataUrl?: string;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

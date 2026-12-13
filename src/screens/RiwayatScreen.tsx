@@ -5,6 +5,7 @@ import { buildPeriodCsv, triggerFileDownload } from '../engine/csv';
 import { formatDayGroupLabel } from '../engine/date';
 import { useAppStore } from '../store/useAppStore';
 import { AppIcon } from '../components/icons/Icons';
+import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
 
@@ -355,7 +356,11 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                           style={{ backgroundColor: color }}
                         >
-                          <AppIcon name={icon} size={18} />
+                          <CategoryGlyph
+                            icon={icon}
+                            imageUrl={tx.type === 'saving' ? undefined : cat?.customIconDataUrl}
+                            size={18}
+                          />
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-sm font-semibold">

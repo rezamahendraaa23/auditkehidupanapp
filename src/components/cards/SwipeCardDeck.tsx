@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { IconName } from '../../types/finance';
-import { AppIcon } from '../icons/Icons';
+import { CategoryGlyph } from '../icons/CategoryGlyph';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 
 export interface DeckCardItem {
@@ -16,6 +16,7 @@ export interface DeckCardItem {
   gradient: string;
   textColor: string;
   icon: IconName;
+  iconImageUrl?: string;
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
   onAction?: () => void;
@@ -38,7 +39,7 @@ const CardFaceContent: React.FC<{ card: DeckCardItem; interactive: boolean }> = 
     <div className="relative z-10 flex items-start justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-black/16">
-          <AppIcon name={card.icon} size={20} />
+          <CategoryGlyph icon={card.icon} imageUrl={card.iconImageUrl} size={20} />
         </div>
         <div className="min-w-0">
           <div className="truncate text-[10.5px] font-bold uppercase tracking-wider opacity-85">

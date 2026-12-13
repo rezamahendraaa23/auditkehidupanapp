@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
+import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { CategoryBudgetProgress, Transaction } from '../../types/finance';
 import { formatDayGroupLabel } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
@@ -98,7 +99,7 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
               style={{ backgroundColor: item.category.color }}
             >
-              <AppIcon name={item.category.icon} size={20} />
+              <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={20} />
             </span>
             <div className="min-w-0">
               <h2 id="cat-spend-title" className="truncate font-display text-lg font-bold">

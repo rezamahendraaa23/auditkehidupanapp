@@ -17,40 +17,56 @@ const item = (
   assigneeIds: [],
 });
 
+const sum = (ns: number[]) => ns.reduce((s, n) => s + n, 0);
+
 describe('computeItemsAfterDiscount', () => {
   const items = [
     item('a', 'Kopi Mantan', 19000, 2),
     item('b', 'Roti Coklat', 27000),
     item('c', 'Matcha', 33000),
     item('d', 'Take Away', 2000, 1, true),
+    item('e', 'Biaya Layanan', 2000, 1, true),
   ];
 
-  it('spreads the discount over menu items and sums exactly to the paid total', () => {
+  it('hides fee lines and folds them into the menu, adding up to the paid total', () => {
     const r = computeItemsAfterDiscount(items, 90200);
-    expect(r.grossSubtotal).toBe(100000);
-    expect(r.totalSaving).toBe(9800);
-    expect(r.lines.reduce((s, l) => s + l.finalTotal, 0)).toBe(90200);
-    // shared fee keeps its price
-    expect(r.lines.find((l) => l.item.id === 'd')?.finalTotal).toBe(2000);
-    // menu items all get the same ~10% cut
+    expect(r.lines.map((l) => l.item.id)).toEqual(['a', 'b', 'c']);
+    expect(r.sharedSubtotal).toBe(4000);
+    expect(r.sharedNames).toEqual(['Take Away', 'Biaya Layanan']);
+    expect(sum(r.lines.map((l) => l.finalTotal))).toBe(90200);
+  });
+
+  it('splits fees evenly per portion and the discount by price', () => {
+    const r = computeItemsAfterDiscount(items, 90200);
+    // menu paid = 90200 - 4000 = 86200 out of 98000; 4 portions -> fee 1000 each
+    const ratio = 86200 / 98000;
     const kopi = r.lines.find((l) => l.item.id === 'a')!;
-    expect(kopi.finalTotal).toBeLessThan(kopi.originalTotal);
-    expect(Math.abs(kopi.finalTotal - 38000 * (88200 / 98000))).toBeLessThan(1);
+    const roti = r.lines.find((l) => l.item.id === 'b')!;
+    expect(Math.abs(kopi.finalTotal - (38000 * ratio + 2000))).toBeLessThanOrEqual(1);
+    expect(Math.abs(roti.finalTotal - (27000 * ratio + 1000))).toBeLessThanOrEqual(1);
+    expect(r.totalSaving).toBe(98000 - 86200);
   });
 
-  it('uses the menu subtotal when no paid total is given', () => {
+  it('gives a unit price for lines bought more than once', () => {
+    const r = computeItemsAfterDiscount(items, 90200);
+    const kopi = r.lines.find((l) => l.item.id === 'a')!;
+    expect(kopi.unitFinal).toBe(Math.round(kopi.finalTotal / 2));
+  });
+
+  it('uses the full price when no paid total is given', () => {
     const r = computeItemsAfterDiscount(items, 0);
-    expect(r.finalPaidAmount).toBe(100000);
-    expect(r.lines.every((l) => l.finalTotal === l.originalTotal)).toBe(true);
+    expect(r.finalPaidAmount).toBe(102000);
+    expect(r.totalSaving).toBe(0);
+    expect(sum(r.lines.map((l) => l.finalTotal))).toBe(102000);
   });
 
-  it('handles tax or fees that make the paid total higher', () => {
-    const r = computeItemsAfterDiscount(items, 110000);
-    expect(r.totalSaving).toBe(-10000);
-    expect(r.lines.reduce((s, l) => s + l.finalTotal, 0)).toBe(110000);
+  it('handles tax that makes the paid total higher than the menu', () => {
+    const r = computeItemsAfterDiscount(items, 112000);
+    expect(r.totalSaving).toBeLessThan(0);
+    expect(sum(r.lines.map((l) => l.finalTotal))).toBe(112000);
   });
 
-  it('share message lists after-discount prices and the paid total', () => {
+  it('share message has unit prices, folds fees, and the paid total', () => {
     const r = computeItemsAfterDiscount(items, 90200);
     const msg = buildReceiptShareMessage({
       title: 'Kopi Kenangan',
@@ -58,9 +74,10 @@ describe('computeItemsAfterDiscount', () => {
       receipt: r,
       paymentNote: 'BCA 123',
     });
-    expect(msg).toContain('Kopi Kenangan');
     expect(msg).toContain('2x Kopi Mantan');
-    expect(msg).toContain('Take Away (bagi rata)');
+    expect(msg).toContain('/pcs');
+    expect(msg).toContain('sudah termasuk take away, biaya layanan');
+    expect(msg).not.toContain('- Take Away');
     expect(msg).toContain('Rp90.200');
     expect(msg).toContain('Transfer ke: BCA 123');
   });

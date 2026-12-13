@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
 import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
-import { parseIndonesianVoiceInput } from '../../engine/voiceParser';
+import { findCategoryByKeyword, parseIndonesianVoiceInput } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -571,7 +572,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                       color: 'var(--safe-fg)',
                     }}
                   >
-                    Terpilih otomatis dari VN
+                    Terpilih otomatis
                   </span>
                 ) : txType === 'expense' ? (
                   <span style={{ color: 'var(--text-muted)' }}>
@@ -594,7 +595,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
                     style={{ backgroundColor: activeSelectedCategory.color }}
                   >
-                    <AppIcon name={activeSelectedCategory.icon} size={15} />
+                    <CategoryGlyph icon={activeSelectedCategory.icon} imageUrl={activeSelectedCategory.customIconDataUrl} size={15} />
                   </span>
                 )}
                 <select
@@ -786,6 +787,12 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   onClick={() => {
                     triggerKeyHaptic();
                     setNote(qn);
+                    // "bensin" is a Transportasi keyword, so the chip also picks that category
+                    const match = findCategoryByKeyword(qn, state.categories, 'expense');
+                    if (match) {
+                      setCategoryId(match.category.id);
+                      setVnAutoSelected(true);
+                    }
                   }}
                   className="pressable min-h-[34px] shrink-0 rounded-full border px-2.5 text-[11px] font-medium"
                   style={{

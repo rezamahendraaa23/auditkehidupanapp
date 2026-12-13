@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 import type { Category, RecurringBill, SavingsGoal } from '../types/finance';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
 import { formatRupiah, formatShortDateId } from '../engine/date';
@@ -72,14 +73,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
-  const incomeCategories = useMemo(
-    () =>
-      state.categories
-        .filter((c) => c.kind === 'income' && !c.deletedAt)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [state.categories]
-  );
-
   // Build interactive 3D swipeable cards for every expense category
   const categoryDeckItems: DeckCardItem[] = useMemo(() => {
     if (!selectedSummary) return [];
@@ -140,6 +133,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
               CATEGORY_3D_GRADIENTS['#2B2E38'],
         textColor: '#FFFFFF',
         icon: item.category.icon,
+        iconImageUrl: item.category.customIconDataUrl,
         secondaryActionLabel: 'Atur',
         onSecondaryAction: () => {
           setEditingCat(item.category);
@@ -353,7 +347,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
                           style={{ backgroundColor: item.category.color }}
                         >
-                          <AppIcon name={item.category.icon} size={15} />
+                          <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={15} />
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-xs font-bold">
@@ -426,7 +420,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                               item.category.color,
                           }}
                         >
-                          <AppIcon name={item.category.icon} size={20} />
+                          <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={20} />
                         </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -577,63 +571,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             </div>
           )}
 
-          {/* Income Sources Management */}
-          <section className="pt-1">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-display text-sm font-bold" style={{ color: 'var(--text-secondary)' }}>
-                Sumber Pemasukan
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCat(null);
-                  setDefaultCatKind('income');
-                  setCatModalOpen(true);
-                }}
-                className="min-h-[36px] text-xs font-semibold underline-offset-4 hover:underline"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                + Tambah Sumber
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {incomeCategories.map((inc) => (
-                <button
-                  key={inc.id}
-                  type="button"
-                  onClick={() => {
-                    setEditingCat(inc);
-                    setCatModalOpen(true);
-                  }}
-                  className="pressable flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-xs font-semibold"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <span
-                    className="flex h-6 w-6 items-center justify-center rounded-lg text-white"
-                    style={{ backgroundColor: inc.color }}
-                  >
-                    <AppIcon name={inc.icon} size={13} />
-                  </span>
-                  <span>{inc.name}</span>
-                  {inc.isSalaryTrigger && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px]"
-                      style={{
-                        backgroundColor: 'var(--safe-bg)',
-                        color: 'var(--safe-fg)',
-                      }}
-                    >
-                      Mulai periode
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </section>
         </div>
       )}
 

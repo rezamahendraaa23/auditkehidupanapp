@@ -1,4 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { CategoryGlyph } from '../components/icons/CategoryGlyph';
+import { FlowBreakdownSheet, type FlowKind } from '../components/modals/FlowBreakdownSheet';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
 import { generateAuditRecommendations } from '../engine/recommendations';
 import { formatShortDateId } from '../engine/date';
@@ -38,6 +40,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     goalsProgress,
     enableSamplePreview,
   } = useAppStore();
+  const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
 
   const recommendations = useMemo(() => {
     if (!selectedSummary) return [];
@@ -193,6 +196,16 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         onQuickAddSalary={() =>
           onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })
         }
+        onOpenFlow={setFlowKind}
+      />
+
+      <FlowBreakdownSheet
+        kind={flowKind}
+        onClose={() => setFlowKind(null)}
+        onOpenCategoryHistory={(catId) => {
+          setFlowKind(null);
+          onNavigateHistoryCategory(catId);
+        }}
       />
 
       {isEmpty ? (
@@ -236,7 +249,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
                         style={{ backgroundColor: item.category.color }}
                       >
-                        <AppIcon name={item.category.icon} size={17} />
+                        <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={17} />
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -394,7 +407,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
                           style={{ backgroundColor: item.category.color }}
                         >
-                          <AppIcon name={item.category.icon} size={18} />
+                          <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={18} />
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-sm font-semibold">

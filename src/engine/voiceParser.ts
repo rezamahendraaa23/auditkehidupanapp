@@ -96,6 +96,40 @@ export function getCategoryKeywords(category: Category): string[] {
   return DEFAULT_CATEGORY_KEYWORDS[category.id] ?? [];
 }
 
+/**
+ * Best category for a piece of text ("bensin", "parkir 2rb") by its VN keywords or name.
+ * A whole-word hit beats a substring hit; longer keywords beat shorter ones.
+ * Pass `kind` to only look at expense or income categories.
+ */
+export function findCategoryByKeyword(
+  text: string,
+  categories: Category[],
+  kind?: Category['kind']
+): { category: Category; keyword: string; score: number } | null {
+  const lower = text.trim().toLowerCase();
+  if (!lower) return null;
+  let best: { category: Category; keyword: string; score: number } | null = null;
+
+  for (const cat of categories) {
+    if (cat.deletedAt || (kind && cat.kind !== kind)) continue;
+    const candidates = [cat.name.toLowerCase(), ...getCategoryKeywords(cat)];
+    for (const rawKw of candidates) {
+      const kw = rawKw.trim().toLowerCase();
+      if (!kw) continue;
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const boundaryHit = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s|[.,])`, 'i').test(lower);
+      const substringHit = !boundaryHit && kw.length >= 4 && lower.includes(kw);
+      if (boundaryHit || substringHit) {
+        const score = kw.length + (boundaryHit ? 10 : 0);
+        if (!best || score > best.score) {
+          best = { category: cat, keyword: kw, score };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 function capitalizeFirst(s: string): string {
   const clean = s.replace(/^[-,:\s]+|[-,:\s]+$/g, '').trim();
   if (!clean) return '';
@@ -142,28 +176,7 @@ export function parseIndonesianVoiceInput(
   }
 
   // 2. Score all categories (both income & expense) by longest matching keyword or category name
-  let bestMatch: { category: Category; keyword: string; score: number } | null =
-    null;
-
-  for (const cat of activeCategories) {
-    const candidates = [cat.name.toLowerCase(), ...getCategoryKeywords(cat)];
-    for (const rawKw of candidates) {
-      const kw = rawKw.trim().toLowerCase();
-      if (!kw) continue;
-      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const boundaryHit = new RegExp(`(?:^|\\s)${escaped}(?:$|\\s|[.,])`, 'i').test(
-        lower
-      );
-      const substringHit = !boundaryHit && kw.length >= 4 && lower.includes(kw);
-
-      if (boundaryHit || substringHit) {
-        const score = kw.length + (boundaryHit ? 10 : 0);
-        if (!bestMatch || score > bestMatch.score) {
-          bestMatch = { category: cat, keyword: kw, score };
-        }
-      }
-    }
-  }
+  const bestMatch = findCategoryByKeyword(lower, activeCategories);
 
   const cleanNote = capitalizeFirst(
     strippedText

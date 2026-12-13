@@ -18,6 +18,7 @@ import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
 import { MonthlyAuditPanel } from '../components/charts/MonthlyAuditPanel';
 import { useTabSlideClass } from '../components/common/useTabSlide';
+import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 
 const KAL_TAB_ORDER = ['harian', 'bulanan'] as const;
 
@@ -717,7 +718,11 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                         backgroundColor: color,
                       }}
                     >
-                      <AppIcon name={icon} size={18} />
+                      <CategoryGlyph
+                        icon={icon}
+                        imageUrl={tx.type === 'saving' ? undefined : cat?.customIconDataUrl}
+                        size={18}
+                      />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../../data/defaults';
 import {
   extractIndonesianAmount,
+  findCategoryByKeyword,
   parseIndonesianVoiceInput,
 } from '../voiceParser';
 import type { SavingsGoal } from '../../types/finance';
@@ -15,6 +16,17 @@ describe('Indonesian voice note parser and category keyword mapping', () => {
     expect(extractIndonesianAmount('makan siang 22.500').amount).toBe(22500);
     expect(extractIndonesianAmount('bensin lima puluh ribu').amount).toBe(50000);
     expect(extractIndonesianAmount('nabung setengah juta').amount).toBe(500000);
+  });
+
+  it('quick-note chips like "Bensin" resolve to their keyword category', () => {
+    const cats = DEFAULT_CATEGORIES.map((c) =>
+      c.id === 'cat_transport' ? { ...c, keywords: ['bensin', 'parkir', 'ojol'] } : c
+    );
+    expect(findCategoryByKeyword('Bensin', cats, 'expense')?.category.id).toBe('cat_transport');
+    expect(findCategoryByKeyword('isi bensin motor', cats, 'expense')?.category.id).toBe(
+      'cat_transport'
+    );
+    expect(findCategoryByKeyword('xyz tanpa kata kunci', cats, 'expense')).toBeNull();
   });
 
   it('maps "parkir 2rb" directly to Transportasi expense Rp2.000', () => {

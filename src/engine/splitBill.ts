@@ -18,6 +18,11 @@ export const SHARED_ITEM_KEYWORDS = [
   'delivery',
   'antar',
   'biaya layanan',
+  'layanan',
+  'biaya kirim',
+  'pengiriman',
+  'service charge',
+  'biaya admin',
   'biaya aplikasi',
   'platform fee',
   'service fee',
@@ -383,23 +388,30 @@ export function buildGroupWaMessage(params: {
 export interface ItemAfterDiscount {
   item: SplitBillItem;
   originalTotal: number;
+  /** What this line costs after discount, with shared fees already folded in */
   finalTotal: number;
+  /** finalTotal / qty, for lines bought more than once */
+  unitFinal: number;
 }
 
 export interface ReceiptAfterDiscount {
+  /** Menu lines only; fee lines (ongkir, layanan, take away) are folded into these */
   lines: ItemAfterDiscount[];
   grossSubtotal: number;
+  menuSubtotal: number;
+  sharedSubtotal: number;
+  sharedNames: string[];
   finalPaidAmount: number;
+  /** Menu price minus what is paid for the menu (fees excluded); negative means tax/extra */
   totalSaving: number;
-  sharedLines: ItemAfterDiscount[];
-  sharedPerHeadNote: boolean;
 }
 
 /**
- * Per-item price after discount/fees, no participants needed.
- * Shared fees (take away, ongkir, layanan) keep their price; the difference between the
- * menu subtotal and what was actually paid is spread over menu items proportionally,
- * rounded so the lines always add up to exactly finalPaidAmount.
+ * Per-menu price after discount, no participants needed.
+ * - Discount (menu subtotal vs paid total minus fees) is spread over menu items by price.
+ * - Shared fees (ongkir, biaya layanan, take away, ...) are not shown as lines; they are
+ *   split evenly per portion, so a 2x line carries two shares.
+ * Lines are rounded with largest-remainder so they always add up to finalPaidAmount.
  */
 export function computeItemsAfterDiscount(
   items: SplitBillItem[],
@@ -407,6 +419,7 @@ export function computeItemsAfterDiscount(
 ): ReceiptAfterDiscount {
   const withTotals = items.map((item) => ({
     item,
+    qty: Math.max(1, Math.round(item.qty)),
     originalTotal: Math.max(0, Math.round(item.unitPrice * Math.max(1, item.qty))),
   }));
   const grossSubtotal = withTotals.reduce((s, l) => s + l.originalTotal, 0);
@@ -415,34 +428,47 @@ export function computeItemsAfterDiscount(
 
   const menu = withTotals.filter((l) => l.item.mode !== 'shared_equal');
   const shared = withTotals.filter((l) => l.item.mode === 'shared_equal');
+  const menuSubtotal = menu.reduce((s, l) => s + l.originalTotal, 0);
   const sharedSubtotal = shared.reduce((s, l) => s + l.originalTotal, 0);
 
-  // Normal case: discount lands on menu items only. If the paid total is even below the
-  // shared fees (or there are no menu items), spread over every line instead.
-  const menuTarget = finalPaidAmount - sharedSubtotal;
-  const spreadOverAll = menu.length === 0 || menuTarget < 0;
-  const targetLines = spreadOverAll ? withTotals : menu;
-  const target = spreadOverAll ? finalPaidAmount : menuTarget;
-  const apportioned = apportionExactIntegers(
-    targetLines.map((l) => l.originalTotal),
-    target
-  );
-  const finalById = new Map<string, number>();
-  targetLines.forEach((l, idx) => finalById.set(l.item.id, apportioned[idx] ?? 0));
+  // Receipt with only fee lines: nothing to fold into, show them as they are
+  const visible = menu.length > 0 ? menu : shared;
+  const visibleSubtotal = menu.length > 0 ? menuSubtotal : sharedSubtotal;
+  const totalUnits = visible.reduce((s, l) => s + l.qty, 0);
 
-  const lines = withTotals.map((l) => ({
-    item: l.item,
-    originalTotal: l.originalTotal,
-    finalTotal: finalById.get(l.item.id) ?? l.originalTotal,
-  }));
+  let menuTarget = finalPaidAmount - (menu.length > 0 ? sharedSubtotal : 0);
+  let feePool = menu.length > 0 ? sharedSubtotal : 0;
+  if (menuTarget < 0) {
+    // Paid total is below the fees themselves: spread everything by price instead
+    menuTarget = finalPaidAmount;
+    feePool = 0;
+  }
+
+  const raw = visible.map(
+    (l) =>
+      (visibleSubtotal > 0 ? (l.originalTotal / visibleSubtotal) * menuTarget : 0) +
+      (totalUnits > 0 ? (feePool * l.qty) / totalUnits : 0)
+  );
+  const rounded = apportionExactIntegers(raw, finalPaidAmount);
+
+  const lines = visible.map((l, idx) => {
+    const finalTotal = rounded[idx] ?? 0;
+    return {
+      item: l.item,
+      originalTotal: l.originalTotal,
+      finalTotal,
+      unitFinal: Math.round(finalTotal / l.qty),
+    };
+  });
 
   return {
     lines,
     grossSubtotal,
+    menuSubtotal,
+    sharedSubtotal,
+    sharedNames: menu.length > 0 ? shared.map((l) => l.item.name) : [],
     finalPaidAmount,
-    totalSaving: grossSubtotal - finalPaidAmount,
-    sharedLines: lines.filter((l) => l.item.mode === 'shared_equal'),
-    sharedPerHeadNote: !spreadOverAll && shared.length > 0,
+    totalSaving: menu.length > 0 ? menuSubtotal - (finalPaidAmount - sharedSubtotal) : grossSubtotal - finalPaidAmount,
   };
 }
 
@@ -455,22 +481,17 @@ export function buildReceiptShareMessage(params: {
   const { title, date, receipt, paymentNote } = params;
   const out: string[] = [];
   out.push(`*${title || 'Pesanan Bersama'}* (${formatMediumDateId(date)})`);
-  out.push(
-    receipt.totalSaving > 0
-      ? 'Harga per menu sudah dipotong diskon:'
-      : 'Harga per menu:'
-  );
+  const notes: string[] = [];
+  if (receipt.totalSaving > 0) notes.push('sudah dipotong diskon');
+  if (receipt.sharedNames.length > 0) notes.push(`sudah termasuk ${receipt.sharedNames.join(', ').toLowerCase()}`);
+  out.push(notes.length > 0 ? `Harga per menu ${notes.join(' dan ')}:` : 'Harga per menu:');
   out.push('');
   for (const l of receipt.lines) {
-    if (l.item.mode === 'shared_equal' && receipt.sharedPerHeadNote) continue;
-    const qty = l.item.qty > 1 ? `${l.item.qty}x ` : '';
-    out.push(`- ${qty}${l.item.name}: *${formatRupiah(l.finalTotal)}*`);
-  }
-  if (receipt.sharedPerHeadNote) {
-    out.push('');
-    for (const l of receipt.sharedLines) {
-      out.push(`- ${l.item.name} (bagi rata): ${formatRupiah(l.finalTotal)}`);
-    }
+    out.push(
+      l.item.qty > 1
+        ? `- ${l.item.qty}x ${l.item.name}: *${formatRupiah(l.unitFinal)}*/pcs (${formatRupiah(l.finalTotal)})`
+        : `- ${l.item.name}: *${formatRupiah(l.finalTotal)}*`
+    );
   }
   out.push('');
   out.push(`Total dibayar: *${formatRupiah(receipt.finalPaidAmount)}*`);

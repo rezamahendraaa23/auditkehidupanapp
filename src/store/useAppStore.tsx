@@ -34,8 +34,10 @@ import { toLocalDateIso } from '../engine/date';
 import { computePaydayPeriods } from '../engine/payday';
 import { computePeriodSummary } from '../engine/budget';
 import {
+  billPaymentNote,
   computeBillsForPeriod,
   computeGoalsProgress,
+  findExistingBillPayment,
   type BillPeriodStatus,
   type GoalProgress,
 } from '../engine/analytics';
@@ -653,11 +655,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toggleBillPaid = useCallback(
     (billStatus: BillPeriodStatus) => {
       if (!selectedSummary) return;
+      const setBillLink = (txId: string, billId: string | null, billPeriodId: string | null) =>
+        mutateWithDirty((prev, nowIso) => ({
+          ...prev,
+          transactions: prev.transactions.map((tx) =>
+            tx.id === txId ? { ...tx, billId, billPeriodId, updatedAt: nowIso } : tx
+          ),
+        }));
+
       if (billStatus.isPaid && billStatus.paidTransactionId) {
-        deleteTransaction(billStatus.paidTransactionId);
+        const paidTx = state.transactions.find((t) => t.id === billStatus.paidTransactionId);
+        if (paidTx && paidTx.note !== billPaymentNote(billStatus.bill.name)) {
+          // Logged by hand and only linked to the bill: keep the expense, just unlink it
+          setBillLink(paidTx.id, null, null);
+        } else {
+          deleteTransaction(billStatus.paidTransactionId);
+        }
         showToast(`${billStatus.bill.name} dikembalikan ke belum lunas.`, 'neutral');
         return;
       }
+
+      // Already paid and logged by hand before the bill rule existed: link that expense
+      const existing = findExistingBillPayment(billStatus.bill, selectedSummary.transactions);
+      if (existing) {
+        setBillLink(existing.id, billStatus.bill.id, selectedSummary.period.id);
+        triggerLightHaptic();
+        showToast(
+          `${billStatus.bill.name} ditandai lunas pakai transaksi yang sudah ada (${existing.date}), tidak dicatat dobel.`,
+          'success'
+        );
+        return;
+      }
+
       const logDate =
         todayIso >= selectedSummary.period.startDate &&
         todayIso <= selectedSummary.period.endDate
@@ -672,10 +701,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         goalId: null,
         billId: billStatus.bill.id,
         billPeriodId: selectedSummary.period.id,
-        note: `Tagihan: ${billStatus.bill.name}`,
+        note: billPaymentNote(billStatus.bill.name),
       });
     },
-    [deleteTransaction, saveTransaction, selectedSummary, showToast, todayIso]
+    [
+      deleteTransaction,
+      mutateWithDirty,
+      saveTransaction,
+      selectedSummary,
+      showToast,
+      state.transactions,
+      todayIso,
+    ]
   );
 
   const addCustomHoliday = useCallback(

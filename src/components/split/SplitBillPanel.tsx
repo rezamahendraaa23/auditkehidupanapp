@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import type { SplitBillItem, SplitBillRecord } from '../../types/finance';
 import {
   buildReceiptShareMessage,
@@ -218,6 +220,28 @@ export const SplitBillPanel: React.FC = () => {
     setNewItemName('');
     setNewItemPrice('');
     setNewItemQty('1');
+  };
+
+  // A wa.me link always opens whichever WhatsApp is the default (often WA Business).
+  // The system share sheet lets the user pick WhatsApp, WA Business, or any other app each time.
+  const handleShare = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Share.share({ text: shareMessage, dialogTitle: 'Kirim rincian lewat' });
+      } catch {
+        // User closed the share sheet without picking an app
+      }
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text: shareMessage });
+      } catch {
+        // Cancelled
+      }
+      return;
+    }
+    window.open(buildWaDeepLink('', shareMessage), '_blank', 'noopener');
   };
 
   const handleCopy = async (text: string) => {
@@ -534,22 +558,21 @@ export const SplitBillPanel: React.FC = () => {
             {/* Item list at after-discount prices */}
             <ul className="divide-y rounded-2xl border" style={{ ...inputStyle }}>
               {receipt.lines.map((l) => {
-                const discounted = l.finalTotal !== l.originalTotal;
+                // Fees are folded in, so only strike the original when the line really got cheaper
+                const discounted = l.finalTotal < l.originalTotal;
                 return (
                   <li
                     key={l.item.id}
                     className="flex items-center justify-between gap-2 px-3 py-2.5"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
-                    <div className="min-w-0 text-[13px] font-semibold leading-snug">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold leading-snug">{l.item.name}</div>
                       {l.item.qty > 1 && (
-                        <span style={{ color: 'var(--text-muted)' }}>{l.item.qty}× </span>
-                      )}
-                      {l.item.name}
-                      {l.item.mode === 'shared_equal' && (
-                        <span className="ml-1 text-[10.5px] font-semibold" style={{ color: 'var(--info-fg)' }}>
-                          bagi rata
-                        </span>
+                        <div className="num-tabular text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                          {l.item.qty} × {formatRupiah(l.unitFinal)}
+                          <span style={{ color: 'var(--text-muted)' }}> /pcs</span>
+                        </div>
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -622,6 +645,12 @@ export const SplitBillPanel: React.FC = () => {
                   style={{ color: 'var(--text-primary)' }}
                 />
               </div>
+              {receipt.sharedNames.length > 0 && (
+                <div className="mt-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Harga menu sudah termasuk {receipt.sharedNames.join(', ').toLowerCase()}{' '}
+                  ({formatRupiah(receipt.sharedSubtotal)}, dibagi rata per porsi)
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -662,16 +691,15 @@ export const SplitBillPanel: React.FC = () => {
             )}
 
             <div className="grid grid-cols-12 gap-1.5">
-              <a
-                href={buildWaDeepLink('', shareMessage)}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={handleShare}
                 className="pressable col-span-6 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white"
                 style={{ backgroundColor: '#157A4C' }}
               >
                 <AppIcon name="send" size={14} />
-                Bagikan ke WA
-              </a>
+                Bagikan
+              </button>
               <button
                 type="button"
                 onClick={() => handleCopy(shareMessage)}

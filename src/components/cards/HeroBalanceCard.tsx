@@ -3,16 +3,21 @@ import type { PeriodSummary } from '../../types/finance';
 import { formatShortDateId } from '../../engine/date';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 import { useAppStore } from '../../store/useAppStore';
+import { AppIcon } from '../icons/Icons';
 
 interface HeroBalanceCardProps {
   summary: PeriodSummary;
   onQuickAddSalary: () => void;
+  onOpenFlow?: (kind: 'income' | 'expense') => void;
 }
+
+const FLOW_CELL_CLASS = 'pressable block w-full rounded-lg px-2.5 text-left';
 
 // Compact, high-contrast Hero showing Sisa Dana + 3-column Inflow / Outflow / Tabungan strip.
 export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
   summary,
   onQuickAddSalary,
+  onOpenFlow,
 }) => {
   const { state } = useAppStore();
   const isDark = state.settings.theme === 'dark';
@@ -131,18 +136,33 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
             backgroundColor: '#0D0D11',
           }}
         >
-          <div className="px-2.5">
-            <div className="text-[10px] font-medium text-zinc-400">Masuk</div>
+          <button
+            type="button"
+            onClick={() => onOpenFlow?.('income')}
+            aria-label="Lihat sumber pemasukan"
+            className={FLOW_CELL_CLASS}
+          >
+            <div className="flex items-center gap-0.5 text-[10px] font-medium text-zinc-400">
+              Masuk <AppIcon name="chevron-right" size={10} />
+            </div>
             <div className="mt-0.5 text-[13px] font-bold text-blue-300">
               <PrivacyAmount amount={summary.totalIncome} compact />
             </div>
-          </div>
-          <div className="px-2.5" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-            <div className="text-[10px] font-medium text-zinc-400">Keluar</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenFlow?.('expense')}
+            aria-label="Lihat pengeluaran per kategori"
+            className={FLOW_CELL_CLASS}
+            style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+          >
+            <div className="flex items-center gap-0.5 text-[10px] font-medium text-zinc-400">
+              Keluar <AppIcon name="chevron-right" size={10} />
+            </div>
             <div className="mt-0.5 text-[13px] font-bold text-rose-300">
               <PrivacyAmount amount={summary.totalExpense} compact />
             </div>
-          </div>
+          </button>
           <div className="px-2.5" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
             <div className="text-[10px] font-medium text-zinc-400">Tabungan</div>
             <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
@@ -202,18 +222,32 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
       </div>
 
       <div className="grid grid-cols-3 divide-x divide-white/10 bg-black/22 px-1 py-2.5">
-        <div className="px-2.5">
-          <div className="text-[10px] text-slate-300">Masuk</div>
+        <button
+          type="button"
+          onClick={() => onOpenFlow?.('income')}
+          aria-label="Lihat sumber pemasukan"
+          className={FLOW_CELL_CLASS}
+        >
+          <div className="flex items-center gap-0.5 text-[10px] text-slate-300">
+            Masuk <AppIcon name="chevron-right" size={10} />
+          </div>
           <div className="mt-0.5 text-[13px] font-bold text-sky-200">
             <PrivacyAmount amount={summary.totalIncome} compact />
           </div>
-        </div>
-        <div className="px-2.5">
-          <div className="text-[10px] text-slate-300">Keluar</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenFlow?.('expense')}
+          aria-label="Lihat pengeluaran per kategori"
+          className={FLOW_CELL_CLASS}
+        >
+          <div className="flex items-center gap-0.5 text-[10px] text-slate-300">
+            Keluar <AppIcon name="chevron-right" size={10} />
+          </div>
           <div className="mt-0.5 text-[13px] font-bold text-rose-200">
             <PrivacyAmount amount={summary.totalExpense} compact />
           </div>
-        </div>
+        </button>
         <div className="px-2.5">
           <div className="text-[10px] text-slate-300">Tabungan</div>
           <div className="mt-0.5 text-[13px] font-bold text-emerald-300">

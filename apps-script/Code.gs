@@ -19,6 +19,7 @@ const SHEET_SCHEMAS = {
   Categories: [
     'id', 'kind', 'name', 'icon', 'color', 'budgetType', 'budgetValue',
     'percentageBase', 'showDailyAllowance', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
+    'customIconDataUrl',
   ],
   SavingsGoals: [
     'id', 'name', 'targetAmount', 'initialSaved', 'targetDate',
@@ -27,6 +28,7 @@ const SHEET_SCHEMAS = {
   RecurringBills: [
     'id', 'name', 'amount', 'dueDay', 'categoryId',
     'color', 'icon', 'active', 'createdAt', 'updatedAt', 'deletedAt',
+    'brandKey', 'customLogoDataUrl',
   ],
   Holidays: ['date', 'name', 'isCustom', 'deletedAt'],
   SplitContacts: ['id', 'name', 'phoneWa', 'createdAt', 'updatedAt', 'deletedAt'],
@@ -414,6 +416,7 @@ function readFullPayloadFromSheets_(ss) {
       updatedAt: String(r.updatedAt || ''),
       deletedAt: r.deletedAt ? String(r.deletedAt) : null,
       keywords: parseKeywordsField_(r.keywords),
+      customIconDataUrl: r.customIconDataUrl ? String(r.customIconDataUrl) : undefined,
     };
   });
 
@@ -451,6 +454,8 @@ function readFullPayloadFromSheets_(ss) {
       createdAt: String(r.createdAt || ''),
       updatedAt: String(r.updatedAt || ''),
       deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+      brandKey: r.brandKey ? String(r.brandKey) : undefined,
+      customLogoDataUrl: r.customLogoDataUrl ? String(r.customLogoDataUrl) : undefined,
     };
   });
 

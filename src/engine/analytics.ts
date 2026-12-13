@@ -225,6 +225,40 @@ export function resolveBillDueDateInPeriod(
   return candEnd;
 }
 
+/** Note used on transactions the "Bayar" button creates itself */
+export function billPaymentNote(billName: string): string {
+  return `Tagihan: ${billName}`;
+}
+
+/**
+ * An expense already logged by hand for this bill in the period: same amount, and the
+ * same category or a note mentioning the bill name. Marking the bill paid links this
+ * transaction instead of logging the payment a second time.
+ */
+export function findExistingBillPayment(
+  bill: RecurringBill,
+  periodTransactions: Transaction[]
+): Transaction | null {
+  const billName = bill.name.trim().toLowerCase();
+  const candidates = periodTransactions.filter(
+    (t) =>
+      !t.deletedAt &&
+      t.type === 'expense' &&
+      !t.billId &&
+      t.amount === bill.amount &&
+      (t.categoryId === bill.categoryId ||
+        (billName.length > 0 && t.note.toLowerCase().includes(billName)))
+  );
+  if (candidates.length === 0) return null;
+  // Prefer a note match, then the most recent entry
+  return candidates.sort((a, b) => {
+    const aNote = billName && a.note.toLowerCase().includes(billName) ? 1 : 0;
+    const bNote = billName && b.note.toLowerCase().includes(billName) ? 1 : 0;
+    if (aNote !== bNote) return bNote - aNote;
+    return (b.date + b.createdAt).localeCompare(a.date + a.createdAt);
+  })[0];
+}
+
 export function computeBillsForPeriod(
   bills: RecurringBill[],
   periodId: string,

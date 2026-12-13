@@ -1,4 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { resizeImageToSquareDataUrl } from '../../engine/imageResize';
+import { searchOfficialAppLogos, type AppLogoSearchResult } from '../../engine/appLogoSearch';
+import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type {
   BudgetType,
   Category,
@@ -59,10 +62,55 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
+  // Custom icon: uploaded image or an App Store logo, same as recurring bills
+  const [customIcon, setCustomIcon] = useState<string | undefined>(undefined);
+  const [showLogoSearch, setShowLogoSearch] = useState(false);
+  const [logoQuery, setLogoQuery] = useState('');
+  const [logoSearching, setLogoSearching] = useState(false);
+  const [logoResults, setLogoResults] = useState<AppLogoSearchResult[]>([]);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const iconFileRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      setCustomIcon(await resizeImageToSquareDataUrl(file));
+      setLogoError(null);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Gagal memproses gambar.');
+    }
+  };
+
+  const handleSearchLogo = async () => {
+    const q = (logoQuery || name).trim();
+    if (!q) {
+      setLogoError('Ketik nama aplikasi atau merek dulu, misal: Gojek, Shopee, Netflix.');
+      return;
+    }
+    setLogoSearching(true);
+    setLogoError(null);
+    try {
+      const results = await searchOfficialAppLogos(q, 'id', 8);
+      setLogoResults(results);
+      if (results.length === 0) setLogoError(`Logo "${q}" tidak ditemukan. Coba kata lain atau upload gambar.`);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Gagal mencari logo.');
+    } finally {
+      setLogoSearching(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setError(null);
     setConfirmArchive(false);
+    setShowLogoSearch(false);
+    setLogoResults([]);
+    setLogoError(null);
+    setLogoQuery(editingCategory?.name ?? '');
+    setCustomIcon(editingCategory?.customIconDataUrl);
     if (editingCategory) {
       setKind(editingCategory.kind);
       setName(editingCategory.name);
@@ -143,6 +191,8 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
         kind,
         name: trimmed,
         icon,
+        // Always pass the key so removing a custom icon clears it on update
+        customIconDataUrl: customIcon,
         color,
         budgetType: kind === 'expense' ? budgetType : 'unlimited',
         budgetValue: kind === 'expense' ? parsedVal : 0,
@@ -459,21 +509,144 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
             </p>
           </div>
 
-          {/* Icon picker */}
+          {/* Icon picker: custom image / App Store logo, or a built-in icon */}
           <div>
             <div className="mb-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
               Ikon
             </div>
+
+            <div
+              className="mb-2 flex items-center gap-2.5 rounded-2xl border p-2.5"
+              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+            >
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+                style={{ backgroundColor: color }}
+              >
+                <CategoryGlyph icon={icon} imageUrl={customIcon} size={20} />
+              </span>
+              <div className="min-w-0 flex-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {customIcon ? 'Ikon custom terpasang' : 'Pakai ikon bawaan, atau ganti dengan gambar sendiri'}
+              </div>
+              {customIcon && (
+                <button
+                  type="button"
+                  onClick={() => setCustomIcon(undefined)}
+                  className="shrink-0 text-[11px] font-semibold"
+                  style={{ color: 'var(--danger-fg)' }}
+                >
+                  Hapus
+                </button>
+              )}
+            </div>
+
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => iconFileRef.current?.click()}
+                className="pressable flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border text-[11.5px] font-semibold"
+                style={{ backgroundColor: 'var(--bg-surface-2)', borderColor: 'var(--border-subtle)' }}
+              >
+                <AppIcon name="upload" size={14} />
+                Upload gambar
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogoSearch((v) => !v)}
+                aria-pressed={showLogoSearch}
+                className="pressable flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border text-[11.5px] font-semibold"
+                style={{ backgroundColor: 'var(--bg-surface-2)', borderColor: 'var(--border-subtle)' }}
+              >
+                <AppIcon name="search" size={14} />
+                Cari logo aplikasi
+              </button>
+            </div>
+            <input
+              ref={iconFileRef}
+              type="file"
+              accept="image/*"
+              onChange={handleUploadIcon}
+              className="hidden"
+            />
+
+            {showLogoSearch && (
+              <div className="mb-2">
+                <div className="flex gap-1.5">
+                  <input
+                    type="search"
+                    aria-label="Cari logo aplikasi"
+                    value={logoQuery}
+                    onChange={(e) => setLogoQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSearchLogo();
+                      }
+                    }}
+                    placeholder="Gojek, Shopee, Netflix, Indomaret..."
+                    className="min-h-[38px] min-w-0 flex-1 rounded-xl border px-3 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={logoSearching}
+                    onClick={handleSearchLogo}
+                    className="pressable min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-bold disabled:opacity-60"
+                    style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                  >
+                    {logoSearching ? 'Cari...' : 'Cari'}
+                  </button>
+                </div>
+                {logoResults.length > 0 && (
+                  <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    {logoResults.map((app) => {
+                      const picked = customIcon === app.iconUrl;
+                      return (
+                        <button
+                          key={app.id}
+                          type="button"
+                          onClick={() => setCustomIcon(app.iconUrl)}
+                          aria-pressed={picked}
+                          className="pressable flex w-[66px] shrink-0 flex-col items-center gap-1 rounded-xl border p-1.5"
+                          style={{
+                            backgroundColor: picked ? 'var(--bg-surface-2)' : 'var(--bg-canvas)',
+                            borderColor: picked ? 'var(--text-primary)' : 'var(--border-subtle)',
+                          }}
+                        >
+                          <img src={app.iconUrl} alt="" className="h-10 w-10 rounded-[10px] object-cover" />
+                          <span className="line-clamp-1 w-full text-center text-[9.5px] font-semibold">
+                            {app.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+            {logoError && (
+              <p className="mb-2 text-[11px] font-medium" style={{ color: 'var(--warn-fg)' }}>
+                {logoError}
+              </p>
+            )}
+
             <div className="grid grid-cols-5 gap-2">
               {iconOptions.map((ic) => (
                 <button
                   key={ic}
                   type="button"
-                  onClick={() => setIcon(ic)}
+                  onClick={() => {
+                    setIcon(ic);
+                    setCustomIcon(undefined);
+                  }}
                   aria-label={`Pilih ikon ${ic}`}
                   className="pressable flex h-11 items-center justify-center rounded-xl border"
                   style={
-                    icon === ic
+                    icon === ic && !customIcon
                       ? {
                           backgroundColor: color,
                           borderColor: color,

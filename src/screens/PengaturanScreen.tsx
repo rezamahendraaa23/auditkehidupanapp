@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 import {
   buildHolidayMap,
   getAdjustedPaydayForMonth,
@@ -1377,7 +1378,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               {(
                 [
                   { id: 'expense', label: 'Pengeluaran' },
-                  { id: 'income', label: 'Pemasukan' },
+                  { id: 'income', label: 'Sumber Pemasukan' },
                 ] as const
               ).map((k) => {
                 const active = catFilterKind === k.id;
@@ -1469,7 +1470,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
                         style={{ backgroundColor: cat.color }}
                       >
-                        <AppIcon name={cat.icon} size={15} />
+                        <CategoryGlyph icon={cat.icon} imageUrl={cat.customIconDataUrl} size={15} />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-xs font-bold">
@@ -1555,7 +1556,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
                       style={{ backgroundColor: cat.color }}
                     >
-                      <AppIcon name={cat.icon} size={15} />
+                      <CategoryGlyph icon={cat.icon} imageUrl={cat.customIconDataUrl} size={15} />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold">{cat.name}</div>
