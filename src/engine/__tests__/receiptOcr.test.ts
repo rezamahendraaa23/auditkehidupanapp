@@ -5,6 +5,7 @@ import {
   parseReceiptOcrRows,
   type OcrLineBox,
 } from '../receiptOcr';
+import { computeItemsAfterDiscount } from '../splitBill';
 
 describe('receiptOcr spatial grouping and Indonesian receipt parser', () => {
   it('merges 2-column ML Kit bounding boxes into logical rows and detects shared fees + final total', () => {
@@ -116,5 +117,74 @@ describe('receiptOcr spatial grouping and Indonesian receipt parser', () => {
       name: 'Biaya Layanan',
       isShared: true,
     });
+  });
+
+  it('parses Kopi Kenangan multi-line items + "Total" header above payment-method final total and computes discounted prices', () => {
+    const draft = parseReceiptOcrRows([
+      '10:07',
+      'Delivery',
+      'Pesanan  Total 8 items',
+      'Kopi Kenangan Mantan Ice Regular',
+      'Kenangan Blend Milk Less Sugar',
+      'Normal Ice',
+      'Rp19.000  1 x',
+      'Creamy Aren Latte Ice Regular Kenangan',
+      'Blend Normal Sugar',
+      'Normal Ice',
+      'Rp23.000  1 x',
+      'Roti Coklat Klasik',
+      'Rp9.000  1 x',
+      'Bluebericano Ice Regular Kenangan',
+      'Blend Normal Sugar',
+      'Normal Ice',
+      'Rp19.000  1 x',
+      'Kopi Kenangan Mantan Ice Regular',
+      'Kenangan Blend Milk Normal Sugar',
+      'Normal Ice',
+      'Rp19.000  1 x',
+      'Choco Peanut Butter Panini',
+      'Rp19.000  1 x',
+      'Roti Susu Manis',
+      'Rp10.000  1 x',
+      'Take Away 3 - 2000',
+      'Rp2.000  1 x',
+      'Detail Pembayaran',
+      'Transaksi ID 351310348-1796785411  Total',
+      'blu by BCA Digital  Rp90.200',
+      'Lihat Semua',
+      'All Price are inclusive Tax',
+    ]);
+
+    expect(draft.finalTotal).toBe(90200);
+    expect(draft.items).toHaveLength(8);
+    expect(draft.items[0]).toMatchObject({
+      name: 'Kopi Kenangan Mantan Ice Regular Kenangan Blend Milk Less Sugar',
+      qty: 1,
+      unitPrice: 19000,
+      isShared: false,
+    });
+    expect(draft.items[7]).toMatchObject({
+      name: 'Take Away 3 - 2000',
+      qty: 1,
+      unitPrice: 2000,
+      isShared: true,
+    });
+
+    const calc = computeItemsAfterDiscount(
+      draft.items.map((it, idx) => ({
+        id: `it_${idx}`,
+        name: it.name,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        mode: it.isShared ? 'shared_equal' : 'assigned',
+        assigneeIds: [],
+      })),
+      draft.finalTotal
+    );
+
+    expect(calc.finalPaidAmount).toBe(90200);
+    expect(calc.totalSaving).toBeGreaterThan(20000);
+    expect(calc.lines.every((l) => l.finalTotal < l.originalTotal)).toBe(true);
+    expect(calc.lines.reduce((s, l) => s + l.finalTotal, 0)).toBe(90200);
   });
 });

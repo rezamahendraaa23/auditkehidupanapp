@@ -118,11 +118,42 @@ export function groupOcrLinesIntoRows(lines: OcrLineBox[]): string[] {
 const NON_MERCHANT_PATTERNS = [
   /^\d{1,2}[:.]\d{2}(\s*(wib|wita|wit|am|pm))?$/i,
   /^(5g|4g|lte|vo\s*lte|wifi|wi-fi)$/i,
+  /^(delivery|pick\s*up|pickup|dine\s*in|pesanan|order|orders)$/i,
   /^(detail|rincian|ringkasan)\s+(pesanan|pembayaran|transaksi|order)/i,
   /^(pesanan|order)\s*(selesai|diproses|id|no|#)/i,
   /^(gofood|grabfood|shopeefood|tokopedia|gojek|grab|shopee)$/i,
   /^(struk|nota|receipt|invoice|bill|kasir|cashier|tanggal|date|waktu|time)/i,
+  /^(lihat semua|see all|all price|harga sudah termasuk)/i,
+  /\btotal\s+\d+\s+items?\b/i,
   /^\d[\d\s\-/.,:%]+$/,
+];
+
+const MODIFIER_LINE_PATTERNS = [
+  /^(normal|less|no|extra|more)\s+(ice|sugar|es|gula|milk|susu|sweet|shot)/i,
+  /^(hot|iced|dingin|panas|hangat|regular|large|medium|small)$/i,
+  /^(tanpa\s+(es|gula|sambal|sayur)|tidak\s+pedas|sedang|pedas)$/i,
+];
+
+const PAYMENT_METHOD_KEYWORDS = [
+  'gopay',
+  'ovo',
+  'dana',
+  'shopeepay',
+  'qris',
+  'blu by bca',
+  'bca digital',
+  'kartu debit',
+  'kartu kredit',
+  'bca',
+  'mandiri',
+  'bni',
+  'bri',
+  'seabank',
+  'jago',
+  'linkaja',
+  'jenius',
+  'tunai',
+  'cash',
 ];
 
 const IGNORE_SUMMARY_KEYWORDS = [
@@ -148,33 +179,22 @@ const IGNORE_SUMMARY_KEYWORDS = [
   'coins',
   'poin',
   'point',
-  'tunai',
-  'cash',
   'kembali',
   'kembalian',
   'change',
   'dibayar dengan',
   'metode pembayaran',
   'pembayaran via',
-  'gopay',
-  'ovo',
-  'dana',
-  'shopeepay',
-  'qris',
-  'kartu debit',
-  'kartu kredit',
-  'bca',
-  'mandiri',
-  'bni',
-  'bri',
-  'seabank',
-  'jago',
   'terima kasih',
   'thank you',
   'no. pesanan',
   'no pesanan',
   'order id',
+  'transaksi id',
   'no. transaksi',
+  'lihat semua',
+  'all price are inclusive',
+  ...PAYMENT_METHOD_KEYWORDS,
 ];
 
 const FINAL_TOTAL_KEYWORDS = [
@@ -195,6 +215,7 @@ const FINAL_TOTAL_KEYWORDS = [
 interface ExtractedPriceToken {
   amount: number;
   negative: boolean;
+  explicitCurrencyOrSep: boolean;
   startIndex: number;
   endIndex: number;
 }
@@ -226,13 +247,26 @@ function extractPriceTokens(line: string): ExtractedPriceToken[] {
   let match: RegExpExecArray | null;
   while ((match = regex.exec(line)) !== null) {
     const full = match[1];
-    const negative = full.trim().startsWith('-') || full.trim().startsWith('(');
+    const trimmed = full.trim();
+    const explicitCurrencyOrSep =
+      /(rp\.?|idr|rb|ribu)/i.test(trimmed) || /\d[.,]\d{3}/.test(trimmed);
+
+    // Avoid treating SKU numbers inside item names (like "Take Away 3 - 2000") or
+    // long transaction IDs ("Transaksi ID 351310348-1796785411") as prices.
+    if (!explicitCurrencyOrSep) {
+      const charBefore = match.index > 0 ? line[match.index - 1] : ' ';
+      if (/[a-zA-Z0-9-]/.test(charBefore)) continue;
+      if (trimmed.startsWith('-')) continue;
+    }
+
+    const negative = trimmed.startsWith('-') || trimmed.startsWith('(');
     const cleaned = full.replace(/[()\-]/g, '').trim();
     const amount = parseSingleRupiahToken(cleaned);
     if (amount >= 500) {
       results.push({
         amount,
         negative,
+        explicitCurrencyOrSep,
         startIndex: match.index,
         endIndex: match.index + full.length,
       });
@@ -253,7 +287,8 @@ function isFinalTotalRow(lower: string): boolean {
     lower.includes('total qty') ||
     lower.includes('total diskon') ||
     lower.includes('total promo') ||
-    lower.includes('total hemat')
+    lower.includes('total hemat') ||
+    /total\s+\d+\s+items?/i.test(lower)
   ) {
     return false;
   }
@@ -261,8 +296,16 @@ function isFinalTotalRow(lower: string): boolean {
   return /(^|\s)total(\s|$|:|-)/i.test(lower);
 }
 
+function isPaymentMethodRow(lower: string): boolean {
+  return PAYMENT_METHOD_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
 function isIgnoredSummaryRow(lower: string): boolean {
   return IGNORE_SUMMARY_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+function isModifierSubline(line: string): boolean {
+  return MODIFIER_LINE_PATTERNS.some((re) => re.test(line.trim()));
 }
 
 function looksLikeMerchantHeader(line: string): boolean {
@@ -271,7 +314,16 @@ function looksLikeMerchantHeader(line: string): boolean {
   if (NON_MERCHANT_PATTERNS.some((re) => re.test(line))) return false;
   if (isIgnoredSummaryRow(line.toLowerCase())) return false;
   if (looksLikeSharedFeeItem(line)) return false;
+  if (isModifierSubline(line)) return false;
   return true;
+}
+
+function buildItemNameFromPendingLines(pending: string[]): string {
+  if (pending.length === 0) return '';
+  const mainLines = pending.filter((l) => !isModifierSubline(l));
+  const chosen = mainLines.length > 0 ? mainLines : pending;
+  // Join wrapped title lines (max 2 lines) cleanly
+  return chosen.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function parseQtyAndName(rawName: string): { qty: number; name: string } {
@@ -316,29 +368,64 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
   let merchant = '';
   let finalTotal = 0;
   let strongFinalTotalFound = false;
+  let expectingFinalTotalNext = false;
+  let inPaymentSection = false;
   const items: ParsedReceiptDraft['items'] = [];
 
-  let pendingNameLine: string | null = null;
+  let pendingNameLines: string[] = [];
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i].trim();
     if (!row) continue;
     const lower = row.toLowerCase();
 
+    if (
+      lower.includes('detail pembayaran') ||
+      lower.includes('rincian pembayaran') ||
+      lower.includes('ringkasan pembayaran')
+    ) {
+      inPaymentSection = true;
+      pendingNameLines = [];
+      continue;
+    }
+
     const tokens = extractPriceTokens(row);
 
-    // No price on this row: candidate merchant header or multi-line item name
+    // No price on this row: check if it's a "Total" header above the amount,
+    // a merchant title, or part of a multi-line menu item name.
     if (tokens.length === 0) {
-      if (!merchant && i < 6 && looksLikeMerchantHeader(row)) {
-        merchant = row;
-      } else if (
+      if (isFinalTotalRow(lower)) {
+        expectingFinalTotalNext = true;
+        pendingNameLines = [];
+        continue;
+      }
+      if (
+        !inPaymentSection &&
+        !merchant &&
+        i < 4 &&
+        looksLikeMerchantHeader(row) &&
+        !row.toLowerCase().includes('pesanan')
+      ) {
+        // Peek ahead: if the next 1-3 lines have a standalone price, this line is actually the first menu item!
+        const nextRows = rows.slice(i + 1, i + 4);
+        const looksLikeFirstMenuItem = nextRows.some((nr) => {
+          const nt = extractPriceTokens(nr);
+          return nt.length > 0 && nr.slice(0, nt[0].startIndex).trim() === '';
+        });
+        if (!looksLikeFirstMenuItem) {
+          merchant = row;
+          continue;
+        }
+      }
+      if (
+        !inPaymentSection &&
         row.length >= 2 &&
-        row.length <= 52 &&
+        row.length <= 64 &&
         /[a-zA-Z]{2,}/.test(row) &&
         !isIgnoredSummaryRow(lower) &&
         !NON_MERCHANT_PATTERNS.some((re) => re.test(row))
       ) {
-        pendingNameLine = row;
+        pendingNameLines.push(row);
       }
       continue;
     }
@@ -346,9 +433,31 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
     // Pick rightmost non-negative price (handles strikethrough "45.000  32.000")
     const rightToken = tokens[tokens.length - 1];
 
+    // If the previous row was a "Total" label with no number (e.g. Kopi Kenangan:
+    // "Transaksi ID ... Total" followed by "blu by BCA Digital Rp90.200"),
+    // capture this row's price as the authoritative finalTotal!
+    if (expectingFinalTotalNext && !rightToken.negative) {
+      finalTotal = rightToken.amount;
+      strongFinalTotalFound = true;
+      expectingFinalTotalNext = false;
+      pendingNameLines = [];
+      continue;
+    }
+
+    // Inside "Detail Pembayaran", a payment-method line with an amount (like "blu by BCA Digital Rp90.200")
+    // represents the final paid amount if no stronger total was captured yet.
+    if (inPaymentSection && isPaymentMethodRow(lower) && !rightToken.negative) {
+      if (!strongFinalTotalFound) {
+        finalTotal = rightToken.amount;
+        strongFinalTotalFound = true;
+      }
+      pendingNameLines = [];
+      continue;
+    }
+
     // Skip explicit negative discount rows
     if (rightToken.negative) {
-      pendingNameLine = null;
+      pendingNameLines = [];
       continue;
     }
 
@@ -358,12 +467,12 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
         finalTotal = rightToken.amount;
         if (isStrong) strongFinalTotalFound = true;
       }
-      pendingNameLine = null;
+      pendingNameLines = [];
       continue;
     }
 
     if (isIgnoredSummaryRow(lower)) {
-      pendingNameLine = null;
+      pendingNameLines = [];
       continue;
     }
 
@@ -377,10 +486,10 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
       const qty = Math.max(1, Number(inlineCalc[2]));
       const unitPrice = parseSingleRupiahToken(inlineCalc[3]);
       let itemName = inlineCalc[1].trim();
-      if (!itemName && pendingNameLine) {
-        itemName = pendingNameLine;
+      if (!itemName && pendingNameLines.length > 0) {
+        itemName = buildItemNameFromPendingLines(pendingNameLines);
       }
-      pendingNameLine = null;
+      pendingNameLines = [];
 
       if (itemName && unitPrice > 0) {
         items.push({
@@ -396,11 +505,16 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
     // Standard row: strip all price tokens from the right to isolate item name
     const firstPriceIdx = tokens[0].startIndex;
     let nameCandidate = row.slice(0, firstPriceIdx).trim();
+    const afterLastPrice = row.slice(rightToken.endIndex).trim();
 
-    if (!nameCandidate && pendingNameLine) {
-      nameCandidate = pendingNameLine;
+    // Check for trailing qty after the price, e.g. "Rp19.000   1 x" or "Rp23.000  2x"
+    const trailingQtyMatch = afterLastPrice.match(/^(\d{1,2})\s*[xX×]$/);
+    const trailingQty = trailingQtyMatch ? Math.max(1, Number(trailingQtyMatch[1])) : 0;
+
+    if (!nameCandidate && pendingNameLines.length > 0) {
+      nameCandidate = buildItemNameFromPendingLines(pendingNameLines);
     }
-    pendingNameLine = null;
+    pendingNameLines = [];
 
     if (!nameCandidate || !/[a-zA-Z]{2,}/.test(nameCandidate)) {
       continue;
@@ -411,12 +525,23 @@ export function parseReceiptOcrRows(rows: string[]): ParsedReceiptDraft {
       continue;
     }
 
-    const { qty, name } = parseQtyAndName(nameCandidate);
+    const parsed = parseQtyAndName(nameCandidate);
+    const qty = trailingQty > 0 ? trailingQty : parsed.qty;
+    const name = parsed.name;
     if (!name || name.length < 2) continue;
 
     const lineTotal = rightToken.amount;
+    // In "Rp19.000  1 x" or "Rp19.000  2 x" layouts where price is on the left,
+    // lineTotal is unit price if trailingQty > 1? Usually apps show unit or line total;
+    // if trailingQty === 1, unitPrice === lineTotal cleanly.
     const unitPrice =
-      qty > 1 && lineTotal >= qty * 500 ? Math.round(lineTotal / qty) : lineTotal;
+      trailingQty > 0
+        ? trailingQty === 1
+          ? lineTotal
+          : Math.round(lineTotal / trailingQty)
+        : qty > 1 && lineTotal >= qty * 500
+          ? Math.round(lineTotal / qty)
+          : lineTotal;
 
     items.push({
       name,
