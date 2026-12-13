@@ -106,6 +106,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           style={{
             backgroundColor: 'var(--nav-bg)',
             borderColor: 'var(--border-strong)',
+            backdropFilter: 'blur(20px) saturate(160%)',
+            WebkitBackdropFilter: 'blur(20px) saturate(160%)',
             boxShadow: 'var(--nav-dock-shadow)',
             touchAction: 'none',
           }}
@@ -117,7 +119,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               style={{
                 width: 'calc((100% - 12px) / 4)',
                 transform: `translate3d(calc(var(--pager-progress, ${activeIdx}) * 100%), 0, 0)`,
-                transition: 'var(--pager-pill-transition, transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1))',
+                transition: 'var(--pager-pill-transition, transform 340ms cubic-bezier(0.22, 1, 0.36, 1))',
                 backgroundColor: 'var(--nav-pill-glass)',
                 borderColor: 'var(--nav-pill-border)',
               }}

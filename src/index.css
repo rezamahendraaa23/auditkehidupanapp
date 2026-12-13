@@ -25,7 +25,7 @@ html.dark {
   --text-muted: #8E8E99;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.15);
-  --nav-bg: rgba(16, 16, 20, 0.95);
+  --nav-bg: rgba(16, 16, 20, 0.86);
   --nav-active-bg: #F7F7FA;
   --nav-active-fg: #09090B;
   --nav-pill-glass: rgba(255, 255, 255, 0.09);
@@ -75,7 +75,7 @@ html.light {
   --text-muted: #595F6D;
   --border-subtle: rgba(17, 19, 24, 0.08);
   --border-strong: rgba(17, 19, 24, 0.16);
-  --nav-bg: rgba(255, 255, 255, 0.96);
+  --nav-bg: rgba(255, 255, 255, 0.88);
   --nav-active-bg: #111622;
   --nav-active-fg: #FFFFFF;
   --nav-pill-glass: rgba(17, 22, 34, 0.065);
