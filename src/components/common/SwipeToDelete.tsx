@@ -101,7 +101,7 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
   };
 
   return (
-    <div className="relative overflow-hidden">
+    <div data-swipe-ignore="true" className="relative overflow-hidden">
       {/* Left swipe backdrop: Delete */}
       <div
         ref={deleteBgRef}

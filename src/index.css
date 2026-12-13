@@ -247,13 +247,13 @@ button {
   animation: fadeInSoft 150ms ease-out both;
 }
 
-/* Tab switch: content glides in from the side of the tab that was tapped */
+/* Tab switch: content glides in smoothly from the side of the tab that was tapped or swiped */
 @keyframes tabInFromRight {
-  from { opacity: 0; transform: translate3d(24px, 0, 0); }
+  from { opacity: 0.25; transform: translate3d(38px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes tabInFromLeft {
-  from { opacity: 0; transform: translate3d(-24px, 0, 0); }
+  from { opacity: 0.25; transform: translate3d(-38px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 /* Undo toast: a bar that runs down while the action is still available */
@@ -280,10 +280,10 @@ button {
 /* "backwards" (not "both"): no transform is left behind once the animation ends, otherwise
    position:fixed modals inside the screen would be positioned relative to this wrapper */
 .animate-tab-right {
-  animation: tabInFromRight 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: tabInFromRight 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .animate-tab-left {
-  animation: tabInFromLeft 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: tabInFromLeft 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .no-scrollbar {

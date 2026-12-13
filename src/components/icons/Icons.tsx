@@ -68,51 +68,64 @@ export const AppIcon: React.FC<IconProps> = ({
   switch (name) {
     case 'summary':
       return (
-        <svg {...common}>
-          <rect x="3" y="3" width="8" height="10" rx="2.8" fill={fillSoft} fillOpacity={filled ? 1 : 0.18} />
-          <rect x="13" y="3" width="8" height="6" rx="2.4" fill={fillSoft} fillOpacity={softOpacity} />
-          <rect x="13" y="11" width="8" height="10" rx="2.8" fill={fillSoft} fillOpacity={filled ? 1 : 0.18} />
-          <rect x="3" y="15" width="8" height="6" rx="2.4" fill={fillSoft} fillOpacity={softOpacity} />
+        <svg {...common} strokeWidth={filled ? 1.9 : 1.7}>
+          <rect x="4" y="4" width="6.5" height="6.5" rx="2" fill={filled ? 'currentColor' : 'none'} />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="2" fill={filled ? 'currentColor' : 'none'} />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="2" fill={filled ? 'currentColor' : 'none'} />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" fill={filled ? 'currentColor' : 'none'} />
         </svg>
       );
     case 'wallet-budget':
       return (
-        <svg {...common}>
-          <path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v1H5v-1Z" fill={fillSoft} fillOpacity={0.22} />
-          <rect x="3" y="8" width="18" height="12" rx="3.2" fill={fillSoft} fillOpacity={filled ? 0.28 : 0.12} />
-          <path d="M15.5 14h2.5" strokeWidth={2.2} />
-          <circle cx="15.5" cy="14" r="1.2" fill="currentColor" stroke="none" />
+        <svg {...common} strokeWidth={filled ? 1.95 : 1.7}>
+          <rect
+            x="3.5"
+            y="6"
+            width="17"
+            height="12.5"
+            rx="3.2"
+            fill={filled ? 'currentColor' : 'none'}
+            fillOpacity={filled ? 0.16 : 0}
+          />
+          <path d="M16 12.25h.01" strokeWidth={2.6} />
         </svg>
       );
     case 'calendar':
       return (
-        <svg {...common}>
-          <rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill={fillSoft} fillOpacity={softOpacity} />
-          <path d="M3 9.5h18" />
-          <path d="M8 2.8v3.2M16 2.8v3.2" />
-          <rect x="7" y="12.5" width="3.2" height="3.2" rx="0.9" fill="currentColor" stroke="none" />
-          <rect x="13.8" y="12.5" width="3.2" height="3.2" rx="0.9" fill="currentColor" fillOpacity={0.5} stroke="none" />
+        <svg {...common} strokeWidth={filled ? 1.95 : 1.7}>
+          <rect
+            x="3.5"
+            y="5"
+            width="17"
+            height="15.5"
+            rx="3.2"
+            fill={filled ? 'currentColor' : 'none'}
+            fillOpacity={filled ? 0.16 : 0}
+          />
+          <path d="M3.5 10h17" />
+          <path d="M8 3.2v3M16 3.2v3" />
         </svg>
       );
     case 'history':
       return (
-        <svg {...common}>
-          <rect x="4" y="4" width="16" height="16" rx="3.5" fill={fillSoft} fillOpacity={softOpacity} />
-          <path d="M8 9h8M8 12.5h6M8 16h4" />
+        <svg {...common} strokeWidth={filled ? 1.95 : 1.7}>
+          <path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7" />
+          <path d="M4 4.8v3.9h3.9" />
+          <path d="M12 8.2V12l2.6 1.5" />
         </svg>
       );
     case 'settings':
       return (
-        <svg {...common}>
+        <svg {...common} strokeWidth={1.75}>
           <path d="M4 7.5h9M17.5 7.5H20M4 16.5h4.5M13 16.5h7" />
-          <circle cx="15.2" cy="7.5" r="2.3" fill={fillSoft} fillOpacity={0.24} />
-          <circle cx="10.7" cy="16.5" r="2.3" fill={fillSoft} fillOpacity={0.24} />
+          <circle cx="15.2" cy="7.5" r="2.2" />
+          <circle cx="10.7" cy="16.5" r="2.2" />
         </svg>
       );
     case 'plus':
       return (
         <svg {...common}>
-          <path d="M12 5v14M5 12h14" strokeWidth={2.5} />
+          <path d="M12 5.5v13M5.5 12h13" strokeWidth={2.15} />
         </svg>
       );
     case 'food':

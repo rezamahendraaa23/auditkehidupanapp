@@ -23,6 +23,25 @@ import { useTabSlideClass } from './components/common/useTabSlide';
 import { triggerKeyHaptic } from './engine/haptics';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
+const SWIPE_TABS: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat'];
+
+function isInsideHorizontalZone(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('[data-swipe-ignore="true"], [role="dialog"], input, textarea, select')) {
+    return true;
+  }
+  let el: HTMLElement | null = target as HTMLElement;
+  while (el && el !== boundary) {
+    if (el.scrollWidth > el.clientWidth + 4) {
+      const style = window.getComputedStyle(el);
+      if (style.overflowX === 'auto' || style.overflowX === 'scroll') {
+        return true;
+      }
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
 import {
   downloadAndInstallApkUpdate,
   supportsInAppApkInstall,
@@ -58,6 +77,119 @@ const AppShell: React.FC = () => {
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
+
+  // Smooth horizontal swipe between main tabs without fighting vertical scroll or inner decks
+  const mainRef = useRef<HTMLElement>(null);
+  const swipeTrackRef = useRef<HTMLDivElement>(null);
+  const tabSwipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    axis: 'x' | 'y' | null;
+    dx: number;
+  } | null>(null);
+  const suppressTabClickRef = useRef(false);
+  const snapBackTimerRef = useRef<number | null>(null);
+
+  const clearSwipeTransform = (animateBack: boolean) => {
+    const track = swipeTrackRef.current;
+    if (!track) return;
+    if (snapBackTimerRef.current !== null) {
+      window.clearTimeout(snapBackTimerRef.current);
+      snapBackTimerRef.current = null;
+    }
+    if (animateBack) {
+      track.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transform = 'translate3d(0, 0, 0)';
+      snapBackTimerRef.current = window.setTimeout(() => {
+        if (swipeTrackRef.current) {
+          swipeTrackRef.current.style.transition = '';
+          swipeTrackRef.current.style.transform = '';
+        }
+        snapBackTimerRef.current = null;
+      }, 230);
+    } else {
+      track.style.transition = '';
+      track.style.transform = '';
+    }
+  };
+
+  const handleMainPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (activeTab === 'pengaturan' || quickAddOpen) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (typeof document !== 'undefined' && document.body.style.position === 'fixed') return;
+    if (isInsideHorizontalZone(e.target, mainRef.current)) return;
+
+    suppressTabClickRef.current = false;
+    tabSwipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      axis: null,
+      dx: 0,
+    };
+  };
+
+  const handleMainPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const s = tabSwipeRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    const dx = e.clientX - s.startX;
+    const dy = e.clientY - s.startY;
+
+    if (s.axis === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.45) {
+        s.axis = 'x';
+        suppressTabClickRef.current = true;
+      } else {
+        s.axis = 'y';
+        tabSwipeRef.current = null;
+        return;
+      }
+    }
+
+    s.dx = dx;
+    const currentIdx = SWIPE_TABS.indexOf(activeTab);
+    const hasTarget =
+      (dx < 0 && currentIdx < SWIPE_TABS.length - 1) || (dx > 0 && currentIdx > 0);
+    const damp = hasTarget ? 0.38 : 0.14;
+    const visualX = Math.max(-108, Math.min(108, dx * damp));
+    const track = swipeTrackRef.current;
+    if (track) {
+      if (snapBackTimerRef.current !== null) {
+        window.clearTimeout(snapBackTimerRef.current);
+        snapBackTimerRef.current = null;
+      }
+      track.style.transition = 'none';
+      track.style.transform = `translate3d(${visualX}px, 0, 0)`;
+    }
+  };
+
+  const handleMainPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    const s = tabSwipeRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    tabSwipeRef.current = null;
+    if (s.axis !== 'x') return;
+
+    const elapsed = Math.max(1, performance.now() - s.startTime);
+    const velocity = Math.abs(s.dx) / elapsed;
+    const currentIdx = SWIPE_TABS.indexOf(activeTab);
+    const shouldSwitch = Math.abs(s.dx) >= 54 || (Math.abs(s.dx) >= 28 && velocity >= 0.35);
+
+    if (shouldSwitch && currentIdx >= 0) {
+      const nextIdx = s.dx < 0 ? currentIdx + 1 : currentIdx - 1;
+      const nextTab = SWIPE_TABS[nextIdx];
+      if (nextTab) {
+        clearSwipeTransform(false);
+        triggerKeyHaptic();
+        setActiveTab(nextTab);
+        return;
+      }
+    }
+    clearSwipeTransform(true);
+  };
 
   // Tabs are mounted on first visit and kept afterwards (see renderKeptTab)
   const visitedTabsRef = useRef<Set<NavTab>>(new Set(['ringkasan']));
@@ -296,7 +428,24 @@ const AppShell: React.FC = () => {
           </div>
         )}
 
-        <main id="main-content" className="overflow-x-clip">
+        <main
+          ref={mainRef}
+          id="main-content"
+          className="overflow-x-clip"
+          style={{ touchAction: 'pan-y' }}
+          onPointerDown={handleMainPointerDown}
+          onPointerMove={handleMainPointerMove}
+          onPointerUp={handleMainPointerEnd}
+          onPointerCancel={handleMainPointerEnd}
+          onClickCapture={(e) => {
+            if (suppressTabClickRef.current) {
+              suppressTabClickRef.current = false;
+              e.stopPropagation();
+              e.preventDefault();
+            }
+          }}
+        >
+          <div ref={swipeTrackRef}>
           {/* Each main tab is built once on first visit and then kept. <Activity> holds
               a hidden tab's updates until it is shown again, so switching tabs no
               longer rebuilds whole screens (Riwayat with every transaction) mid-slide. */}
@@ -333,6 +482,7 @@ const AppShell: React.FC = () => {
               <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
             </div>
           )}
+          </div>
         </main>
 
         {/* Honest dismissible banner whenever opt-in sample data is loaded (References 4-7) */}

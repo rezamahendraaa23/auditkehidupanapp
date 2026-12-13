@@ -236,7 +236,11 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
   const underOpacity = 0.72 + progress * 0.28;
 
   return (
-    <section aria-label="Kartu sorotan yang bisa digeser" className="select-none">
+    <section
+      data-swipe-ignore="true"
+      aria-label="Kartu sorotan yang bisa digeser"
+      className="select-none"
+    >
       <div className="relative pt-4">
         {/* Layer 3 subtle stack depth rim */}
         {thirdCard && (

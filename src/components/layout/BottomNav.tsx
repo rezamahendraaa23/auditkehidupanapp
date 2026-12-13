@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { NavTab } from './AppHeader';
 import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { AppIcon } from '../icons/Icons';
@@ -26,6 +26,60 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onQuickAdd,
 }) => {
   const activeIdx = NAV_TABS.findIndex((t) => t.id === activeTab);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const scrubRef = useRef<{
+    pointerId: number;
+    startX: number;
+    scrubbing: boolean;
+    lastTab: NavTab;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const tabAtClientX = (clientX: number): NavTab | null => {
+    const rect = dockRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return null;
+    const ratio = (clientX - rect.left) / rect.width;
+    const clamped = Math.max(0, Math.min(0.9999, ratio));
+    const idx = Math.floor(clamped * NAV_TABS.length);
+    return NAV_TABS[idx]?.id ?? null;
+  };
+
+  const onDockPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    suppressClickRef.current = false;
+    scrubRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      scrubbing: false,
+      lastTab: activeTab,
+    };
+  };
+
+  const onDockPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrubRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    if (!s.scrubbing && Math.abs(e.clientX - s.startX) >= 12) {
+      s.scrubbing = true;
+      suppressClickRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (!s.scrubbing) return;
+    const target = tabAtClientX(e.clientX);
+    if (target && target !== s.lastTab) {
+      s.lastTab = target;
+      triggerKeyHaptic();
+      onSelectTab(target);
+    }
+  };
+
+  const onDockPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrubRef.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    scrubRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   return (
     <nav
@@ -34,15 +88,28 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)' }}
     >
       <div className="pointer-events-auto flex w-full max-w-[404px] items-center gap-2.5">
-        {/* Split Tactile Dock: frosted obsidian glass capsule with sliding active glass & emerald dot */}
+        {/* Split Tactile Dock: frosted obsidian glass capsule with sliding active glass, emerald dot & thumb scrub */}
         <div
-          className="relative grid flex-1 grid-cols-4 items-center rounded-full border p-1.5"
+          ref={dockRef}
+          onPointerDown={onDockPointerDown}
+          onPointerMove={onDockPointerMove}
+          onPointerUp={onDockPointerEnd}
+          onPointerCancel={onDockPointerEnd}
+          onClickCapture={(e) => {
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              e.stopPropagation();
+              e.preventDefault();
+            }
+          }}
+          className="relative grid flex-1 select-none grid-cols-4 items-center rounded-full border p-1.5"
           style={{
             backgroundColor: 'var(--nav-bg)',
             borderColor: 'var(--border-strong)',
             backdropFilter: 'blur(20px) saturate(160%)',
             WebkitBackdropFilter: 'blur(20px) saturate(160%)',
             boxShadow: 'var(--nav-dock-shadow)',
+            touchAction: 'none',
           }}
         >
           {activeIdx >= 0 && (

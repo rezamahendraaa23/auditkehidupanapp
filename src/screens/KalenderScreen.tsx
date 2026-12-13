@@ -310,6 +310,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
         <>
           {/* Interactive Swipeable Calendar / Heatmap Card */}
       <div
+        data-swipe-ignore="true"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
