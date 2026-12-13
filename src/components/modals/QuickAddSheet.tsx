@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberInput';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
@@ -124,8 +125,17 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
-  const holdTimerRef = useRef<number | null>(null);
-  const clearedByHoldRef = useRef(false);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  // Caret to restore after the thousands dots are re-added; null when nothing is pending
+  const pendingCaretRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = amountInputRef.current;
+    const caret = pendingCaretRef.current;
+    if (!el || caret === null) return;
+    pendingCaretRef.current = null;
+    if (document.activeElement === el) el.setSelectionRange(caret, caret);
+  });
 
   const applySmartTranscript = (rawText: string) => {
     const clean = rawText.trim();
@@ -281,6 +291,13 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     state.settings.defaultExpenseCategoryId,
   ]);
 
+  // New entries start in the amount field so the phone's number keyboard comes up right away
+  useEffect(() => {
+    if (!open || editing) return;
+    const t = window.setTimeout(() => amountInputRef.current?.focus(), 280);
+    return () => window.clearTimeout(t);
+  }, [open, editing]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -294,7 +311,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   if (!sheet.mounted) return null;
 
   const computedAmount = evaluateSimpleExpression(expr);
-  const hasOperator = /[+\-*/]/.test(expr);
 
   const selectedIncomeCategory = incomeCategories.find((c) => c.id === categoryId);
   const willTriggerNewPeriod =
@@ -321,47 +337,14 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     }
   };
 
-  // Holding backspace for half a second clears the amount (the dock has no Reset button).
-  // Its refs are declared at the top with the other hooks.
-  const startBackspaceHold = () => {
-    clearedByHoldRef.current = false;
-    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = window.setTimeout(() => {
-      clearedByHoldRef.current = true;
-      handleKeypad('C');
-      triggerActionHaptic();
-    }, 500);
-  };
-  const cancelBackspaceHold = () => {
-    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = null;
-  };
-
-  const handleKeypad = (key: string) => {
-    triggerKeyHaptic();
+  // Typed on the phone's own number keyboard; dots are regrouped on every keystroke
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const el = e.target;
+    const prevDigits = computedAmount > 0 ? String(computedAmount) : '';
+    const next = editGroupedInteger(prevDigits, el.value, el.selectionStart ?? el.value.length);
+    pendingCaretRef.current = next.caret;
+    setExpr(next.digits);
     setErrorMsg(null);
-    if (key === 'C') {
-      setExpr('');
-      return;
-    }
-    if (key === 'BS') {
-      setExpr((prev) => prev.slice(0, -1));
-      return;
-    }
-    if (key === '=') {
-      const val = evaluateSimpleExpression(expr);
-      setExpr(val > 0 ? String(val) : '');
-      return;
-    }
-    if (['+', '-', '*', '/'].includes(key)) {
-      if (!expr) return;
-      setExpr((prev) =>
-        /[+\-*/]$/.test(prev) ? prev.slice(0, -1) + key : prev + key
-      );
-      return;
-    }
-    if (expr.length >= 16) return;
-    setExpr((prev) => (prev === '0' ? key : prev + key));
   };
 
   const handlePresetAdd = (delta: number) => {
@@ -526,28 +509,42 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
               borderColor: errorMsg ? 'var(--danger-fg)' : 'var(--border-subtle)',
             }}
           >
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span>Nominal (Rp)</span>
-              {hasOperator && (
-                <span className="num-tabular font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                  = {formatRupiah(computedAmount)}
-                </span>
-              )}
+            <label
+              htmlFor="quick-amount-input"
+              className="block text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Nominal (Rp)
+            </label>
+            <div className="mt-1 flex items-baseline gap-1">
+              <span
+                aria-hidden="true"
+                className="text-[32px] font-bold leading-tight"
+                style={{ color: computedAmount > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}
+              >
+                Rp
+              </span>
+              <input
+                ref={amountInputRef}
+                id="quick-amount-input"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9.]*"
+                enterKeyHint="done"
+                autoComplete="off"
+                value={computedAmount > 0 ? formatNumberInputValue(computedAmount) : ''}
+                placeholder="0"
+                onChange={handleAmountChange}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="num-tabular min-w-0 flex-1 bg-transparent text-[32px] font-bold leading-tight outline-none"
+                style={{ color: 'var(--text-primary)' }}
+              />
             </div>
-            <input
-              type="text"
-              inputMode="none"
-              aria-label="Nominal transaksi dalam Rupiah"
-              value={hasOperator ? expr : computedAmount > 0 ? formatRupiah(computedAmount) : ''}
-              placeholder="Rp0"
-              onChange={(e) => {
-                const raw = e.target.value.replace(/[^0-9+\-*/]/g, '');
-                setExpr(raw);
-                setErrorMsg(null);
-              }}
-              className="num-tabular mt-1 w-full bg-transparent text-[32px] font-bold leading-tight outline-none"
-              style={{ color: 'var(--text-primary)' }}
-            />
             {errorMsg && (
               <p className="mt-1 text-xs font-medium" style={{ color: 'var(--danger-fg)' }}>
                 {errorMsg}
@@ -831,60 +828,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
           )}
         </div>
 
-        {/* Numpad sits outside the scroll area so its last row is never hidden behind the dock */}
-        <div className="shrink-0 px-4 pb-2 pt-2">
-          <div className="grid grid-cols-3 gap-1.5">
-            {[
-              '1', '2', '3',
-              '4', '5', '6',
-              '7', '8', '9',
-              '000', '0', 'BS',
-            ].map((k) => {
-              const isAction = k === 'BS' || k === '000';
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    if (k === 'BS' && clearedByHoldRef.current) {
-                      clearedByHoldRef.current = false;
-                      return;
-                    }
-                    handleKeypad(k);
-                  }}
-                  onPointerDown={k === 'BS' ? startBackspaceHold : undefined}
-                  onPointerUp={k === 'BS' ? cancelBackspaceHold : undefined}
-                  onPointerLeave={k === 'BS' ? cancelBackspaceHold : undefined}
-                  onContextMenu={k === 'BS' ? (e) => e.preventDefault() : undefined}
-                  aria-label={
-                    k === 'BS'
-                      ? 'Hapus satu digit, tahan untuk hapus semua'
-                      : k === '000'
-                        ? 'Tambah tiga nol ribu'
-                        : `Angka ${k}`
-                  }
-                  className="pressable num-tabular flex min-h-[46px] items-center justify-center rounded-2xl border text-[20px] font-bold"
-                  style={{
-                    backgroundColor: isAction
-                      ? 'var(--bg-surface-3)'
-                      : 'var(--bg-surface-2)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {k === 'BS' ? (
-                    <AppIcon name="backspace" size={21} />
-                  ) : k === '000' ? (
-                    <span className="text-base font-bold tracking-tight">000</span>
-                  ) : (
-                    k
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Sticky one-handed bottom thumb dock: Smart Text + Submit + VN Mic */}
         <div
           className="shrink-0 space-y-2 border-t px-4 py-2.5"
@@ -952,7 +895,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             </div>
           )}
 
-          {/* Dock: just Simpan and VN. Clearing is done with the backspace key (hold to clear). */}
+          {/* Dock: just Simpan and VN */}
           <div className="flex gap-2">
             <button
               type="submit"
