@@ -1976,7 +1976,14 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             >
               {endpointUrl.trim() ? (
                 <a
-                  href={endpointUrl.trim()}
+                  // The saved key goes in the #fragment so the dashboard opens already
+                  // unlocked; fragments are not sent to the server and the dashboard
+                  // clears it from the address bar. "Salin link" stays key-free.
+                  href={
+                    state.settings.syncKey.trim()
+                      ? `${endpointUrl.trim()}#k=${encodeURIComponent(state.settings.syncKey.trim())}`
+                      : endpointUrl.trim()
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"

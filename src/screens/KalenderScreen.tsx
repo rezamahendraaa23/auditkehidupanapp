@@ -266,7 +266,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   return (
     <div className="space-y-3.5 px-4 pb-32">
-      {/* Top switcher: Kalender Harian vs Audit Bulanan */}
+      {/* Top switcher: Kalender Harian vs Audit Periode (per payday period) */}
       <div
         role="tablist"
         aria-label="Mode tampilan kalender"
@@ -279,7 +279,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
         {(
           [
             { id: 'harian', label: 'Kalender Harian' },
-            { id: 'bulanan', label: 'Audit Bulanan' },
+            { id: 'bulanan', label: 'Audit Periode' },
           ] as const
         ).map((tab) => {
           const active = kalTab === tab.id;

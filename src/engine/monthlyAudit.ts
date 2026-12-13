@@ -1,5 +1,5 @@
-import type { Category, Transaction } from '../types/finance';
-import { formatMonthYearId, formatRupiah, formatShortMonthId } from './date';
+import type { Category, PeriodSummary } from '../types/finance';
+import { formatRupiah, formatShortMonthId } from './date';
 
 export interface MonthlyCategoryShare {
   categoryId: string;
@@ -9,100 +9,61 @@ export interface MonthlyCategoryShare {
   sharePercent: number;
 }
 
-export interface MonthlyAuditBucket {
-  monthKey: string; // YYYY-MM
-  year: number;
-  monthIndex: number; // 0-11
-  shortLabel: string; // Jan..Des
-  fullLabel: string; // Desember 2026
+export interface PeriodAuditBucket {
+  /** PaydayPeriod id */
+  key: string;
+  /** Short label for the chart strip, from the period's start month (e.g. "Nov") */
+  shortLabel: string;
+  /** Date range of the period (e.g. "27 Nov - 26 Des") */
+  fullLabel: string;
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
   income: number;
   expense: number;
   savings: number;
   netBalance: number;
   savingsRatePercent: number;
   txCount: number;
-  momExpenseDeltaPercent: number | null;
+  /** Expense change vs the previous period that had spending */
+  deltaPercent: number | null;
   topCategories: MonthlyCategoryShare[];
   auditNote: string;
 }
 
-export interface YearlyAuditOverview {
-  year: number;
-  availableYears: number[];
-  months: MonthlyAuditBucket[]; // all 12 months Jan..Des
-  activeMonths: MonthlyAuditBucket[]; // months with txCount > 0 (newest first)
+export interface PeriodAuditOverview {
+  /** Oldest first, only periods with at least one transaction */
+  periods: PeriodAuditBucket[];
   totalIncome: number;
   totalExpense: number;
   totalSavings: number;
-  avgMonthlyExpense: number;
+  avgExpensePerPeriod: number;
   avgSavingsRatePercent: number;
   dominantCategory: MonthlyCategoryShare | null;
-  highestSpendMonth: MonthlyAuditBucket | null;
-  mostFrugalMonth: MonthlyAuditBucket | null;
+  highestSpendPeriod: PeriodAuditBucket | null;
+  mostFrugalPeriod: PeriodAuditBucket | null;
 }
 
-export function computeYearlyMonthlyAudit(
-  transactions: Transaction[],
-  categories: Category[],
-  selectedYear: number
-): YearlyAuditOverview {
-  const activeTxs = transactions.filter((t) => !t.deletedAt);
+/**
+ * Audit per payday period (salary to salary), the same windows Ringkasan and Anggaran
+ * use, so the review always tallies with the budget. Calendar months were dropped: a
+ * salary paid on the 27th landed in the previous month and made the next month look
+ * like a deficit.
+ */
+export function computePeriodAudit(
+  summaries: PeriodSummary[],
+  categories: Category[]
+): PeriodAuditOverview {
   const catMap = new Map(categories.map((c) => [c.id, c]));
-
-  const yearSet = new Set<number>([selectedYear]);
-  for (const tx of activeTxs) {
-    const yr = Number(tx.date.slice(0, 4));
-    if (yr >= 2000 && yr <= 2100) yearSet.add(yr);
-  }
-  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
-
-  // Build 12 month slots for selectedYear
-  const monthTxMap = new Map<string, Transaction[]>();
-  const yearCatTotals = new Map<string, number>();
-
-  for (const tx of activeTxs) {
-    if (Number(tx.date.slice(0, 4)) !== selectedYear) continue;
-    const mk = tx.date.slice(0, 7);
-    const list = monthTxMap.get(mk) ?? [];
-    list.push(tx);
-    monthTxMap.set(mk, list);
-  }
-
-  const months: MonthlyAuditBucket[] = [];
-  let prevRecordedExpense: number | null = null;
+  const allCatTotals = new Map<string, number>();
+  const periods: PeriodAuditBucket[] = [];
+  let prevExpense: number | null = null;
   let totalIncome = 0;
   let totalExpense = 0;
   let totalSavings = 0;
 
-  for (let m = 0; m < 12; m += 1) {
-    const monthKey = `${selectedYear}-${String(m + 1).padStart(2, '0')}`;
-    const list = monthTxMap.get(monthKey) ?? [];
-
-    let income = 0;
-    let expense = 0;
-    let savings = 0;
-    const catTotals = new Map<string, number>();
-
-    for (const tx of list) {
-      if (tx.type === 'income') {
-        income += tx.amount;
-      } else if (tx.type === 'expense') {
-        expense += tx.amount;
-        catTotals.set(tx.categoryId, (catTotals.get(tx.categoryId) ?? 0) + tx.amount);
-        yearCatTotals.set(
-          tx.categoryId,
-          (yearCatTotals.get(tx.categoryId) ?? 0) + tx.amount
-        );
-      } else if (tx.type === 'saving') {
-        savings += tx.amount;
-      }
-    }
-
-    totalIncome += income;
-    totalExpense += expense;
-    totalSavings += savings;
-
-    const topCategories: MonthlyCategoryShare[] = Array.from(catTotals.entries())
+  const toShares = (totals: Map<string, number>, base: number): MonthlyCategoryShare[] =>
+    Array.from(totals.entries())
       .map(([categoryId, amount]) => {
         const cat = catMap.get(categoryId);
         return {
@@ -110,118 +71,97 @@ export function computeYearlyMonthlyAudit(
           name: cat?.name ?? 'Lainnya',
           color: cat?.color ?? '#2B2E38',
           amount,
-          sharePercent: expense > 0 ? Math.round((amount / expense) * 100) : 0,
+          sharePercent: base > 0 ? Math.round((amount / base) * 100) : 0,
         };
       })
       .sort((a, b) => b.amount - a.amount);
 
+  for (const s of summaries) {
+    const txs = s.transactions.filter((t) => !t.deletedAt);
+    if (txs.length === 0) continue;
+
+    const catTotals = new Map<string, number>();
+    for (const t of txs) {
+      if (t.type !== 'expense') continue;
+      catTotals.set(t.categoryId, (catTotals.get(t.categoryId) ?? 0) + t.amount);
+      allCatTotals.set(t.categoryId, (allCatTotals.get(t.categoryId) ?? 0) + t.amount);
+    }
+
+    const income = s.totalIncome;
+    const expense = s.totalExpense;
+    const savings = s.totalSavings;
+    totalIncome += income;
+    totalExpense += expense;
+    totalSavings += savings;
+
+    const topCategories = toShares(catTotals, expense);
     const savingsRatePercent = income > 0 ? (savings / income) * 100 : 0;
-    const momExpenseDeltaPercent =
-      expense > 0 && prevRecordedExpense && prevRecordedExpense > 0
-        ? ((expense - prevRecordedExpense) / prevRecordedExpense) * 100
+    const deltaPercent =
+      expense > 0 && prevExpense && prevExpense > 0
+        ? ((expense - prevExpense) / prevExpense) * 100
         : null;
+    if (expense > 0) prevExpense = expense;
 
-    if (expense > 0) {
-      prevRecordedExpense = expense;
-    }
-
+    const parts: string[] = [];
     const dom = topCategories[0];
-    let auditNote = 'Belum ada catatan transaksi di bulan ini.';
-    if (list.length > 0) {
-      const parts: string[] = [];
-      if (dom) {
-        parts.push(
-          `${dom.name} mendominasi ${dom.sharePercent}% pengeluaran (${formatRupiah(dom.amount, true)}).`
-        );
-      }
-      if (momExpenseDeltaPercent !== null) {
-        const rounded = Math.abs(Math.round(momExpenseDeltaPercent));
-        if (momExpenseDeltaPercent >= 10) {
-          parts.push(`Total belanja naik ${rounded}% dibanding bulan sebelumnya.`);
-        } else if (momExpenseDeltaPercent <= -10) {
-          parts.push(`Lebih hemat ${rounded}% dibanding bulan sebelumnya.`);
-        } else {
-          parts.push('Ritme pengeluaran stabil dibanding bulan lalu.');
-        }
-      }
-      if (income > 0) {
-        parts.push(
-          `Tabungan tersimpan ${savingsRatePercent.toFixed(0)}% dari pemasukan.`
-        );
-      }
-      auditNote = parts.join(' ');
+    if (dom) {
+      parts.push(
+        `${dom.name} mendominasi ${dom.sharePercent}% pengeluaran (${formatRupiah(dom.amount, true)}).`
+      );
+    }
+    if (deltaPercent !== null) {
+      const rounded = Math.abs(Math.round(deltaPercent));
+      if (deltaPercent >= 10) parts.push(`Total belanja naik ${rounded}% dibanding periode sebelumnya.`);
+      else if (deltaPercent <= -10) parts.push(`Lebih hemat ${rounded}% dibanding periode sebelumnya.`);
+      else parts.push('Ritme pengeluaran stabil dibanding periode lalu.');
+    }
+    if (income > 0) {
+      parts.push(`Tabungan tersimpan ${savingsRatePercent.toFixed(0)}% dari pemasukan.`);
+    }
+    if (s.period.isActive) {
+      parts.push(`Periode masih berjalan, ${s.period.remainingDays} hari lagi.`);
     }
 
-    months.push({
-      monthKey,
-      year: selectedYear,
-      monthIndex: m,
-      shortLabel: formatShortMonthId(m),
-      fullLabel: formatMonthYearId(selectedYear, m),
+    periods.push({
+      key: s.period.id,
+      shortLabel: formatShortMonthId(Number(s.period.startDate.slice(5, 7)) - 1),
+      fullLabel: s.period.label,
+      startDate: s.period.startDate,
+      endDate: s.period.endDate,
+      isActive: s.period.isActive,
       income,
       expense,
       savings,
       netBalance: income - expense - savings,
       savingsRatePercent,
-      txCount: list.length,
-      momExpenseDeltaPercent,
+      txCount: txs.length,
+      deltaPercent,
       topCategories,
-      auditNote,
+      auditNote: parts.join(' '),
     });
   }
 
-  const activeMonths = months
-    .filter((m) => m.txCount > 0)
-    .slice()
-    .reverse();
-
-  const expenseMonths = months.filter((m) => m.expense > 0);
-  const avgMonthlyExpense =
-    expenseMonths.length > 0
-      ? Math.round(totalExpense / expenseMonths.length)
-      : 0;
-  const avgSavingsRatePercent =
-    totalIncome > 0 ? (totalSavings / totalIncome) * 100 : 0;
-
-  const sortedYearCats: MonthlyCategoryShare[] = Array.from(yearCatTotals.entries())
-    .map(([categoryId, amount]) => {
-      const cat = catMap.get(categoryId);
-      return {
-        categoryId,
-        name: cat?.name ?? 'Lainnya',
-        color: cat?.color ?? '#2B2E38',
-        amount,
-        sharePercent: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
-      };
-    })
-    .sort((a, b) => b.amount - a.amount);
-
-  const highestSpendMonth =
-    expenseMonths.length > 0
-      ? expenseMonths.reduce((best, cur) =>
-          cur.expense > best.expense ? cur : best
-        )
-      : null;
-
-  const mostFrugalMonth =
-    expenseMonths.length > 1
-      ? expenseMonths.reduce((best, cur) =>
-          cur.expense < best.expense ? cur : best
-        )
-      : null;
+  const withExpense = periods.filter((p) => p.expense > 0);
+  // A running period is not finished, so it never counts as the cheapest
+  const finished = withExpense.filter((p) => !p.isActive);
 
   return {
-    year: selectedYear,
-    availableYears,
-    months,
-    activeMonths,
+    periods,
     totalIncome,
     totalExpense,
     totalSavings,
-    avgMonthlyExpense,
-    avgSavingsRatePercent,
-    dominantCategory: sortedYearCats[0] ?? null,
-    highestSpendMonth,
-    mostFrugalMonth,
+    avgExpensePerPeriod: finished.length > 0
+      ? Math.round(finished.reduce((s, p) => s + p.expense, 0) / finished.length)
+      : withExpense.length > 0
+        ? Math.round(totalExpense / withExpense.length)
+        : 0,
+    avgSavingsRatePercent: totalIncome > 0 ? (totalSavings / totalIncome) * 100 : 0,
+    dominantCategory: toShares(allCatTotals, totalExpense)[0] ?? null,
+    highestSpendPeriod: withExpense.length > 0
+      ? withExpense.reduce((best, cur) => (cur.expense > best.expense ? cur : best))
+      : null,
+    mostFrugalPeriod: finished.length > 1
+      ? finished.reduce((best, cur) => (cur.expense < best.expense ? cur : best))
+      : null,
   };
 }

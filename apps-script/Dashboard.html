@@ -615,20 +615,19 @@
       </div>
     </header>
 
-    <!-- View Switcher Bar (Ringkasan Periode vs Audit Bulanan) + Context Filter -->
+    <!-- View Switcher Bar (Ringkasan Periode vs Audit Periode) + Context Filter -->
     <div class="view-bar">
       <div class="view-tabs" role="tablist" aria-label="Halaman Dashboard">
         <button id="tabPeriodBtn" type="button" role="tab" aria-selected="true" class="tab-btn active">
           Ringkasan Periode
         </button>
         <button id="tabMonthlyBtn" type="button" role="tab" aria-selected="false" class="tab-btn">
-          Audit Bulanan
+          Audit Periode
         </button>
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <select id="periodSelect" class="select" aria-label="Pilih periode gajian"></select>
-        <select id="yearSelect" class="select hidden" aria-label="Pilih tahun audit bulanan"></select>
       </div>
     </div>
 
@@ -639,7 +638,7 @@
           <span class="pill badge-info" style="margin-bottom:8px;">Siap Menerima Cadangan</span>
           <h2 style="margin:0;font-family:var(--font-display);font-size:20px;">Belum ada cadangan transaksi di Google Sheet</h2>
           <p style="color:var(--text-secondary);margin:6px 0 0;max-width:620px;font-size:13px;">
-            Hubungkan aplikasi Android Audit Kehidupan ke Web App ini lalu tekan tombol <strong>Cadangkan</strong>. Ringkasan periode, treemap kategori dominan, dan audit bulanan akan tampil otomatis di sini.
+            Hubungkan aplikasi Android Audit Kehidupan ke Web App ini lalu tekan tombol <strong>Cadangkan</strong>. Ringkasan periode, treemap kategori dominan, dan audit per periode gajian akan tampil otomatis di sini.
           </p>
         </div>
         <button id="emptyOpenKeysBtn" type="button" class="btn btn-primary">Lihat URL & Kunci</button>
@@ -659,7 +658,7 @@
         </div>
         <div class="rec-item" style="margin-top:0;">
           <div style="font-weight:700;font-size:12.5px;">4. Klik Muat Ulang</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Laporan periode & audit bulanan langsung muncul.</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Laporan dan audit per periode langsung muncul.</div>
         </div>
       </div>
     </div>
@@ -797,11 +796,11 @@
       </section>
     </div>
 
-    <!-- VIEW 2: AUDIT BULANAN (Perkembangan & Dominasi Pengeluaran Tiap Bulan) -->
+    <!-- VIEW 2: AUDIT PER PERIODE GAJIAN (trend and dominant categories per salary period) -->
     <div id="monthlyView" class="hidden">
       <div class="grid-4">
         <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Rata-rata Keluar / Bulan</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Rata-rata Keluar / Periode</div>
           <div id="mKpiAvg" class="num" style="font-size:24px;font-weight:700;margin-top:6px;">Rp0</div>
           <div id="mKpiTotalYear" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">Total setahun: Rp0</div>
         </div>
@@ -811,7 +810,7 @@
           <div id="mKpiDomDetail" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">-</div>
         </div>
         <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Bulan Pengeluaran Tertinggi</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Periode Pengeluaran Tertinggi</div>
           <div id="mKpiHighMonth" style="font-family:var(--font-display);font-size:22px;font-weight:700;margin-top:6px;">-</div>
           <div id="mKpiHighAmt" class="num" style="font-size:12px;color:var(--danger-fg);font-weight:700;margin-top:2px;">-</div>
         </div>
@@ -825,8 +824,8 @@
       <section class="card" style="margin-top:16px;">
         <div class="topbar">
           <div>
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Grafik Perkembangan Pengeluaran Bulanan</h2>
-            <div id="mChartSubtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Klik batang bulan mana saja untuk melihat kategori dominan dan audit bulan tersebut.</div>
+            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Grafik Pengeluaran per Periode Gajian</h2>
+            <div id="mChartSubtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Klik batang periode mana saja untuk melihat kategori dominan dan audit periode tersebut.</div>
           </div>
         </div>
         <div id="monthBarChart" class="month-bars"></div>
@@ -836,7 +835,7 @@
         <section class="card">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
             <div>
-              <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Audit Bulan Terpilih</div>
+              <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Audit Periode Terpilih</div>
               <h2 id="mDetailTitle" style="margin:2px 0 0;font-family:var(--font-display);font-size:20px;">-</h2>
             </div>
             <span id="mDetailMomPill" class="pill badge-neutral">-</span>
@@ -867,7 +866,7 @@
 
         <section class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Daftar Audit Tiap Bulan</h2>
+            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Daftar Audit Tiap Periode</h2>
             <span id="mListCount" style="font-size:12px;color:var(--text-muted);"></span>
           </div>
           <div id="mMonthList" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
@@ -933,7 +932,6 @@
     let activeView = 'period';
     let computedPeriods = [];
     let selectedPeriodId = '';
-    let selectedYear = new Date().getFullYear();
     let selectedMonthKey = '';
     let hideNumbers = false;
     let txPage = 1;
@@ -1106,47 +1104,42 @@
       };
     }
 
-    function computeMonthlyAudit(payload, year) {
-      const txs = (payload.transactions || []).filter((t) => !t.deletedAt);
+    // Audit per payday period (salary to salary), the same windows as the period view, so
+    // the review always tallies with the budget. Field names are kept from the old
+    // calendar-month version (monthKey = period id) so the renderer is unchanged.
+    function fmtPeriodRange(p) {
+      const d = (iso) => {
+        const parts = String(iso || '').split('-');
+        if (parts.length !== 3) return String(iso || '');
+        return Number(parts[2]) + ' ' + MONTH_SHORT[Number(parts[1]) - 1];
+      };
+      if (p.endDate === 'Sekarang') return d(p.startDate) + ' – sekarang';
+      // endDate is the next salary day; the period itself ends the day before (as in the app)
+      const end = new Date(String(p.endDate) + 'T00:00:00');
+      end.setDate(end.getDate() - 1);
+      const endIso = end.getFullYear() + '-' + String(end.getMonth() + 1).padStart(2, '0') + '-' + String(end.getDate()).padStart(2, '0');
+      return d(p.startDate) + ' – ' + d(endIso);
+    }
+
+    function computeMonthlyAudit(payload) {
       const catMap = {};
       (payload.categories || []).forEach((c) => { catMap[c.id] = c; });
 
-      const yearsSet = {};
-      yearsSet[year] = true;
-      txs.forEach((t) => {
-        const yr = Number(String(t.date || '').slice(0, 4));
-        if (yr >= 2000 && yr <= 2100) yearsSet[yr] = true;
-      });
-      const availableYears = Object.keys(yearsSet).map(Number).sort((a, b) => b - a);
-
-      const byMonth = {};
-      const yearCatTotals = {};
-      txs.forEach((t) => {
-        if (Number(String(t.date || '').slice(0, 4)) !== year) return;
-        const mk = String(t.date).slice(0, 7);
-        if (!byMonth[mk]) byMonth[mk] = [];
-        byMonth[mk].push(t);
-      });
-
+      const allCatTotals = {};
       const months = [];
       let prevExp = null;
       let totalIn = 0, totalOut = 0, totalSav = 0;
 
-      for (let m = 0; m < 12; m += 1) {
-        const mk = year + '-' + String(m + 1).padStart(2, '0');
-        const list = byMonth[mk] || [];
-        let inc = 0, exp = 0, sav = 0;
+      computedPeriods.forEach((p) => {
+        if (!p.transactions || p.transactions.length === 0) return;
+        const s = summarizePeriod(p, payload);
+        const inc = s.totalIncome, exp = s.totalExpense, sav = s.totalSavings;
         const cMap = {};
-
-        list.forEach((t) => {
-          if (t.type === 'income') inc += t.amount;
-          else if (t.type === 'expense') {
-            exp += t.amount;
-            cMap[t.categoryId] = (cMap[t.categoryId] || 0) + t.amount;
-            yearCatTotals[t.categoryId] = (yearCatTotals[t.categoryId] || 0) + t.amount;
-          } else if (t.type === 'saving') sav += t.amount;
+        p.transactions.forEach((t) => {
+          if (t.type !== 'expense') return;
+          cMap[t.categoryId] = (cMap[t.categoryId] || 0) + t.amount;
+          allCatTotals[t.categoryId] = (allCatTotals[t.categoryId] || 0) + t.amount;
         });
-
         totalIn += inc; totalOut += exp; totalSav += sav;
 
         const topCats = Object.keys(cMap).map((cid) => {
@@ -1162,69 +1155,62 @@
 
         const momDelta = (exp > 0 && prevExp && prevExp > 0) ? ((exp - prevExp) / prevExp) * 100 : null;
         if (exp > 0) prevExp = exp;
-
         const saveRate = inc > 0 ? (sav / inc) * 100 : 0;
-        const dom = topCats[0];
-        let verdict = 'Belum ada transaksi tercatat di bulan ini.';
-        if (list.length > 0) {
-          const parts = [];
-          if (dom) parts.push(dom.name + ' paling dominan (' + dom.pct + '%, ' + fmtRp(dom.amount, true) + ').');
-          if (momDelta !== null) {
-            const absD = Math.abs(Math.round(momDelta));
-            if (momDelta >= 10) parts.push('Pengeluaran naik ' + absD + '% dari bulan sebelumnya.');
-            else if (momDelta <= -10) parts.push('Lebih hemat ' + absD + '% dari bulan sebelumnya.');
-            else parts.push('Pengeluaran relatif stabil dibanding bulan sebelumnya.');
-          }
-          if (inc > 0) parts.push('Rasio tabungan bulan ini ' + Math.round(saveRate) + '%.');
-          verdict = parts.join(' ');
-        }
 
+        const parts = [];
+        const dom = topCats[0];
+        if (dom) parts.push(dom.name + ' paling dominan (' + dom.pct + '%, ' + fmtRp(dom.amount, true) + ').');
+        if (momDelta !== null) {
+          const absD = Math.abs(Math.round(momDelta));
+          if (momDelta >= 10) parts.push('Pengeluaran naik ' + absD + '% dari periode sebelumnya.');
+          else if (momDelta <= -10) parts.push('Lebih hemat ' + absD + '% dari periode sebelumnya.');
+          else parts.push('Pengeluaran relatif stabil dibanding periode sebelumnya.');
+        }
+        if (inc > 0) parts.push('Rasio tabungan periode ini ' + Math.round(saveRate) + '%.');
+
+        const startMonth = Number(String(p.startDate).slice(5, 7)) - 1;
         months.push({
-          monthKey: mk,
-          shortLabel: MONTH_SHORT[m],
-          fullLabel: MONTH_NAMES[m] + ' ' + year,
+          monthKey: p.id,
+          shortLabel: MONTH_SHORT[startMonth] || '-',
+          fullLabel: fmtPeriodRange(p),
+          isActive: p.endDate === 'Sekarang',
           income: inc,
           expense: exp,
           savings: sav,
           saveRate: saveRate,
-          txCount: list.length,
+          txCount: p.transactions.length,
           momDelta: momDelta,
           topCats: topCats,
-          verdict: verdict,
+          verdict: parts.join(' ') || 'Belum ada transaksi tercatat di periode ini.',
         });
-      }
+      });
 
-      const activeMonths = months.filter((m) => m.txCount > 0).slice().reverse();
+      const activeMonths = months.slice().reverse();
       const expMonths = months.filter((m) => m.expense > 0);
-      const yearDomList = Object.keys(yearCatTotals).map((cid) => {
+      // A running period is not finished, so it never counts as the cheapest
+      const finished = expMonths.filter((m) => !m.isActive);
+      const domList = Object.keys(allCatTotals).map((cid) => {
         const cat = catMap[cid];
         return {
           name: (cat && cat.name) || 'Lainnya',
-          amount: yearCatTotals[cid],
-          pct: totalOut > 0 ? Math.round((yearCatTotals[cid] / totalOut) * 100) : 0,
+          amount: allCatTotals[cid],
+          pct: totalOut > 0 ? Math.round((allCatTotals[cid] / totalOut) * 100) : 0,
         };
       }).sort((a, b) => b.amount - a.amount);
 
-      const highMonth = expMonths.length > 0
-        ? expMonths.reduce((a, b) => (b.expense > a.expense ? b : a))
-        : null;
-      const frugalMonth = expMonths.length > 1
-        ? expMonths.reduce((a, b) => (b.expense < a.expense ? b : a))
-        : null;
-
       return {
-        year,
-        availableYears,
         months,
         activeMonths,
         totalIncome: totalIn,
         totalExpense: totalOut,
         totalSavings: totalSav,
-        avgExpense: expMonths.length > 0 ? Math.round(totalOut / expMonths.length) : 0,
+        avgExpense: finished.length > 0
+          ? Math.round(finished.reduce((s, m) => s + m.expense, 0) / finished.length)
+          : (expMonths.length > 0 ? Math.round(totalOut / expMonths.length) : 0),
         avgSaveRate: totalIn > 0 ? (totalSav / totalIn) * 100 : 0,
-        dominantCategory: yearDomList[0] || null,
-        highMonth,
-        frugalMonth,
+        dominantCategory: domList[0] || null,
+        highMonth: expMonths.length > 0 ? expMonths.reduce((a, b) => (b.expense > a.expense ? b : a)) : null,
+        frugalMonth: finished.length > 1 ? finished.reduce((a, b) => (b.expense < a.expense ? b : a)) : null,
       };
     }
 
@@ -1242,7 +1228,6 @@
       document.getElementById('periodView').classList.toggle('hidden', !hasTx || activeView !== 'period');
       document.getElementById('monthlyView').classList.toggle('hidden', !hasTx || activeView !== 'monthly');
       document.getElementById('periodSelect').classList.toggle('hidden', !hasTx || activeView !== 'period');
-      document.getElementById('yearSelect').classList.toggle('hidden', !hasTx || activeView !== 'monthly');
 
       if (!hasTx) return;
 
@@ -1443,20 +1428,11 @@
     }
 
     function renderMonthlyView(payload) {
-      const ov = computeMonthlyAudit(payload, selectedYear);
-
-      const ySel = document.getElementById('yearSelect');
-      ySel.innerHTML = '';
-      ov.availableYears.forEach((yr) => {
-        const opt = document.createElement('option');
-        opt.value = String(yr);
-        opt.textContent = 'Tahun ' + yr;
-        ySel.appendChild(opt);
-      });
-      ySel.value = String(selectedYear);
+      const ov = computeMonthlyAudit(payload);
+      if (ov.months.length === 0) return;
 
       document.getElementById('mKpiAvg').textContent = fmtRp(ov.avgExpense, true);
-      document.getElementById('mKpiTotalYear').textContent = 'Total ' + ov.year + ': ' + fmtRp(ov.totalExpense, true);
+      document.getElementById('mKpiTotalYear').textContent = 'Total ' + ov.months.length + ' periode: ' + fmtRp(ov.totalExpense, true);
       document.getElementById('mKpiDomName').textContent = ov.dominantCategory ? ov.dominantCategory.name : '-';
       document.getElementById('mKpiDomDetail').textContent = ov.dominantCategory
         ? ov.dominantCategory.pct + '% dari pengeluaran (' + fmtRp(ov.dominantCategory.amount, true) + ')'
@@ -1472,8 +1448,12 @@
         selectedMonthKey = ov.activeMonths[0] ? ov.activeMonths[0].monthKey : ov.months[0].monthKey;
       }
 
-      const maxBar = Math.max(1, ...ov.months.map((m) => m.expense));
-      document.getElementById('monthBarChart').innerHTML = ov.months.map((m) => {
+      // The bar chart shows the latest 12 periods, one column each
+      const chartMonths = ov.months.slice(-12);
+      const chartEl = document.getElementById('monthBarChart');
+      chartEl.style.gridTemplateColumns = 'repeat(' + chartMonths.length + ', minmax(0, 1fr))';
+      const maxBar = Math.max(1, ...chartMonths.map((m) => m.expense));
+      chartEl.innerHTML = chartMonths.map((m) => {
         const sel = m.monthKey === selectedMonthKey;
         const h = m.expense > 0 ? Math.max(10, Math.round((m.expense / maxBar) * 100)) : 4;
         const color = sel ? '#DE5B95' : (m.expense > 0 ? '#52525E' : 'var(--bg-surface-2)');
@@ -1499,20 +1479,20 @@
         const momEl = document.getElementById('mDetailMomPill');
         if (activeM.momDelta === null) {
           momEl.className = 'pill badge-neutral';
-          momEl.textContent = 'Bulan awal';
+          momEl.textContent = 'Periode awal';
         } else if (activeM.momDelta <= 0) {
           momEl.className = 'pill badge-safe';
-          momEl.textContent = '↓ ' + Math.abs(Math.round(activeM.momDelta)) + '% vs bulan lalu';
+          momEl.textContent = '↓ ' + Math.abs(Math.round(activeM.momDelta)) + '% vs periode lalu';
         } else {
           momEl.className = 'pill badge-danger';
-          momEl.textContent = '↑ ' + Math.round(activeM.momDelta) + '% vs bulan lalu';
+          momEl.textContent = '↑ ' + Math.round(activeM.momDelta) + '% vs periode lalu';
         }
         document.getElementById('mDetailIn').textContent = fmtRp(activeM.income, true);
         document.getElementById('mDetailOut').textContent = fmtRp(activeM.expense, true);
         document.getElementById('mDetailSav').textContent = fmtRp(activeM.savings, true);
         document.getElementById('mDetailVerdict').textContent = activeM.verdict;
         document.getElementById('mDetailCats').innerHTML = activeM.topCats.length === 0
-          ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada pengeluaran di bulan ini.</div>'
+          ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada pengeluaran di periode ini.</div>'
           : activeM.topCats.slice(0, 5).map((c) =>
               '<div>' +
                 '<div style="display:flex;justify-content:space-between;font-size:12.5px;">' +
@@ -1524,9 +1504,9 @@
             ).join('');
       }
 
-      document.getElementById('mListCount').textContent = ov.activeMonths.length + ' bulan aktif';
+      document.getElementById('mListCount').textContent = ov.activeMonths.length + ' periode';
       document.getElementById('mMonthList').innerHTML = ov.activeMonths.length === 0
-        ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada data transaksi pada tahun ' + ov.year + '.</div>'
+        ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada data transaksi.</div>'
         : ov.activeMonths.map((m) => {
             const dom = m.topCats[0];
             const sel = m.monthKey === selectedMonthKey;
@@ -1688,12 +1668,6 @@
     document.getElementById('periodSelect').addEventListener('change', function (e) {
       selectedPeriodId = e.target.value;
       txPage = 1;
-      renderDashboard();
-    });
-
-    document.getElementById('yearSelect').addEventListener('change', function (e) {
-      selectedYear = Number(e.target.value);
-      selectedMonthKey = '';
       renderDashboard();
     });
 
@@ -1865,8 +1839,34 @@
         .runDashboardHolidaySync(currentKey, yr, true);
     });
 
+    // Opened from the app: the key rides in the URL fragment (#k=...). A fragment is
+    // never sent to Google's servers; it is read once here and wiped from the address
+    // bar right away, so the key is not left in the visible URL.
+    function takeKeyFromAppLink(done) {
+      if (!(google.script && google.script.url && google.script.url.getLocation)) {
+        done();
+        return;
+      }
+      google.script.url.getLocation(function (loc) {
+        var hash = (loc && loc.hash) || '';
+        var m = hash.match(/(?:^|&)k=([^&]+)/);
+        if (m) {
+          try {
+            currentKey = decodeURIComponent(m[1]);
+          } catch (e) {
+            currentKey = m[1];
+          }
+          if (google.script.history && google.script.history.replace) {
+            google.script.history.replace(null, {}, '');
+          }
+        }
+        done();
+      });
+    }
+
     // Boot: detect whether SYNC_KEY already exists on server
     if (typeof google !== 'undefined' && google.script && google.script.run) {
+      takeKeyFromAppLink(function () {
       google.script.run
         .withSuccessHandler(function (status) {
           cachedWebAppUrl = (status && status.webAppUrl) || '';
@@ -1883,9 +1883,9 @@
           if (currentKey) loadWithKey(currentKey);
         })
         .getSetupStatus();
+      });
     } else if (window.location.search.indexOf('preview=demo') !== -1) {
       // Explicit local UI layout inspection only (never active in deployed Google Apps Script)
-      selectedYear = 2026;
       appData = {
         ok: true,
         syncedAt: '2026-12-13T01:30:00.000Z',

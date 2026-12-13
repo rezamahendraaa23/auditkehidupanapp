@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { computeYearlyMonthlyAudit } from '../../engine/monthlyAudit';
+import { computePeriodAudit } from '../../engine/monthlyAudit';
 import { formatRupiah } from '../../engine/date';
 import { triggerKeyHaptic } from '../../engine/haptics';
 import { useAppStore } from '../../store/useAppStore';
@@ -7,63 +7,47 @@ import { PrivacyAmount } from '../common/PrivacyAmount';
 import { EmptyState } from '../common/EmptyState';
 import { AppIcon } from '../icons/Icons';
 
-// Visual Thesis: Editorial private-banking monthly ledger with high-contrast focal spotlight,
-// smooth rolling SVG trend canvas, proportional category blocks, and zero nested grey boxes.
+// How many periods the trend strip shows at once (the latest ones)
+const CHART_WINDOW = 6;
+
+// Audit per payday period (salary to salary): the same windows as Ringkasan and
+// Anggaran, so every figure here tallies with the budget.
 export const MonthlyAuditPanel: React.FC = () => {
-  const { state, todayIso } = useAppStore();
-  const [selectedYear, setSelectedYear] = useState<number>(
-    Number(todayIso.slice(0, 4))
-  );
-  const [focusedMonthKey, setFocusedMonthKey] = useState<string | null>(null);
+  const { state, periods } = useAppStore();
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
 
   const overview = useMemo(
-    () =>
-      computeYearlyMonthlyAudit(
-        state.transactions,
-        state.categories,
-        selectedYear
-      ),
-    [state.transactions, state.categories, selectedYear]
+    () => computePeriodAudit(periods, state.categories),
+    [periods, state.categories]
   );
 
-  const activeMonth = useMemo(() => {
-    if (focusedMonthKey) {
-      const found = overview.months.find((m) => m.monthKey === focusedMonthKey);
+  const active = useMemo(() => {
+    if (focusedKey) {
+      const found = overview.periods.find((p) => p.key === focusedKey);
       if (found) return found;
     }
-    return overview.activeMonths[0] ?? null;
-  }, [focusedMonthKey, overview]);
+    return overview.periods[overview.periods.length - 1] ?? null;
+  }, [focusedKey, overview]);
 
-  // Show an intentional 6-month window anchored to the latest active month (never 10 blank empty columns!)
-  const chartMonths = useMemo(() => {
-    const activeIndices = overview.months
-      .map((m, idx) => (m.txCount > 0 ? idx : -1))
-      .filter((idx) => idx >= 0);
-    if (activeIndices.length === 0) return overview.months.slice(0, 6);
-    const minIdx = activeIndices[0];
-    const maxIdx = activeIndices[activeIndices.length - 1];
-    if (maxIdx - minIdx + 1 >= 6) {
-      return overview.months.slice(minIdx, maxIdx + 1);
-    }
-    const end = Math.min(11, Math.max(5, maxIdx));
-    const start = Math.max(0, end - 5);
-    return overview.months.slice(start, end + 1);
-  }, [overview.months]);
+  const chartPeriods = useMemo(
+    () => overview.periods.slice(-CHART_WINDOW),
+    [overview.periods]
+  );
 
-  if (overview.activeMonths.length === 0 || !activeMonth) {
+  if (!active) {
     return (
       <EmptyState
         icon="calendar"
-        title={`Belum ada catatan di tahun ${selectedYear}`}
-        description="Catat transaksi harianmu agar tren pengeluaran bulanan dan kategori paling dominan muncul otomatis di sini."
+        title="Belum ada catatan"
+        description="Catat transaksi harianmu agar tren pengeluaran per periode gajian dan kategori paling dominan muncul otomatis di sini."
       />
     );
   }
 
-  const maxExpense = Math.max(1, ...chartMonths.map((m) => m.expense));
-  const domCat = activeMonth.topCategories[0] ?? null;
+  const maxExpense = Math.max(1, ...chartPeriods.map((p) => p.expense));
+  const domCat = active.topCategories[0] ?? null;
 
-  // Build smooth SVG trend path over chartMonths
+  // Smooth SVG trend path over the chart window
   const svgW = 320;
   const svgH = 82;
   const padX = 24;
@@ -72,14 +56,13 @@ export const MonthlyAuditPanel: React.FC = () => {
   const usableW = svgW - padX * 2;
   const usableH = svgH - padTop - padBot;
 
-  const points = chartMonths.map((m, idx) => {
+  const points = chartPeriods.map((p, idx) => {
     const x =
-      chartMonths.length === 1
+      chartPeriods.length === 1
         ? svgW / 2
-        : padX + (idx / (chartMonths.length - 1)) * usableW;
-    const ratio = m.expense / maxExpense;
-    const y = padTop + usableH - ratio * usableH;
-    return { x, y, month: m };
+        : padX + (idx / (chartPeriods.length - 1)) * usableW;
+    const y = padTop + usableH - (p.expense / maxExpense) * usableH;
+    return { x, y, period: p };
   });
 
   const linePath = points
@@ -98,9 +81,9 @@ export const MonthlyAuditPanel: React.FC = () => {
 
   return (
     <div className="animate-fade space-y-3.5">
-      {/* 1. HIGH-CONTRAST EDITORIAL SPOTLIGHT HERO (matches HeroBalanceCard & Reference 4/5) */}
+      {/* 1. Spotlight: selected period, trend strip, metrics */}
       <section
-        aria-label="Ringkasan dan tren pengeluaran bulanan"
+        aria-label="Ringkasan dan tren pengeluaran per periode gajian"
         className="overflow-hidden rounded-[24px] border text-white"
         style={{
           backgroundColor: '#131620',
@@ -109,93 +92,57 @@ export const MonthlyAuditPanel: React.FC = () => {
         }}
       >
         <div className="px-4 pb-2 pt-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Audit Bulanan · {activeMonth.fullLabel}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Periode {active.fullLabel}
+                {active.isActive ? ' · berjalan' : ''}
               </div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="num-tabular font-display text-[32px] font-bold leading-none text-white">
-                  <PrivacyAmount amount={activeMonth.expense} />
+                  <PrivacyAmount amount={active.expense} />
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-col items-end gap-1.5">
-              <label htmlFor="audit-year-select" className="sr-only">
-                Pilih tahun audit bulanan
-              </label>
-              <select
-                id="audit-year-select"
-                value={selectedYear}
-                onChange={(e) => {
-                  triggerKeyHaptic();
-                  setSelectedYear(Number(e.target.value));
-                  setFocusedMonthKey(null);
+            {active.deltaPercent !== null && (
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold"
+                style={{
+                  backgroundColor:
+                    active.deltaPercent <= 0 ? 'rgba(52, 211, 153, 0.16)' : 'rgba(251, 113, 133, 0.18)',
+                  color: active.deltaPercent <= 0 ? '#34D399' : '#FDA4AF',
                 }}
-                className="min-h-[32px] rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white outline-none"
               >
-                {overview.availableYears.map((yr) => (
-                  <option key={yr} value={yr} className="bg-zinc-900 text-white">
-                    {yr}
-                  </option>
-                ))}
-              </select>
-
-              {activeMonth.momExpenseDeltaPercent !== null && (
-                <span
-                  className="rounded-full px-2 py-0.5 text-[10.5px] font-bold"
-                  style={{
-                    backgroundColor:
-                      activeMonth.momExpenseDeltaPercent <= 0
-                        ? 'rgba(52, 211, 153, 0.16)'
-                        : 'rgba(251, 113, 133, 0.18)',
-                    color:
-                      activeMonth.momExpenseDeltaPercent <= 0
-                        ? '#34D399'
-                        : '#FDA4AF',
-                  }}
-                >
-                  {activeMonth.momExpenseDeltaPercent <= 0 ? '↓ ' : '↑ '}
-                  {Math.abs(Math.round(activeMonth.momExpenseDeltaPercent))}% vs bln lalu
-                </span>
-              )}
-            </div>
+                {active.deltaPercent <= 0 ? '↓ ' : '↑ '}
+                {Math.abs(Math.round(active.deltaPercent))}% vs periode lalu
+              </span>
+            )}
           </div>
 
           <div className="mt-1.5 flex items-center gap-2 text-xs text-zinc-300">
             {domCat ? (
               <>
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: domCat.color }}
-                />
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: domCat.color }} />
                 <span className="truncate">
                   Dominan <strong className="text-white">{domCat.name}</strong> ({domCat.sharePercent}% ·{' '}
                   <PrivacyAmount amount={domCat.amount} compact />)
                 </span>
               </>
             ) : (
-              <span>Belum ada pengeluaran tercatat bulan ini</span>
+              <span>Belum ada pengeluaran tercatat di periode ini</span>
             )}
           </div>
         </div>
 
-        {/* Smooth SVG Area Trend Canvas + Interactive Month Selector Strip */}
         <div className="relative mt-2 px-1">
-          <svg
-            viewBox={`0 0 ${svgW} ${svgH}`}
-            className="h-[84px] w-full overflow-visible"
-            aria-hidden="true"
-          >
+          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="h-[84px] w-full overflow-visible" aria-hidden="true">
             <defs>
-              <linearGradient id="akMonthlyArea" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="akPeriodArea" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#E25B9A" stopOpacity="0.34" />
                 <stop offset="100%" stopColor="#E25B9A" stopOpacity="0.02" />
               </linearGradient>
             </defs>
-
-            {/* Subtle horizontal reference hairline */}
             <line
               x1={padX}
               x2={svgW - padX}
@@ -204,42 +151,20 @@ export const MonthlyAuditPanel: React.FC = () => {
               stroke="rgba(255,255,255,0.07)"
               strokeDasharray="3 4"
             />
-
-            {areaPath && <path d={areaPath} fill="url(#akMonthlyArea)" />}
+            {areaPath && <path d={areaPath} fill="url(#akPeriodArea)" />}
             {linePath && (
-              <path
-                d={linePath}
-                fill="none"
-                stroke="#E25B9A"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
+              <path d={linePath} fill="none" stroke="#E25B9A" strokeWidth="2.4" strokeLinecap="round" />
             )}
-
             {points.map((pt) => {
-              const selected = pt.month.monthKey === activeMonth.monthKey;
+              const selected = pt.period.key === active.key;
               return (
-                <g key={pt.month.monthKey}>
-                  {selected && (
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r="8"
-                      fill="#E25B9A"
-                      fillOpacity="0.22"
-                    />
-                  )}
+                <g key={pt.period.key}>
+                  {selected && <circle cx={pt.x} cy={pt.y} r="8" fill="#E25B9A" fillOpacity="0.22" />}
                   <circle
                     cx={pt.x}
                     cy={pt.y}
-                    r={selected ? 4.5 : pt.month.expense > 0 ? 3 : 2}
-                    fill={
-                      selected
-                        ? '#FFFFFF'
-                        : pt.month.expense > 0
-                          ? '#E25B9A'
-                          : 'rgba(255,255,255,0.22)'
-                    }
+                    r={selected ? 4.5 : pt.period.expense > 0 ? 3 : 2}
+                    fill={selected ? '#FFFFFF' : pt.period.expense > 0 ? '#E25B9A' : 'rgba(255,255,255,0.22)'}
                     stroke={selected ? '#E25B9A' : 'none'}
                     strokeWidth="2"
                   />
@@ -248,45 +173,37 @@ export const MonthlyAuditPanel: React.FC = () => {
             })}
           </svg>
 
-          {/* Interactive Month Capsules directly beneath data points */}
+          {/* One capsule per period, under its point */}
           <div
             className="grid gap-1 px-3 pb-3"
-            style={{
-              gridTemplateColumns: `repeat(${chartMonths.length}, minmax(0, 1fr))`,
-            }}
+            style={{ gridTemplateColumns: `repeat(${chartPeriods.length}, minmax(0, 1fr))` }}
           >
-            {chartMonths.map((m) => {
-              const selected = m.monthKey === activeMonth.monthKey;
+            {chartPeriods.map((p) => {
+              const selected = p.key === active.key;
               return (
                 <button
-                  key={m.monthKey}
+                  key={p.key}
                   type="button"
+                  aria-label={`Periode ${p.fullLabel}`}
+                  aria-pressed={selected}
                   onClick={() => {
                     triggerKeyHaptic();
-                    setFocusedMonthKey(m.monthKey);
+                    setFocusedKey(p.key);
                   }}
                   className="pressable flex min-h-[34px] flex-col items-center justify-center rounded-xl text-center transition-colors"
                   style={
                     selected
                       ? { backgroundColor: '#FFFFFF', color: '#09090B' }
                       : {
-                          backgroundColor:
-                            m.expense > 0
-                              ? 'rgba(255,255,255,0.07)'
-                              : 'transparent',
-                          color:
-                            m.expense > 0
-                              ? '#D4D4D8'
-                              : 'rgba(255,255,255,0.38)',
+                          backgroundColor: p.expense > 0 ? 'rgba(255,255,255,0.07)' : 'transparent',
+                          color: p.expense > 0 ? '#D4D4D8' : 'rgba(255,255,255,0.38)',
                         }
                   }
                 >
-                  <span className="text-[10.5px] font-bold leading-none">
-                    {m.shortLabel.slice(0, 3)}
-                  </span>
-                  {m.expense > 0 && (
+                  <span className="text-[10.5px] font-bold leading-none">{p.shortLabel.slice(0, 3)}</span>
+                  {p.expense > 0 && (
                     <span className="num-tabular mt-0.5 text-[8.5px] font-semibold opacity-80">
-                      {formatRupiah(m.expense, true).replace('Rp', '')}
+                      {formatRupiah(p.expense, true).replace('Rp', '')}
                     </span>
                   )}
                 </button>
@@ -295,99 +212,76 @@ export const MonthlyAuditPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Flush 3-Column Metric Footer (eliminates 4 separate boring grey boxes!) */}
         <div
-          className="grid grid-cols-3 divide-x border-t px-1 py-2.5"
-          style={{
-            borderColor: 'rgba(255,255,255,0.08)',
-            backgroundColor: '#0D1018',
-          }}
+          className="grid grid-cols-3 border-t px-1 py-2.5"
+          style={{ borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#0D1018' }}
         >
           <div className="px-2.5">
-            <div className="text-[10px] text-zinc-400">Masuk {activeMonth.shortLabel}</div>
+            <div className="text-[10px] text-zinc-400">Masuk</div>
             <div className="mt-0.5 text-[13px] font-bold text-sky-300">
-              <PrivacyAmount amount={activeMonth.income} compact />
+              <PrivacyAmount amount={active.income} compact />
             </div>
           </div>
-          <div className="px-2.5" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+          <div className="px-2.5" style={{ borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
             <div className="text-[10px] text-zinc-400">Tabungan</div>
             <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
-              {activeMonth.savingsRatePercent.toFixed(0)}%{' '}
+              {active.savingsRatePercent.toFixed(0)}%{' '}
               <span className="text-[10px] font-medium text-zinc-400">
-                (<PrivacyAmount amount={activeMonth.savings} compact />)
+                (<PrivacyAmount amount={active.savings} compact />)
               </span>
             </div>
           </div>
-          <div className="px-2.5" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-            <div className="text-[10px] text-zinc-400">Rata-rata / Bln</div>
+          <div className="px-2.5" style={{ borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
+            <div className="text-[10px] text-zinc-400">Rata-rata / periode</div>
             <div className="mt-0.5 text-[13px] font-bold text-white">
-              <PrivacyAmount amount={overview.avgMonthlyExpense} compact />
+              <PrivacyAmount amount={overview.avgExpensePerPeriod} compact />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. ASYMMETRIC EDITORIAL BENTO: Dominasi Pos (Ribbon + Blocks) & Audit Tahunan */}
+      {/* 2. Category share of the selected period, and highlights across all periods */}
       <div className="grid grid-cols-12 gap-3">
-        {/* Left 7 cols: Dominant Category Breakdown */}
         <section
           className="col-span-7 flex flex-col justify-between overflow-hidden rounded-[22px] border p-3.5"
-          style={{
-            backgroundColor: 'var(--card-cat-bg)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          style={{ backgroundColor: 'var(--card-cat-bg)', borderColor: 'var(--border-subtle)' }}
         >
           <div>
             <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              Porsi Pengeluaran {activeMonth.shortLabel}
+              Porsi pengeluaran periode ini
             </div>
-
-            {/* Segmented proportional ribbon */}
-            {activeMonth.topCategories.length > 0 && (
+            {active.topCategories.length > 0 && (
               <div className="mt-2.5 flex h-3 w-full gap-[2px] overflow-hidden rounded-full">
-                {activeMonth.topCategories.slice(0, 5).map((c) => (
+                {active.topCategories.slice(0, 5).map((c) => (
                   <div
                     key={c.categoryId}
-                    style={{
-                      width: `${Math.max(5, c.sharePercent)}%`,
-                      backgroundColor: c.color,
-                    }}
+                    style={{ width: `${Math.max(5, c.sharePercent)}%`, backgroundColor: c.color }}
                     title={`${c.name}: ${c.sharePercent}%`}
                   />
                 ))}
               </div>
             )}
           </div>
-
           <div className="mt-3 space-y-2">
-            {activeMonth.topCategories.slice(0, 3).map((c) => (
+            {active.topCategories.slice(0, 3).map((c) => (
               <div key={c.categoryId} className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-[4px]"
-                    style={{ backgroundColor: c.color }}
-                  />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ backgroundColor: c.color }} />
                   <span className="truncate font-semibold">{c.name}</span>
                 </div>
-                <span className="num-tabular shrink-0 font-bold">
-                  {c.sharePercent}%
-                </span>
+                <span className="num-tabular shrink-0 font-bold">{c.sharePercent}%</span>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Right 5 cols: Yearly Rhythm Highlights */}
         <section
           className="col-span-5 flex flex-col justify-between rounded-[22px] border p-3.5"
-          style={{
-            backgroundColor: 'var(--card-save-bg)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          style={{ backgroundColor: 'var(--card-save-bg)', borderColor: 'var(--border-subtle)' }}
         >
           <div>
             <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              Sorotan {selectedYear}
+              Sorotan {overview.periods.length} periode
             </div>
             <div
               className="num-tabular mt-1 font-display text-[22px] font-bold leading-tight"
@@ -399,24 +293,20 @@ export const MonthlyAuditPanel: React.FC = () => {
               rata-rata tabungan
             </div>
           </div>
-
-          <div
-            className="mt-3 space-y-1.5 border-t pt-2 text-[10.5px]"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            {overview.mostFrugalMonth && (
+          <div className="mt-3 space-y-1.5 border-t pt-2 text-[10.5px]" style={{ borderColor: 'var(--border-subtle)' }}>
+            {overview.mostFrugalPeriod && (
               <div className="flex items-center justify-between gap-1">
                 <span style={{ color: 'var(--text-muted)' }}>Hemat</span>
-                <strong style={{ color: 'var(--safe-fg)' }}>
-                  {overview.mostFrugalMonth.shortLabel}
+                <strong className="truncate" style={{ color: 'var(--safe-fg)' }}>
+                  {overview.mostFrugalPeriod.shortLabel}
                 </strong>
               </div>
             )}
-            {overview.highestSpendMonth && (
+            {overview.highestSpendPeriod && (
               <div className="flex items-center justify-between gap-1">
                 <span style={{ color: 'var(--text-muted)' }}>Tertinggi</span>
-                <strong style={{ color: 'var(--danger-fg)' }}>
-                  {overview.highestSpendMonth.shortLabel}
+                <strong className="truncate" style={{ color: 'var(--danger-fg)' }}>
+                  {overview.highestSpendPeriod.shortLabel}
                 </strong>
               </div>
             )}
@@ -430,73 +320,53 @@ export const MonthlyAuditPanel: React.FC = () => {
         </section>
       </div>
 
-      {/* 3. NARRATIVE AUDIT KEHIDUPAN CARD (accented left rail, scannable plain Indonesian) */}
+      {/* 3. Narrative audit note */}
       <section
         className="flex items-start gap-3 rounded-[22px] border p-4"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-        }}
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
       >
         <span
           className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-          style={{
-            backgroundColor: 'var(--info-bg)',
-            color: 'var(--info-fg)',
-          }}
+          style={{ backgroundColor: 'var(--info-bg)', color: 'var(--info-fg)' }}
         >
           <AppIcon name="spark" size={18} />
         </span>
         <div className="min-w-0">
           <div className="font-display text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Catatan Audit {activeMonth.fullLabel}
+            Catatan audit periode {active.fullLabel}
           </div>
           <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-            {activeMonth.auditNote}
+            {active.auditNote}
           </p>
         </div>
       </section>
 
-      {/* 4. FULL BREAKDOWN & MONTH SWITCHER LIST */}
-      {activeMonth.topCategories.length > 0 && (
+      {/* 4. Full category breakdown of the selected period */}
+      {active.topCategories.length > 0 && (
         <section
           className="space-y-2.5 rounded-[22px] border p-4"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-sm font-bold">
-              Rincian Pos di {activeMonth.fullLabel}
-            </h3>
-            <span className="num-tabular text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-              {activeMonth.txCount} transaksi
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="min-w-0 truncate font-display text-sm font-bold">Rincian pos {active.fullLabel}</h3>
+            <span className="num-tabular shrink-0 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+              {active.txCount} transaksi
             </span>
           </div>
-
           <div className="space-y-2.5">
-            {activeMonth.topCategories.map((c) => (
+            {active.topCategories.map((c) => (
               <div key={c.categoryId} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold">{c.name}</span>
                   <span className="num-tabular font-bold">
                     <PrivacyAmount amount={c.amount} />{' '}
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      ({c.sharePercent}%)
-                    </span>
+                    <span style={{ color: 'var(--text-muted)' }}>({c.sharePercent}%)</span>
                   </span>
                 </div>
-                <div
-                  className="h-2 w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: 'var(--bg-surface-2)' }}
-                >
+                <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
                   <div
                     className="h-full rounded-full transition-[width] duration-300"
-                    style={{
-                      width: `${Math.max(4, c.sharePercent)}%`,
-                      backgroundColor: c.color,
-                    }}
+                    style={{ width: `${Math.max(4, c.sharePercent)}%`, backgroundColor: c.color }}
                   />
                 </div>
               </div>
