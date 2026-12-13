@@ -25,6 +25,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { Category, PaydayHolidayPolicy } from '../types/finance';
 import { AppIcon, BrandMark } from '../components/icons/Icons';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
+import { ClaspAutoInstallerPanel } from '../components/common/ClaspAutoInstallerPanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
 import { NumberField } from '../components/common/NumberField';
@@ -86,6 +87,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     text: string;
   } | null>(null);
   const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
+  const [showClaspInstaller, setShowClaspInstaller] = useState(false);
 
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
@@ -2054,6 +2056,55 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 }}
               >
                 {syncFeedback.text}
+              </div>
+            )}
+          </section>
+
+          {/* Collapsible 1-Click Auto-Install Apps Script (Clasp-like via Google API) */}
+          <section
+            className="overflow-hidden rounded-[22px] border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowClaspInstaller((v) => !v)}
+              aria-expanded={showClaspInstaller}
+              className="flex min-h-[54px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
+            >
+              <div>
+                <div className="font-display text-sm font-bold">
+                  Install Otomatis Apps Script (Ala Clasp)
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Buat Google Sheet, unggah Code.gs &amp; Dashboard, lalu deploy Web App 1 klik
+                </div>
+              </div>
+              <span
+                className="transition-transform duration-200"
+                style={{
+                  transform: showClaspInstaller ? 'rotate(180deg)' : 'rotate(0deg)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <AppIcon name="chevron-down" size={16} />
+              </span>
+            </button>
+            {showClaspInstaller && (
+              <div
+                className="border-t p-3.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <ClaspAutoInstallerPanel
+                  onWebAppDeployed={(webAppUrl) => {
+                    setEndpointUrl(webAppUrl);
+                    writeLocalSecretsMirror({ syncEndpointUrl: webAppUrl });
+                    updateSettings({ syncEndpointUrl: webAppUrl }, false);
+                  }}
+                  onNotice={(msg, tone) => showToast(msg, tone ?? 'success')}
+                />
               </div>
             )}
           </section>
