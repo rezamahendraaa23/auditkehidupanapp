@@ -200,7 +200,7 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
                 <div className="mb-3">
                   <div className="h-2 w-full overflow-hidden rounded-full bg-white/20">
                     <div
-                      className="h-full rounded-full bg-white transition-all duration-500"
+                      className="h-full rounded-full bg-white transition-[width] duration-500"
                       style={{ width: `${Math.min(100, Math.max(3, progressPercent))}%` }}
                     />
                   </div>

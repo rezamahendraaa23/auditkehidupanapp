@@ -99,7 +99,7 @@ const CardFaceContent: React.FC<{ card: DeckCardItem; interactive: boolean }> = 
       <div className="relative z-10 mt-3">
         <div className="h-2 w-full overflow-hidden rounded-full bg-black/22">
           <div
-            className="h-full rounded-full bg-current transition-all duration-300"
+            className="h-full rounded-full bg-current transition-[width] duration-300"
             style={{
               width: `${Math.min(100, Math.max(4, card.progressPercent))}%`,
             }}
@@ -322,7 +322,7 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
                   aria-selected={active}
                   aria-label={`Kartu ${idx + 1}: ${item.title}`}
                   onClick={() => setIndex(idx)}
-                  className="h-2 rounded-full transition-all duration-300"
+                  className="h-2 rounded-full transition-[width,background-color] duration-300"
                   style={{
                     width: active ? '20px' : '7px',
                     backgroundColor: active

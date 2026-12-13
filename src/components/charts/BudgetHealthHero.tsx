@@ -101,7 +101,7 @@ export const BudgetHealthHero: React.FC<BudgetHealthHeroProps> = ({
                   strokeDasharray={`${Math.max(4, seg.segLen - 4)} ${circumference}`}
                   strokeDashoffset={seg.offset}
                   onClick={() => onSelectCategory(seg.id)}
-                  className="cursor-pointer transition-all duration-300"
+                  className="cursor-pointer transition-[stroke-width,stroke-dasharray,stroke-dashoffset] duration-300"
                 />
               );
             })}
@@ -179,7 +179,7 @@ export const BudgetHealthHero: React.FC<BudgetHealthHeroProps> = ({
         <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-black/15 p-[1px]">
           {expShare > 0 && (
             <div
-              className="h-full rounded-full transition-all duration-500"
+              className="h-full rounded-full transition-[width] duration-500"
               style={{
                 width: `${Math.max(4, expShare)}%`,
                 backgroundColor: '#C85334',
@@ -189,7 +189,7 @@ export const BudgetHealthHero: React.FC<BudgetHealthHeroProps> = ({
           )}
           {savShare > 0 && (
             <div
-              className="h-full rounded-full transition-all duration-500"
+              className="h-full rounded-full transition-[width] duration-500"
               style={{
                 width: `${Math.max(4, savShare)}%`,
                 backgroundColor: '#168453',
@@ -199,7 +199,7 @@ export const BudgetHealthHero: React.FC<BudgetHealthHeroProps> = ({
           )}
           {freeShare > 0 && (
             <div
-              className="h-full rounded-full transition-all duration-500"
+              className="h-full rounded-full transition-[width] duration-500"
               style={{
                 width: `${freeShare}%`,
                 backgroundColor: 'var(--bg-surface-3)',

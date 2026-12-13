@@ -189,7 +189,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
 
         <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/16">
           <div
-            className="h-full rounded-full bg-white transition-all duration-500"
+            className="h-full rounded-full bg-white transition-[width] duration-500"
             style={{
               width: `${summary.totalIncome > 0 ? Math.max(4, remainingRatio) : 0}%`,
             }}

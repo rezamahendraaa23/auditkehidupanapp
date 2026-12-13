@@ -60,7 +60,7 @@ export const DailySafeSpendCard: React.FC<DailySafeSpendCardProps> = ({ summary 
       >
         {/* Flat matte spent fill bar (no metallic gold sheen) */}
         <div
-          className="absolute inset-y-0 left-0 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="absolute inset-y-0 left-0 transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: `${spendPct}%`,
             backgroundColor: 'var(--card-pace-fill)',

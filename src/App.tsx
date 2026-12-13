@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { AppProvider, useAppStore } from './store/useAppStore';
@@ -58,6 +58,32 @@ const AppShell: React.FC = () => {
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
+
+  // Tabs are mounted on first visit and kept afterwards (see renderKeptTab)
+  const visitedTabsRef = useRef<Set<NavTab>>(new Set(['ringkasan']));
+  visitedTabsRef.current.add(activeTab);
+
+  // Kept tabs share the window scroll, so each tab's position is saved and restored
+  const scrollByTabRef = useRef<Partial<Record<NavTab, number>>>({});
+  const lastTabRef = useRef<NavTab>(activeTab);
+  useLayoutEffect(() => {
+    const prev = lastTabRef.current;
+    if (prev === activeTab) return;
+    scrollByTabRef.current[prev] = window.scrollY;
+    lastTabRef.current = activeTab;
+    window.scrollTo(0, scrollByTabRef.current[activeTab] ?? 0);
+  }, [activeTab]);
+
+  const renderKeptTab = (tab: NavTab, screen: React.ReactNode) => {
+    if (!visitedTabsRef.current.has(tab)) return null;
+    const isActive = activeTab === tab;
+    return (
+      // The slide class is only on the visible tab, so it replays each time the tab returns
+      <div className={isActive ? tabSlideClass : undefined} hidden={!isActive}>
+        <Activity mode={isActive ? 'visible' : 'hidden'}>{screen}</Activity>
+      </div>
+    );
+  };
 
   const handleBannerInstallUpdate = async () => {
     if (!availableUpdate?.downloadUrl || bannerDownloading) return;
@@ -271,8 +297,11 @@ const AppShell: React.FC = () => {
         )}
 
         <main id="main-content" className="overflow-x-clip">
-          <div key={activeTab} className={tabSlideClass}>
-          {activeTab === 'ringkasan' && (
+          {/* Each main tab is built once on first visit and then kept. <Activity> holds
+              a hidden tab's updates until it is shown again, so switching tabs no
+              longer rebuilds whole screens (Riwayat with every transaction) mid-slide. */}
+          {renderKeptTab(
+            'ringkasan',
             <RingkasanScreen
               onOpenQuickAdd={handleOpenQuickAdd}
               onNavigateBudget={(sub) => {
@@ -285,19 +314,13 @@ const AppShell: React.FC = () => {
               }}
             />
           )}
-
-          {activeTab === 'anggaran' && (
-            <AnggaranScreen
-              initialSubTab={budgetSubTab}
-              onOpenQuickAdd={handleOpenQuickAdd}
-            />
+          {renderKeptTab(
+            'anggaran',
+            <AnggaranScreen initialSubTab={budgetSubTab} onOpenQuickAdd={handleOpenQuickAdd} />
           )}
-
-          {activeTab === 'kalender' && (
-            <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />
-          )}
-
-          {activeTab === 'riwayat' && (
+          {renderKeptTab('kalender', <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />)}
+          {renderKeptTab(
+            'riwayat',
             <RiwayatScreen
               initialCategoryFilter={historyCategoryFilter}
               onClearInitialCategoryFilter={() => setHistoryCategoryFilter('')}
@@ -306,9 +329,10 @@ const AppShell: React.FC = () => {
           )}
 
           {activeTab === 'pengaturan' && (
-            <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
+            <div key="pengaturan" className={tabSlideClass}>
+              <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
+            </div>
           )}
-          </div>
         </main>
 
         {/* Honest dismissible banner whenever opt-in sample data is loaded (References 4-7) */}

@@ -234,7 +234,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
 
   const [draggingCatId, setDraggingCatId] = useState<string | null>(null);
   const [dragOrderIds, setDragOrderIds] = useState<string[] | null>(null);
-  const [dragDeltaY, setDragDeltaY] = useState(0);
   const dragMetaRef = useRef<{
     pointerId: number;
     startY: number;
@@ -356,9 +355,17 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     };
     setDraggingCatId(catId);
     setDragOrderIds([...ids]);
-    setDragDeltaY(0);
+    setDraggedRowOffset(catId, 0);
     triggerActionHaptic();
   };
+
+  // The dragged row follows the finger through direct style writes; React re-renders
+  // only when the order actually swaps, not on every pointer move
+  function setDraggedRowOffset(catId: string, dy: number | null) {
+    const row = catRowRefs.current[catId];
+    if (!row) return;
+    row.style.transform = dy === null ? '' : `translate3d(0, ${dy}px, 0) scale(1.015)`;
+  }
 
   const handleCategoryDragMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const meta = dragMetaRef.current;
@@ -382,7 +389,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     }
     const residualDy =
       rawDy - (meta.currentIndex - meta.startIndex) * meta.rowHeight;
-    setDragDeltaY(residualDy);
+    setDraggedRowOffset(meta.initialIds[meta.startIndex], residualDy);
   };
 
   const handleCategoryDragEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -393,10 +400,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     }
     const changed = meta.orderIds.some((id, i) => id !== meta.initialIds[i]);
     const finalIds = [...meta.orderIds];
+    setDraggedRowOffset(meta.initialIds[meta.startIndex], null);
     dragMetaRef.current = null;
     setDraggingCatId(null);
     setDragOrderIds(null);
-    setDragDeltaY(0);
     if (changed) {
       setPendingCategoryOrderIds(finalIds);
     }
@@ -964,7 +971,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       <div className="space-y-1">
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/15">
                           <div
-                            className="h-full rounded-full transition-all duration-150"
+                            className="h-full rounded-full transition-[width] duration-150"
                             style={{
                               width: `${
                                 apkProgress.percent >= 0
@@ -1389,7 +1396,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       setDraggingCatId(null);
                       setDragOrderIds(null);
                       setPendingCategoryOrderIds(null);
-                      setDragDeltaY(0);
                       setCatFilterKind(k.id);
                     }}
                     className="pressable min-h-[36px] rounded-xl border text-xs font-semibold"
@@ -1431,9 +1437,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       borderColor: isDragging
                         ? 'var(--border-strong)'
                         : 'var(--border-subtle)',
-                      transform: isDragging
-                        ? `translate3d(0, ${dragDeltaY}px, 0) scale(1.015)`
-                        : undefined,
+                      // transform is written directly while dragging (setDraggedRowOffset)
                       boxShadow: isDragging
                         ? '0 14px 28px -10px rgba(0,0,0,0.32)'
                         : undefined,

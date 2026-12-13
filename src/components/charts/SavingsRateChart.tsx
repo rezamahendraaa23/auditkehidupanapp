@@ -81,7 +81,7 @@ export const SavingsRateChart: React.FC<SavingsRateChartProps> = ({
 
               <div className="relative flex h-[48px] items-end">
                 <div
-                  className="w-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className="w-full transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
                     height: `${pctH}%`,
                     backgroundColor: isSelected

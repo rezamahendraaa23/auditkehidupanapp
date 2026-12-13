@@ -43,7 +43,11 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
     const span = textRef.current;
     const node = span?.firstChild;
     if (!span || !(node instanceof Text)) return;
-    const from = shownRef.current ?? 0;
+    // Same amount as last time means the effect re-ran because the amount came back
+    // into view (first mount, or its kept tab was shown again): count up from 0.
+    // A different amount is a real change: roll from the old value.
+    const prev = shownRef.current;
+    const from = prev === null || prev === amount ? 0 : prev;
     shownRef.current = amount;
     if (!animate || hidden || prefersReducedMotion() || !isInViewport(span)) {
       stopRoll(node, finalText);

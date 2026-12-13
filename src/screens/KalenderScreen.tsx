@@ -53,9 +53,15 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
   const [selectedDate, setSelectedDate] = useState(initialDate);
 
   // Smooth card-only swipe drag for month switching
-  const [cardDragX, setCardDragX] = useState(0);
-  const [cardDragging, setCardDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; locked: boolean | null; id: number } | null>(
+  const slideRef = useRef<HTMLDivElement>(null);
+  const slideRafRef = useRef(0);
+  const dragStartRef = useRef<{
+    x: number;
+    y: number;
+    locked: boolean | null;
+    id: number;
+    dx: number;
+  } | null>(
     null
   );
 
@@ -177,7 +183,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button[data-nav="true"]')) return;
-    dragStartRef.current = { x: e.clientX, y: e.clientY, locked: null, id: e.pointerId };
+    dragStartRef.current = { x: e.clientX, y: e.clientY, locked: null, id: e.pointerId, dx: 0 };
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -189,28 +195,38 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
       if (Math.abs(dx) > Math.abs(dy)) {
         st.locked = true;
-        setCardDragging(true);
+        if (slideRef.current) slideRef.current.style.transition = 'none';
         e.currentTarget.setPointerCapture(e.pointerId);
       } else {
         st.locked = false;
         return;
       }
     }
-    if (st.locked) setCardDragX(Math.max(-90, Math.min(90, dx)));
+    if (!st.locked) return;
+    // Follow the finger by writing the transform directly: no calendar re-render per move
+    st.dx = Math.max(-90, Math.min(90, dx));
+    const x = st.dx;
+    cancelAnimationFrame(slideRafRef.current);
+    slideRafRef.current = requestAnimationFrame(() => {
+      if (slideRef.current) slideRef.current.style.transform = `translate3d(${x}px, 0, 0)`;
+    });
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = dragStartRef.current;
     if (!st || st.id !== e.pointerId) return;
     dragStartRef.current = null;
-    if (cardDragging) {
-      setCardDragging(false);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
-      if (cardDragX < -48) shiftMonth(1);
-      else if (cardDragX > 48) shiftMonth(-1);
-      setCardDragX(0);
+    if (!st.locked) return;
+    cancelAnimationFrame(slideRafRef.current);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (st.dx < -48) shiftMonth(1);
+    else if (st.dx > 48) shiftMonth(-1);
+    const el = slideRef.current;
+    if (el) {
+      el.style.transition = 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transform = 'translate3d(0, 0, 0)';
     }
   };
 
@@ -383,14 +399,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
         </div>
 
         {/* Smoothly sliding inner calendar surface */}
-        <div
-          style={{
-            transform: `translate3d(${cardDragX}px, 0, 0)`,
-            transition: cardDragging
-              ? 'none'
-              : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
-        >
+        <div ref={slideRef} style={{ willChange: 'transform' }}>
           {viewMode === 'heatmap' ? (
             /* Exact Reference 6 Horizontal Contribution-Style Heatmap Matrix */
             <div>

@@ -552,7 +552,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                         style={{ backgroundColor: 'var(--bg-surface-2)' }}
                       >
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="h-full rounded-full transition-[width] duration-500"
                           style={{
                             width: `${barPct}%`,
                             backgroundColor:

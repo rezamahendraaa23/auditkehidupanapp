@@ -492,7 +492,7 @@ export const MonthlyAuditPanel: React.FC = () => {
                   style={{ backgroundColor: 'var(--bg-surface-2)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-full transition-[width] duration-300"
                     style={{
                       width: `${Math.max(4, c.sharePercent)}%`,
                       backgroundColor: c.color,

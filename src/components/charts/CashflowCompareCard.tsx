@@ -45,7 +45,7 @@ export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({
       {/* Edge-to-edge wide side-by-side 3D beveled cashflow slabs (exact Reference 4) */}
       <div className="grid h-[186px] grid-cols-2 items-end gap-[2px] px-0 pt-2">
         <div
-          className="flex flex-col justify-start p-2.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="flex flex-col justify-start p-2.5 transition-[height,width,flex-grow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             height: `${inHeight}%`,
             backgroundColor: '#82ABFA',
@@ -59,7 +59,7 @@ export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({
         </div>
 
         <div
-          className="flex flex-col justify-start p-2.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="flex flex-col justify-start p-2.5 transition-[height,width,flex-grow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             height: `${outHeight}%`,
             backgroundColor: '#2355B8',

@@ -277,7 +277,7 @@ export const OnboardingFlow: React.FC = () => {
             {[1, 2, 3, 4, 5].map((idx) => (
               <div
                 key={idx}
-                className="h-1.5 rounded-full transition-all duration-300"
+                className="h-1.5 rounded-full transition-[width,background-color] duration-300"
                 style={{
                   backgroundColor:
                     idx <= step ? 'var(--text-primary)' : 'var(--bg-surface-3)',
