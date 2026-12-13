@@ -21,6 +21,7 @@ import { generateId } from '../../storage/db';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
+import { NumberField } from '../common/NumberField';
 
 type SplitSection = 'struk' | 'history';
 
@@ -359,12 +360,10 @@ export const SplitBillPanel: React.FC = () => {
         className="min-h-[38px] min-w-0 flex-[3] rounded-xl border px-2.5 text-xs"
         style={inputStyle}
       />
-      <input
-        type="text"
-        inputMode="numeric"
+      <NumberField
         aria-label="Harga satuan"
         value={newItemPrice}
-        onChange={(e) => setNewItemPrice(e.target.value.replace(/[^0-9]/g, ''))}
+        onValueChange={(_n, raw) => setNewItemPrice(raw)}
         placeholder="Harga"
         className="num-tabular min-h-[38px] min-w-0 flex-[2] rounded-xl border px-2.5 text-xs"
         style={inputStyle}

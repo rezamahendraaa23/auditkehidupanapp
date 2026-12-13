@@ -4,6 +4,8 @@ import { PASS_COLORS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
+import { NumberField } from '../common/NumberField';
+import { useSheetMotion } from '../common/useSheetMotion';
 
 interface GoalEditorModalProps {
   open: boolean;
@@ -59,7 +61,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, confirmDelete, onClose]);
 
-  if (!open) return null;
+  const sheet = useSheetMotion(open, onClose);
+  if (!sheet.mounted) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,23 +95,25 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="goal-modal-title"
-      onClick={onClose}
     >
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        ref={sheet.panelRef as never}
+        className="relative flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          ...sheet.panelStyle,
         }}
       >
-        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+        <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
           <h2 id="goal-modal-title" className="font-display text-lg font-bold">
             {editingGoal ? 'Ubah Target Tabungan' : 'Tambah Target Tabungan'}
           </h2>
@@ -175,15 +180,11 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               >
                 Target Nominal (Rp)
               </label>
-              <input
+              <NumberField
                 id="goal-target"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
                 value={targetAmount}
-                onChange={(e) => setTargetAmount(e.target.value)}
-                placeholder="30000000"
+                onValueChange={(_n, raw) => setTargetAmount(raw)}
+                placeholder="30.000.000"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
@@ -201,14 +202,10 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               >
                 Saldo Awal (Rp)
               </label>
-              <input
+              <NumberField
                 id="goal-initial"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
                 value={initialSaved}
-                onChange={(e) => setInitialSaved(e.target.value)}
+                onValueChange={(_n, raw) => setInitialSaved(raw)}
                 placeholder="0"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{

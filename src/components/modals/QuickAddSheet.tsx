@@ -5,6 +5,7 @@ import { formatRupiah } from '../../engine/date';
 import { triggerActionHaptic, triggerKeyHaptic } from '../../engine/haptics';
 import { findCategoryByKeyword, parseIndonesianVoiceInput } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
+import { useSheetMotion } from '../common/useSheetMotion';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -122,8 +123,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
-  // The typed shortcut row is collapsed by default so the numpad always fits on screen
-  const [showSmartText, setShowSmartText] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const applySmartTranscript = (rawText: string) => {
@@ -238,7 +237,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     setVoiceInput('');
     setVoiceFeedback(null);
     setVnAutoSelected(false);
-    setShowSmartText(false);
     if (editing) {
       setTxType(editing.type);
       setExpr(String(editing.amount));
@@ -290,7 +288,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, confirmDeleteOpen, onClose]);
 
-  if (!open) return null;
+  const sheet = useSheetMotion(open, onClose);
+  if (!sheet.mounted) return null;
 
   const computedAmount = evaluateSimpleExpression(expr);
   const hasOperator = /[+\-*/]/.test(expr);
@@ -318,6 +317,23 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     } else {
       setCategoryId('sav_tabungan');
     }
+  };
+
+  // Holding backspace for half a second clears the amount (the dock has no Reset button)
+  const holdTimerRef = useRef<number | null>(null);
+  const clearedByHoldRef = useRef(false);
+  const startBackspaceHold = () => {
+    clearedByHoldRef.current = false;
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = window.setTimeout(() => {
+      clearedByHoldRef.current = true;
+      handleKeypad('C');
+      triggerActionHaptic();
+    }, 500);
+  };
+  const cancelBackspaceHold = () => {
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
   };
 
   const handleKeypad = (key: string) => {
@@ -410,24 +426,27 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-add-title"
-      onClick={onClose}
     >
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
       <form
+        ref={sheet.panelRef as React.Ref<HTMLFormElement>}
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[92%] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="relative flex max-h-[92%] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          ...sheet.panelStyle,
         }}
       >
-        {/* Top handle + header */}
-        <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3">
+        {/* Drag handle + header: pull down to close */}
+        <div {...sheet.dragHandleProps} className="shrink-0 px-4 pb-2 pt-2">
+          <div aria-hidden="true" className="mx-auto mb-1.5 h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+          <div className="flex items-center justify-between">
           <h2 id="quick-add-title" className="font-display text-lg font-bold">
             {editing ? 'Ubah Transaksi' : 'Catat Transaksi'}
           </h2>
@@ -458,6 +477,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             >
               <AppIcon name="close" size={18} />
             </button>
+          </div>
           </div>
         </div>
 
@@ -824,10 +844,20 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                 <button
                   key={k}
                   type="button"
-                  onClick={() => handleKeypad(k)}
+                  onClick={() => {
+                    if (k === 'BS' && clearedByHoldRef.current) {
+                      clearedByHoldRef.current = false;
+                      return;
+                    }
+                    handleKeypad(k);
+                  }}
+                  onPointerDown={k === 'BS' ? startBackspaceHold : undefined}
+                  onPointerUp={k === 'BS' ? cancelBackspaceHold : undefined}
+                  onPointerLeave={k === 'BS' ? cancelBackspaceHold : undefined}
+                  onContextMenu={k === 'BS' ? (e) => e.preventDefault() : undefined}
                   aria-label={
                     k === 'BS'
-                      ? 'Hapus satu digit'
+                      ? 'Hapus satu digit, tahan untuk hapus semua'
                       : k === '000'
                         ? 'Tambah tiga nol ribu'
                         : `Angka ${k}`
@@ -863,7 +893,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
           }}
         >
           {!editing &&
-            (showSmartText || isListening || voiceFeedback || voiceInput.trim()) && (
+            (isListening || voiceFeedback || voiceInput.trim()) && (
             <div className="space-y-1.5">
               {voiceFeedback && (
                 <div
@@ -890,7 +920,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
               >
                 <input
                   type="text"
-                  autoFocus={showSmartText && !isListening}
+                  autoFocus={!isListening}
                   value={voiceInput}
                   onChange={(e) => setVoiceInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -921,39 +951,11 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             </div>
           )}
 
+          {/* Dock: just Simpan and VN. Clearing is done with the backspace key (hold to clear). */}
           <div className="flex gap-2">
-            {hasOperator ? (
-              <button
-                type="button"
-                onClick={() => handleKeypad('=')}
-                className="pressable min-h-[48px] w-14 shrink-0 rounded-xl border text-lg font-bold"
-                style={{
-                  backgroundColor: 'var(--bg-surface-2)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-                aria-label="Hitung hasil kalkulator"
-              >
-                =
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleKeypad('C')}
-                className="pressable min-h-[48px] w-14 shrink-0 rounded-xl border text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-surface-2)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                Reset
-              </button>
-            )}
-
             <button
               type="submit"
-              className="pressable min-h-[48px] flex-1 rounded-xl px-3 text-sm font-bold"
+              className="pressable min-h-[52px] flex-1 rounded-2xl px-3 text-[15px] font-bold"
               style={{
                 backgroundColor: 'var(--fab-bg)',
                 color: 'var(--fab-fg)',
@@ -973,35 +975,15 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             {!editing && (
               <button
                 type="button"
-                onClick={() => setShowSmartText((v) => !v)}
-                aria-label={showSmartText ? 'Tutup ketik cepat' : 'Buka ketik cepat'}
-                aria-pressed={showSmartText}
-                className="pressable flex min-h-[48px] w-12 shrink-0 items-center justify-center rounded-xl border"
-                style={{
-                  backgroundColor: showSmartText ? 'var(--fab-bg)' : 'var(--bg-surface-2)',
-                  borderColor: 'var(--border-subtle)',
-                  color: showSmartText ? 'var(--fab-fg)' : 'var(--text-primary)',
-                }}
-              >
-                <AppIcon name="edit" size={17} />
-              </button>
-            )}
-
-            {!editing && (
-              <button
-                type="button"
                 onClick={handleToggleVoice}
-                aria-label={
-                  isListening ? 'Hentikan rekam suara' : 'Catat lewat suara VN'
-                }
+                aria-label={isListening ? 'Hentikan rekam suara' : 'Catat lewat suara VN'}
                 aria-pressed={isListening}
-                className="pressable flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-white shadow-sm transition-colors"
+                className="pressable flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl text-white shadow-sm transition-colors"
                 style={{
                   backgroundColor: isListening ? '#BE123C' : '#157A4C',
                 }}
               >
-                <AppIcon name="mic" size={17} />
-                <span>{isListening ? 'Stop' : 'VN'}</span>
+                <AppIcon name="mic" size={20} />
               </button>
             )}
           </div>

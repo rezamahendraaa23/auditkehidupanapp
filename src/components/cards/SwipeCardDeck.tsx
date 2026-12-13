@@ -266,11 +266,10 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
               color: underCard.textColor,
               transform: `translate3d(0, ${underTranslateY}px, 0) scale(${underScale})`,
               opacity: underOpacity,
-              filter: `brightness(${0.86 + progress * 0.14})`,
               transition:
                 isDragging || skipFrontSnap
                   ? 'none'
-                  : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, filter 240ms ease',
+                  : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease',
               zIndex: 2,
               boxShadow:
                 '0 14px 28px rgba(0, 0, 0, 0.30), inset 0 1.5px 0 rgba(255, 255, 255, 0.30)',

@@ -26,6 +26,8 @@ import type { Category, PaydayHolidayPolicy } from '../types/finance';
 import { AppIcon, BrandMark } from '../components/icons/Icons';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
+import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
+import { NumberField } from '../components/common/NumberField';
 import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 
 type SettingsTab = 'umum' | 'siklus' | 'cadangan' | 'libur';
@@ -916,12 +918,15 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               >
                 <div className="font-bold">{updateInfo.message}</div>
                 {updateInfo.releaseNotes && (
-                  <p
-                    className="whitespace-pre-line text-[11px] leading-relaxed"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    {updateInfo.releaseNotes.slice(0, 260)}
-                  </p>
+                  <div className="pt-1">
+                    <div
+                      className="mb-1.5 text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Yang baru
+                    </div>
+                    <ReleaseNotesList markdown={updateInfo.releaseNotes} />
+                  </div>
                 )}
                 {updateInfo.status === 'update-available' && updateInfo.downloadUrl && (
                   <div className="space-y-2 pt-0.5">
@@ -1184,18 +1189,11 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 >
                   Target Tabungan (%)
                 </label>
-                <input
+                <NumberField
                   id="savings-target-pct"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  max="100"
-                  step="any"
+                  decimal
                   value={draftSavingsPct}
-                  onChange={(e) => {
-                    const v = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-                    setDraftSavingsPct(v);
-                  }}
+                  onValueChange={(n) => setDraftSavingsPct(Math.min(100, Math.max(0, n)))}
                   className="num-tabular min-h-[44px] w-full rounded-xl border px-3 text-sm font-bold"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',

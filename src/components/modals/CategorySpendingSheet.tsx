@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useSheetMotion } from '../common/useSheetMotion';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { CategoryBudgetProgress, Transaction } from '../../types/finance';
 import { formatDayGroupLabel } from '../../engine/date';
@@ -14,21 +15,26 @@ interface CategorySpendingSheetProps {
 }
 
 export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
-  item,
+  item: itemProp,
   onClose,
   onEditCategory,
   onAddExpense,
 }) => {
   const { selectedSummary, todayIso } = useAppStore();
+  // Keep the last category on screen while the sheet slides out
+  const lastItemRef = useRef<CategoryBudgetProgress | null>(itemProp);
+  if (itemProp) lastItemRef.current = itemProp;
+  const item = itemProp ?? lastItemRef.current;
+  const sheet = useSheetMotion(itemProp !== null, onClose);
 
   useEffect(() => {
-    if (!item) return;
+    if (!itemProp) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [item, onClose]);
+  }, [itemProp, onClose]);
 
   const txs = useMemo(() => {
     if (!item || !selectedSummary) return [];
@@ -71,29 +77,31 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
     return groups;
   }, [txs]);
 
-  if (!item || !selectedSummary) return null;
+  if (!sheet.mounted || !item || !selectedSummary) return null;
 
   const spent = item.spent;
   const topMax = topNotes[0]?.total ?? 0;
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cat-spend-title"
-      onClick={onClose}
     >
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[88%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        ref={sheet.panelRef as React.Ref<HTMLDivElement>}
+        className="relative flex max-h-[88%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          ...sheet.panelStyle,
         }}
       >
-        <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-4">
+        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+        <div {...sheet.dragHandleProps} className="flex items-start justify-between gap-3 px-4 pb-3 pt-2">
           <div className="flex min-w-0 items-center gap-3">
             <span
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"

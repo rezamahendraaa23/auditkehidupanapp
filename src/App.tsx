@@ -15,9 +15,12 @@ import { KalenderScreen } from './screens/KalenderScreen';
 import { RiwayatScreen } from './screens/RiwayatScreen';
 import { PengaturanScreen } from './screens/PengaturanScreen';
 import { OnboardingFlow } from './screens/OnboardingFlow';
-import { BrandMark } from './components/icons/Icons';
+import { AppIcon } from './components/icons/Icons';
+import { ToastHost } from './components/common/ToastHost';
+import { ReleaseNotesList } from './components/common/ReleaseNotesList';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
+import { triggerKeyHaptic } from './engine/haptics';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
 import {
@@ -39,9 +42,7 @@ const AppShell: React.FC = () => {
     state,
     loading,
     loadError,
-    toast,
     showToast,
-    dismissToast,
     clearSamplePreview,
   } = useAppStore();
 
@@ -120,14 +121,26 @@ const AppShell: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="app-canvas-bg flex min-h-full flex-col items-center justify-center px-6 py-24 text-center">
-        <BrandMark size={64} />
-        <p className="mt-4 font-display text-base font-semibold">
-          Memuat data lokal Audit Kehidupan...
-        </p>
-        <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-          Membaca catatan transaksi offline dari penyimpanan perangkat.
-        </p>
+      // Skeleton in the shape of Ringkasan, so the first paint already looks like the app
+      <div className="app-canvas-bg" aria-busy="true" aria-label="Memuat data">
+        <div className="relative z-10 mx-auto w-full max-w-[480px] space-y-3.5 px-4 pt-5">
+          <div className="flex items-center justify-between">
+            <div className="skeleton h-8 w-40 rounded-xl" />
+            <div className="skeleton h-10 w-36 rounded-full" />
+          </div>
+          <div className="skeleton h-[148px] w-full rounded-[22px]" />
+          <div className="grid grid-cols-3 gap-2">
+            <div className="skeleton h-16 rounded-2xl" />
+            <div className="skeleton h-16 rounded-2xl" />
+            <div className="skeleton h-16 rounded-2xl" />
+          </div>
+          <div className="skeleton h-[170px] w-full rounded-[22px]" />
+          <div className="space-y-2">
+            <div className="skeleton h-14 w-full rounded-2xl" />
+            <div className="skeleton h-14 w-full rounded-2xl" />
+            <div className="skeleton h-14 w-full rounded-2xl" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -175,72 +188,85 @@ const AppShell: React.FC = () => {
           onOpenSettings={handleOpenSettings}
         />
 
-        {availableUpdate && availableUpdate.downloadUrl && activeTab !== 'pengaturan' && (
+        {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
+        {availableUpdate && availableUpdate.downloadUrl && activeTab === 'ringkasan' && (
           <div className="px-4 pb-3">
-            <div
-              className="overflow-hidden rounded-2xl border text-xs"
-              style={{
-                backgroundColor: 'var(--safe-bg)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--safe-fg)',
-              }}
+            <section
+              aria-label="Pembaruan aplikasi tersedia"
+              className="animate-sheet overflow-hidden rounded-[22px] border"
+              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--safe-fg)' }}
             >
-              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">
-                    {bannerDownloading
-                      ? bannerProgress && bannerProgress.percent >= 0
-                        ? `Mengunduh v${availableUpdate.latestVersion} (${bannerProgress.percent}%)`
-                        : `Mengunduh v${availableUpdate.latestVersion}...`
-                      : `Update v${availableUpdate.latestVersion} tersedia`}
-                  </div>
-                  {bannerDownloading && bannerProgress && bannerProgress.totalBytes > 0 && (
-                    <div className="text-[10.5px] opacity-80">
-                      {(bannerProgress.downloadedBytes / 1024 / 1024).toFixed(1)} MB /{' '}
-                      {(bannerProgress.totalBytes / 1024 / 1024).toFixed(1)} MB
+              <div className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                      style={{ backgroundColor: 'var(--safe-bg)', color: 'var(--safe-fg)' }}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--safe-fg)' }} />
+                      Perlu update · v{availableUpdate.latestVersion}
                     </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={bannerDownloading}
-                    onClick={handleBannerInstallUpdate}
-                    className="pressable rounded-full bg-white px-3 py-1 text-[11px] font-bold text-zinc-950 disabled:opacity-70"
-                  >
-                    {bannerDownloading
-                      ? 'Mengunduh...'
-                      : supportsInAppApkInstall()
-                        ? 'Pasang'
-                        : 'Unduh APK'}
-                  </button>
+                    <h2 className="mt-1.5 font-display text-[15px] font-bold leading-snug">
+                      Ada perbaikan dan fitur baru
+                    </h2>
+                    <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Pasang sekarang supaya aplikasi tetap lancar. Data kamu tetap aman.
+                    </p>
+                  </div>
                   {!bannerDownloading && (
                     <button
                       type="button"
                       onClick={() => setAvailableUpdate(null)}
                       aria-label="Tutup pemberitahuan update"
-                      className="px-1.5 text-xs font-bold"
+                      className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                      style={{ backgroundColor: 'var(--bg-surface-2)' }}
                     >
-                      ×
+                      <AppIcon name="close" size={15} />
                     </button>
                   )}
                 </div>
+
+                {availableUpdate.releaseNotes && (
+                  <ReleaseNotesList markdown={availableUpdate.releaseNotes} limit={3} titlesOnly />
+                )}
+
+                <button
+                  type="button"
+                  disabled={bannerDownloading}
+                  onClick={handleBannerInstallUpdate}
+                  className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-80"
+                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                >
+                  <AppIcon name="download" size={16} />
+                  {bannerDownloading
+                    ? bannerProgress && bannerProgress.percent >= 0
+                      ? `Mengunduh ${bannerProgress.percent}%${
+                          bannerProgress.totalBytes > 0
+                            ? ` · ${(bannerProgress.downloadedBytes / 1024 / 1024).toFixed(1)} / ${(bannerProgress.totalBytes / 1024 / 1024).toFixed(1)} MB`
+                            : ''
+                        }`
+                      : 'Mengunduh...'
+                    : supportsInAppApkInstall()
+                      ? `Pasang update v${availableUpdate.latestVersion}`
+                      : 'Unduh APK'}
+                </button>
               </div>
               {bannerDownloading && (
-                <div className="h-1 w-full bg-black/15">
+                <div className="h-1 w-full" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
                   <div
-                    className="h-full bg-current transition-all duration-150"
+                    className="h-full w-full origin-left transition-transform duration-150"
                     style={{
-                      width: `${
+                      backgroundColor: 'var(--safe-fg)',
+                      transform: `scaleX(${
                         bannerProgress && bannerProgress.percent >= 0
-                          ? Math.min(100, Math.max(4, bannerProgress.percent))
-                          : 35
-                      }%`,
+                          ? Math.min(100, Math.max(4, bannerProgress.percent)) / 100
+                          : 0.35
+                      })`,
                     }}
                   />
                 </div>
               )}
-            </div>
+            </section>
           </div>
         )}
 
@@ -297,7 +323,7 @@ const AppShell: React.FC = () => {
             }}
           >
             <div
-              className="pointer-events-auto flex w-full max-w-[360px] items-center justify-between gap-2 rounded-full border px-4 py-2 shadow-xl backdrop-blur-md"
+              className="pointer-events-auto flex w-full max-w-[360px] items-center justify-between gap-2 rounded-full border px-4 py-2 shadow-xl"
               style={{
                 backgroundColor: 'var(--nav-bg)',
                 borderColor: 'var(--border-strong)',
@@ -322,42 +348,15 @@ const AppShell: React.FC = () => {
         )}
 
         {/* Toast feedback */}
-        {toast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed inset-x-0 top-3 z-50 flex justify-center px-4"
-            style={{ paddingTop: 'var(--safe-top)' }}
-          >
-            <button
-              type="button"
-              onClick={dismissToast}
-              className="animate-sheet max-w-[350px] rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold shadow-2xl"
-              style={{
-                backgroundColor:
-                  toast.tone === 'danger'
-                    ? 'var(--danger-bg)'
-                    : toast.tone === 'success'
-                      ? 'var(--safe-bg)'
-                      : 'var(--bg-surface)',
-                borderColor: 'var(--border-strong)',
-                color:
-                  toast.tone === 'danger'
-                    ? 'var(--danger-fg)'
-                    : toast.tone === 'success'
-                      ? 'var(--safe-fg)'
-                      : 'var(--text-primary)',
-              }}
-            >
-              {toast.text}
-            </button>
-          </div>
-        )}
+        <ToastHost />
 
         {activeTab !== 'pengaturan' && (
           <BottomNav
             activeTab={activeTab}
-            onSelectTab={(tab) => setActiveTab(tab)}
+            onSelectTab={(tab) => {
+              if (tab !== activeTab) triggerKeyHaptic();
+              setActiveTab(tab);
+            }}
             onQuickAdd={() => handleOpenQuickAdd({ type: 'expense' })}
           />
         )}

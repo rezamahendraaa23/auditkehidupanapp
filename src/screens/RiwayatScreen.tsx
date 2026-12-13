@@ -1,4 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { SwipeToDelete } from '../components/common/SwipeToDelete';
+
+// Days rendered at first; more are added as the list end scrolls into view
+const GROUP_PAGE = 25;
 import type { Transaction, TransactionType } from '../types/finance';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
 import { buildPeriodCsv, triggerFileDownload } from '../engine/csv';
@@ -20,9 +24,11 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
   onClearInitialCategoryFilter,
   onOpenQuickAdd,
 }) => {
-  const { state, todayIso, selectedSummary, showToast } = useAppStore();
+  const { state, todayIso, selectedSummary, showToast, deleteTransaction } = useAppStore();
 
   const [query, setQuery] = useState('');
+  // Filtering ~1k rows waits for a typing pause instead of blocking each keystroke
+  const deferredQuery = useDeferredValue(query);
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter);
   const [scope, setScope] = useState<'period' | 'all'>('period');
@@ -53,7 +59,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
   }, [scope, state.transactions, selectedSummary]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return sourceTransactions
       .filter((tx) => {
         if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
@@ -82,7 +88,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
         (a, b) =>
           b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
       );
-  }, [sourceTransactions, typeFilter, categoryFilter, query, categoryMap, goalMap]);
+  }, [sourceTransactions, typeFilter, categoryFilter, deferredQuery, categoryMap, goalMap]);
 
   const grouped = useMemo(() => {
     const groups: Array<{
@@ -104,6 +110,27 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
     }
     return groups;
   }, [filtered]);
+
+  // Render the list in pages: a new filter starts from the first page again
+  const [visibleGroups, setVisibleGroups] = useState(GROUP_PAGE);
+  useEffect(() => {
+    setVisibleGroups(GROUP_PAGE);
+  }, [filtered]);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((en) => en.isIntersecting)) {
+          setVisibleGroups((n) => n + GROUP_PAGE);
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleGroups, grouped.length]);
 
   const activeCategories = useMemo(
     () =>
@@ -309,8 +336,15 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
         />
       ) : (
         <div className="space-y-4">
-          {grouped.map((group) => (
-            <section key={group.date}>
+          {grouped.slice(0, visibleGroups).map((group) => (
+            <section
+              key={group.date}
+              // Off-screen days are not laid out or painted until scrolled near
+              style={{
+                contentVisibility: 'auto',
+                containIntrinsicSize: `auto ${group.items.length * 67 + 30}px`,
+              }}
+            >
               <div className="mb-2 flex items-center justify-between px-0.5 text-xs font-semibold">
                 <span style={{ color: 'var(--text-secondary)' }}>
                   {formatDayGroupLabel(group.date, todayIso)}
@@ -344,8 +378,8 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                       : cat?.name ?? 'Lainnya';
 
                   return (
+                    <SwipeToDelete key={tx.id} onDelete={() => deleteTransaction(tx.id)}>
                     <button
-                      key={tx.id}
                       type="button"
                       onClick={() => onOpenQuickAdd({ editingTransaction: tx })}
                       className="pressable flex min-h-[66px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
@@ -403,11 +437,17 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                         />
                       </div>
                     </button>
+                    </SwipeToDelete>
                   );
                 })}
               </div>
             </section>
           ))}
+          {grouped.length > visibleGroups && (
+            <div ref={moreRef} className="py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              Memuat transaksi lainnya...
+            </div>
+          )}
         </div>
       )}
     </div>

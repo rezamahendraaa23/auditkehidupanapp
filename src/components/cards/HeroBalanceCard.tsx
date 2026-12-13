@@ -11,7 +11,9 @@ interface HeroBalanceCardProps {
   onOpenFlow?: (kind: 'income' | 'expense') => void;
 }
 
-const FLOW_CELL_CLASS = 'pressable block w-full rounded-lg px-2.5 text-left';
+// Flat cells with explicit dividers: a rounded button inside a divide-x grid drew a curved white edge
+const FLOW_CELL_CLASS = 'pressable block w-full px-2.5 text-left focus:outline-none focus-visible:bg-white/10';
+const CELL_DIVIDER: React.CSSProperties = { borderLeft: '1px solid rgba(255,255,255,0.1)' };
 
 // Compact, high-contrast Hero showing Sisa Dana + 3-column Inflow / Outflow / Tabungan strip.
 export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
@@ -28,7 +30,6 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
       : 100;
 
   if (isDark) {
-    const useFullSplit = summary.totalIncome === 0 || remainingRatio >= 54;
     const whiteWidthPct =
       summary.totalIncome === 0 ? 100 : Math.min(92, Math.max(58, remainingRatio));
 
@@ -43,7 +44,6 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
         }}
       >
         {/* Top compact Split-Slab Balance (~92px) */}
-        {useFullSplit ? (
           <div className="relative flex min-h-[90px] items-stretch">
             <div
               className="relative z-10 flex flex-col justify-between px-4 py-3 transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -60,7 +60,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
               </div>
 
               <div className="mt-1 text-[28px] font-bold leading-none tracking-tight text-zinc-950">
-                <PrivacyAmount
+                <PrivacyAmount animate
                   amount={summary.remainingBalance}
                   compact={whiteWidthPct < 74}
                 />
@@ -103,34 +103,10 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
               </button>
             )}
           </div>
-        ) : (
-          <div className="px-4 py-3 text-white">
-            <div className="flex items-center justify-between text-[11px] text-zinc-300">
-              <span>
-                Sisa · {summary.period.remainingDays} hr ke{' '}
-                <strong className="text-white">
-                  {formatShortDateId(summary.period.nextEstimatedPayday)}
-                </strong>
-              </span>
-              <span className="num-tabular rounded-full bg-white/12 px-2 py-0.5 font-bold">
-                {Math.round(remainingRatio)}% sisa
-              </span>
-            </div>
-            <div className="mt-1 text-[28px] font-bold leading-none">
-              <PrivacyAmount amount={summary.remainingBalance} />
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/12">
-              <div
-                className="h-full rounded-full bg-white transition-all duration-500"
-                style={{ width: `${Math.max(4, remainingRatio)}%` }}
-              />
-            </div>
-          </div>
-        )}
 
         {/* Compact 3-column Inflow / Outflow / Tabungan metric bar */}
         <div
-          className="grid grid-cols-3 divide-x border-t px-1 py-2.5"
+          className="grid grid-cols-3 border-t px-1 py-2.5"
           style={{
             borderColor: 'rgba(255,255,255,0.08)',
             backgroundColor: '#0D0D11',
@@ -146,7 +122,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
               Masuk <AppIcon name="chevron-right" size={10} />
             </div>
             <div className="mt-0.5 text-[13px] font-bold text-blue-300">
-              <PrivacyAmount amount={summary.totalIncome} compact />
+              <PrivacyAmount animate amount={summary.totalIncome} compact />
             </div>
           </button>
           <button
@@ -154,19 +130,19 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
             onClick={() => onOpenFlow?.('expense')}
             aria-label="Lihat pengeluaran per kategori"
             className={FLOW_CELL_CLASS}
-            style={{ borderColor: 'rgba(255,255,255,0.08)' }}
+            style={CELL_DIVIDER}
           >
             <div className="flex items-center gap-0.5 text-[10px] font-medium text-zinc-400">
               Keluar <AppIcon name="chevron-right" size={10} />
             </div>
             <div className="mt-0.5 text-[13px] font-bold text-rose-300">
-              <PrivacyAmount amount={summary.totalExpense} compact />
+              <PrivacyAmount animate amount={summary.totalExpense} compact />
             </div>
           </button>
-          <div className="px-2.5" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+          <div className="px-2.5" style={CELL_DIVIDER}>
             <div className="text-[10px] font-medium text-zinc-400">Tabungan</div>
             <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
-              <PrivacyAmount amount={summary.totalSavings} compact />
+              <PrivacyAmount animate amount={summary.totalSavings} compact />
             </div>
           </div>
         </div>
@@ -208,7 +184,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
         </div>
 
         <div className="mt-1 text-[28px] font-bold leading-none">
-          <PrivacyAmount amount={summary.remainingBalance} />
+          <PrivacyAmount animate amount={summary.remainingBalance} />
         </div>
 
         <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/16">
@@ -221,7 +197,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 divide-x divide-white/10 bg-black/22 px-1 py-2.5">
+      <div className="grid grid-cols-3 bg-black/22 px-1 py-2.5">
         <button
           type="button"
           onClick={() => onOpenFlow?.('income')}
@@ -232,7 +208,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
             Masuk <AppIcon name="chevron-right" size={10} />
           </div>
           <div className="mt-0.5 text-[13px] font-bold text-sky-200">
-            <PrivacyAmount amount={summary.totalIncome} compact />
+            <PrivacyAmount animate amount={summary.totalIncome} compact />
           </div>
         </button>
         <button
@@ -240,18 +216,19 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
           onClick={() => onOpenFlow?.('expense')}
           aria-label="Lihat pengeluaran per kategori"
           className={FLOW_CELL_CLASS}
+          style={CELL_DIVIDER}
         >
           <div className="flex items-center gap-0.5 text-[10px] text-slate-300">
             Keluar <AppIcon name="chevron-right" size={10} />
           </div>
           <div className="mt-0.5 text-[13px] font-bold text-rose-200">
-            <PrivacyAmount amount={summary.totalExpense} compact />
+            <PrivacyAmount animate amount={summary.totalExpense} compact />
           </div>
         </button>
-        <div className="px-2.5">
+        <div className="px-2.5" style={CELL_DIVIDER}>
           <div className="text-[10px] text-slate-300">Tabungan</div>
           <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
-            <PrivacyAmount amount={summary.totalSavings} compact />
+            <PrivacyAmount animate amount={summary.totalSavings} compact />
           </div>
         </div>
       </div>

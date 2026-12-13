@@ -55,7 +55,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)' }}
     >
       <div
-        className="pointer-events-auto flex w-full max-w-[388px] items-center justify-between gap-1.5 rounded-full border p-1.5 shadow-2xl backdrop-blur-xl"
+        className="pointer-events-auto flex w-full max-w-[388px] items-center justify-between gap-1.5 rounded-full border p-1.5"
         style={{
           backgroundColor: 'var(--nav-bg)',
           borderColor: 'var(--border-strong)',

@@ -9,6 +9,8 @@ import {
   type AppLogoSearchResult,
 } from '../../engine/appLogoSearch';
 import { ConfirmDialog } from './ConfirmDialog';
+import { NumberField } from '../common/NumberField';
+import { useSheetMotion } from '../common/useSheetMotion';
 
 interface BillEditorModalProps {
   open: boolean;
@@ -144,7 +146,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, confirmDelete, onClose]);
 
-  if (!open) return null;
+  const sheet = useSheetMotion(open, onClose);
+  if (!sheet.mounted) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,23 +182,25 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bill-modal-title"
-      onClick={onClose}
     >
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        ref={sheet.panelRef as never}
+        className="relative flex max-h-[90%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          ...sheet.panelStyle,
         }}
       >
-        <div className="flex items-center justify-between px-4 pb-2 pt-4">
+        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+        <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
           <h2 id="bill-modal-title" className="font-display text-lg font-bold">
             {editingBill ? 'Ubah Tagihan Rutin' : 'Tambah Tagihan Rutin'}
           </h2>
@@ -267,15 +272,11 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               >
                 Nominal (Rp)
               </label>
-              <input
+              <NumberField
                 id="bill-amount"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="Contoh: 66500 atau 89000"
+                onValueChange={(_n, raw) => setAmount(raw)}
+                placeholder="Contoh: 66.500"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',

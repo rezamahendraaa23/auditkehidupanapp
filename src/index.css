@@ -25,7 +25,7 @@ html.dark {
   --text-muted: #8E8E99;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.15);
-  --nav-bg: rgba(16, 16, 20, 0.88);
+  --nav-bg: rgba(16, 16, 20, 0.97);
   --nav-active-bg: #F7F7FA;
   --nav-active-fg: #09090B;
   --fab-bg: #F7F7FA;
@@ -71,7 +71,7 @@ html.light {
   --text-muted: #595F6D;
   --border-subtle: rgba(17, 19, 24, 0.08);
   --border-strong: rgba(17, 19, 24, 0.16);
-  --nav-bg: rgba(255, 255, 255, 0.92);
+  --nav-bg: rgba(255, 255, 255, 0.98);
   --nav-active-bg: #111622;
   --nav-active-fg: #FFFFFF;
   --fab-bg: #111622;
@@ -106,6 +106,18 @@ html.light {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No double-tap-zoom wait on taps, and no rubber-band pull that drags the whole WebView */
+button,
+a,
+[role='tab'] {
+  touch-action: manipulation;
+}
+
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 html,
 body {
   margin: 0;
@@ -133,6 +145,9 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 0;
+  /* Own GPU layer so the fixed wave pattern is not repainted on every scroll frame */
+  transform: translateZ(0);
+  will-change: transform;
   opacity: var(--contour-opacity);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='260' viewBox='0 0 520 260'%3E%3Cg fill='none' stroke='%239A9AA6' stroke-width='1'%3E%3Cpath d='M-40 16 C 45 -6, 135 42, 240 20 C 345 -2, 430 46, 560 16'/%3E%3Cpath d='M-40 34 C 52 12, 140 58, 244 38 C 348 18, 434 62, 560 34'/%3E%3Cpath d='M-40 54 C 58 34, 146 76, 250 58 C 354 40, 440 80, 560 54'/%3E%3Cpath d='M-40 76 C 64 56, 152 96, 256 78 C 360 60, 446 98, 560 76'/%3E%3Cpath d='M-40 100 C 70 80, 158 118, 260 102 C 362 86, 452 120, 560 100'/%3E%3Cpath d='M-40 126 C 66 108, 154 142, 258 128 C 362 114, 448 144, 560 126'/%3E%3Cpath d='M-40 152 C 60 136, 148 168, 252 154 C 356 140, 442 170, 560 152'/%3E%3Cpath d='M-40 180 C 54 162, 142 196, 246 182 C 350 168, 436 198, 560 180'/%3E%3Cpath d='M-40 208 C 48 190, 138 224, 242 210 C 346 196, 432 226, 560 208'/%3E%3Cpath d='M-40 236 C 44 218, 134 252, 238 238 C 342 224, 428 254, 560 236'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 520px 260px;
@@ -148,15 +163,19 @@ body {
   letter-spacing: -0.025em;
 }
 
-/* Privacy mode: the real figure stays in place but is frosted, blur scales with font size */
+/* Privacy mode: the real figure stays in place but is frosted. A transparent glyph fill
+   with a soft text-shadow in the text's own color looks like a blur, but unlike
+   filter: blur it does not give every amount its own compositing layer (hundreds of
+   those made scrolling Riwayat stutter). */
 .privacy-amount {
   display: inline-block;
-  transition: filter 260ms ease, opacity 260ms ease;
+  transition: text-shadow 220ms ease, opacity 220ms ease;
 }
 
 .privacy-amount.is-hidden {
-  filter: blur(0.32em);
-  opacity: 0.85;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 0.38em currentColor;
+  opacity: 0.9;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
@@ -223,6 +242,27 @@ button {
   from { opacity: 0; transform: translate3d(-24px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+/* Undo toast: a bar that runs down while the action is still available */
+@keyframes toastCountdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.toast-countdown {
+  animation-name: toastCountdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* Loading skeleton shimmer */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.skeleton {
+  background-color: var(--bg-surface-2);
+  animation: skeletonPulse 1.2s ease-in-out infinite;
+}
+
 /* "backwards" (not "both"): no transform is left behind once the animation ends, otherwise
    position:fixed modals inside the screen would be positioned relative to this wrapper */
 .animate-tab-right {

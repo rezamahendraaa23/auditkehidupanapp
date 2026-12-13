@@ -12,6 +12,7 @@ import { formatFullDateId, formatRupiah, parseIsoDate } from '../engine/date';
 import { generateId } from '../storage/db';
 import { useAppStore } from '../store/useAppStore';
 import { AppIcon, BrandMark } from '../components/icons/Icons';
+import { NumberField } from '../components/common/NumberField';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
 
 const TOTAL_STEPS = 5;
@@ -628,24 +629,11 @@ export const OnboardingFlow: React.FC = () => {
                     </button>
                   ))}
                   <div className="relative w-[78px] shrink-0">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      max="100"
-                      step="any"
+                    <NumberField
+                      decimal
+                      emptyWhenZero
                       value={savingsTargetPercent}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === '') {
-                          setSavingsTargetPercent(0);
-                          return;
-                        }
-                        const num = Number(raw);
-                        if (!Number.isNaN(num)) {
-                          setSavingsTargetPercent(Math.min(100, Math.max(0, num)));
-                        }
-                      }}
+                      onValueChange={(n) => setSavingsTargetPercent(Math.min(100, Math.max(0, n)))}
                       aria-label="Target tabungan kustom persen"
                       placeholder="%"
                       className="num-tabular min-h-[42px] w-full rounded-xl border pl-2.5 pr-6 text-center text-xs font-bold"
@@ -837,21 +825,18 @@ export const OnboardingFlow: React.FC = () => {
                           </div>
 
                           {cat.budgetType !== 'unlimited' && (
-                            <input
-                              type="number"
-                              inputMode={cat.budgetType === 'percentage' ? 'decimal' : 'numeric'}
-                              step={cat.budgetType === 'percentage' ? 'any' : '1'}
-                              min="0"
-                              value={cat.budgetValue || ''}
-                              onChange={(e) =>
-                                updateExpenseCat(cat.id, {
-                                  budgetValue: Number(e.target.value) || 0,
-                                })
+                            <NumberField
+                              key={cat.budgetType}
+                              decimal={cat.budgetType === 'percentage'}
+                              emptyWhenZero
+                              value={cat.budgetValue}
+                              onValueChange={(n) =>
+                                updateExpenseCat(cat.id, { budgetValue: n })
                               }
                               placeholder={
                                 cat.budgetType === 'percentage'
                                   ? 'Persentase (contoh: 5)'
-                                  : 'Nominal Rp (contoh: 1500000)'
+                                  : 'Nominal Rp (contoh: 1.500.000)'
                               }
                               className="num-tabular min-h-[42px] w-full rounded-xl border px-3 text-xs font-bold"
                               style={{
@@ -978,13 +963,11 @@ export const OnboardingFlow: React.FC = () => {
                 </div>
                 <div className="flex gap-2">
                   {newCatType !== 'unlimited' && (
-                    <input
-                      type="number"
-                      inputMode={newCatType === 'percentage' ? 'decimal' : 'numeric'}
-                      min="0"
-                      step={newCatType === 'percentage' ? 'any' : '1'}
+                    <NumberField
+                      key={newCatType}
+                      decimal={newCatType === 'percentage'}
                       value={newCatValue}
-                      onChange={(e) => setNewCatValue(e.target.value)}
+                      onValueChange={(_n, raw) => setNewCatValue(raw)}
                       placeholder={
                         newCatType === 'percentage' ? 'Persen (misal 5)' : 'Batas Rp'
                       }

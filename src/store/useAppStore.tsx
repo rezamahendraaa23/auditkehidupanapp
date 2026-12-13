@@ -30,7 +30,7 @@ import {
   buildOptInSampleData,
   createEmptyDatabaseState,
 } from '../data/defaults';
-import { toLocalDateIso } from '../engine/date';
+import { formatRupiah, toLocalDateIso } from '../engine/date';
 import { computePaydayPeriods } from '../engine/payday';
 import { computePeriodSummary } from '../engine/budget';
 import {
@@ -62,11 +62,21 @@ export type SyncBannerState =
   | { status: 'offline'; label: string }
   | { status: 'error'; label: string; detail: string };
 
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+
 export interface ToastMessage {
   id: string;
   text: string;
   tone: 'neutral' | 'success' | 'danger';
+  action?: ToastAction;
+  durationMs: number;
 }
+
+const TOAST_MS = 3400;
+const TOAST_WITH_ACTION_MS = 4000;
 
 export interface OnboardingCompletionInput {
   defaultPayday: number;
@@ -95,9 +105,9 @@ interface AppContextValue {
   activeBills: BillPeriodStatus[];
   goalsProgress: GoalProgress[];
   syncState: SyncBannerState;
-  toast: ToastMessage | null;
-  showToast: (text: string, tone?: ToastMessage['tone']) => void;
+  showToast: (text: string, tone?: ToastMessage['tone'], action?: ToastAction) => void;
   dismissToast: () => void;
+  restoreTransaction: (id: string) => void;
 
   // Transaction actions
   saveTransaction: (
@@ -175,6 +185,10 @@ interface AppContextValue {
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+const ToastContext = createContext<{
+  toast: ToastMessage | null;
+  dismissToast: () => void;
+} | null>(null);
 
 function triggerLightHaptic(): void {
   if (Capacitor.isNativePlatform()) {
@@ -200,10 +214,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const todayIso = toLocalDateIso();
 
   const showToast = useCallback(
-    (text: string, tone: ToastMessage['tone'] = 'neutral') => {
+    (text: string, tone: ToastMessage['tone'] = 'neutral', action?: ToastAction) => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
-      setToast({ id: String(Date.now()), text, tone });
-      toastTimer.current = window.setTimeout(() => setToast(null), 3400);
+      const durationMs = action ? TOAST_WITH_ACTION_MS : TOAST_MS;
+      setToast({ id: String(Date.now()), text, tone, action, durationMs });
+      toastTimer.current = window.setTimeout(() => setToast(null), durationMs);
     },
     []
   );
@@ -234,11 +249,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Persist state on every change once hydrated
+  // Persist after changes settle: cloning ~1k transactions into IndexedDB on every
+  // change blocked the main thread right when sheets were animating closed.
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
   useEffect(() => {
     if (!hydratedRef.current) return;
-    saveDatabaseState(state).catch(() => {});
+    const t = window.setTimeout(() => {
+      const write = () => saveDatabaseState(latestStateRef.current).catch(() => {});
+      const ric = (window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }).requestIdleCallback;
+      if (ric) ric(write, { timeout: 1500 });
+      else write();
+    }, 400);
+    return () => window.clearTimeout(t);
   }, [state]);
+
+  // Flush pending changes if the app goes to the background before the debounce fires
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === 'hidden' && hydratedRef.current) {
+        saveDatabaseState(latestStateRef.current).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', flush);
+    return () => document.removeEventListener('visibilitychange', flush);
+  }, []);
 
   // Apply theme to document & Android StatusBar
   useEffect(() => {
@@ -301,11 +338,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       periodSummaries: summaries,
       activePeriodId: computed.activePeriodId,
     };
+    // Only the settings fields the computation reads; theme, privacy or sync timestamps
+    // changing must not recompute every period.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     state.transactions,
     state.categories,
     state.holidays,
-    state.settings,
+    state.settings.defaultPayday,
+    state.settings.paydayHolidayPolicy,
+    state.settings.savingsTargetPercent,
+    state.settings.savingsTargetBase,
     todayIso,
   ]);
 
@@ -401,33 +444,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       triggerLightHaptic();
+      // A new entry can be taken back for a few seconds right from the toast
+      const undoNew: ToastAction | undefined = existingId
+        ? undefined
+        : {
+            label: 'Urungkan',
+            onPress: () => {
+              setDeletedAt(saved.id, new Date().toISOString());
+              showToast('Catatan dibatalkan.', 'neutral');
+            },
+          };
       if (!existingId && input.type === 'income' && isSalaryCategory) {
         // Switch view immediately to the brand-new payday period
         setSelectedPeriodId(`period_${saved.id}`);
-        showToast('Gaji tercatat. Periode gajian baru dimulai dari nol.', 'success');
+        showToast('Gaji tercatat. Periode gajian baru dimulai dari nol.', 'success', undoNew);
+      } else if (existingId) {
+        showToast('Transaksi diperbarui.', 'success');
       } else {
-        showToast(
-          existingId ? 'Transaksi diperbarui.' : 'Transaksi tersimpan.',
-          'success'
-        );
+        const label = input.note.trim() || 'Transaksi';
+        showToast(`${label} ${formatRupiah(input.amount)} tersimpan`, 'success', undoNew);
       }
       return saved;
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [mutateWithDirty, showToast, state.categories]
+  );
+
+  const setDeletedAt = useCallback(
+    (id: string, deletedAt: string | null) => {
+      mutateWithDirty((prev, nowIso) => ({
+        ...prev,
+        transactions: prev.transactions.map((tx) =>
+          tx.id === id ? { ...tx, deletedAt, updatedAt: nowIso } : tx
+        ),
+      }));
+    },
+    [mutateWithDirty]
+  );
+
+  const restoreTransaction = useCallback(
+    (id: string) => {
+      setDeletedAt(id, null);
+      triggerLightHaptic();
+      showToast('Transaksi dikembalikan.', 'success');
+    },
+    [setDeletedAt, showToast]
   );
 
   const deleteTransaction = useCallback(
     (id: string) => {
-      mutateWithDirty((prev, nowIso) => ({
-        ...prev,
-        transactions: prev.transactions.map((tx) =>
-          tx.id === id ? { ...tx, deletedAt: nowIso, updatedAt: nowIso } : tx
-        ),
-      }));
+      setDeletedAt(id, new Date().toISOString());
       triggerLightHaptic();
-      showToast('Transaksi dihapus dan hitungan periode diperbarui.', 'neutral');
+      showToast('Transaksi dihapus.', 'neutral', {
+        label: 'Urungkan',
+        onPress: () => restoreTransaction(id),
+      });
     },
-    [mutateWithDirty, showToast]
+    [setDeletedAt, showToast, restoreTransaction]
   );
 
   const saveCategory = useCallback(
@@ -1249,7 +1322,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { status: 'synced', label: 'Tersinkron' };
   }, [isOnline, isSyncing, state.settings, syncError]);
 
-  const value: AppContextValue = {
+  // Memoized so a toast, a sync flag or any other change that leaves these values alone
+  // does not re-render every screen that reads the store.
+  const value: AppContextValue = useMemo(() => ({
     state,
     loading,
     loadError,
@@ -1262,9 +1337,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeBills,
     goalsProgress,
     syncState,
-    toast,
     showToast,
     dismissToast,
+    restoreTransaction,
     saveTransaction,
     deleteTransaction,
     saveCategory,
@@ -1297,10 +1372,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncPullNow,
     exportLocalJson,
     importLocalJson,
-  };
+  // Every entry is state, a memo or a useCallback, so this list is exactly the deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [
+    state, loading, loadError, todayIso, periodSummaries, selectedPeriodId, selectedSummary,
+    previousSummary, activeBills, goalsProgress, syncState, showToast, dismissToast,
+    restoreTransaction, saveTransaction, deleteTransaction, saveCategory, deleteCategory,
+    toggleCategoryActive, reorderCategories, setDefaultExpenseCategory, saveSavingsGoal,
+    deleteSavingsGoal, saveRecurringBill, deleteRecurringBill, toggleBillPaid, addCustomHoliday,
+    removeHoliday, mergeSyncedHolidays, saveSplitContact, deleteSplitContact, saveSplitBill,
+    deleteSplitBill, toggleSplitBillParticipantPaid, recordMySplitShareAsExpense, updateSettings,
+    toggleTheme, togglePrivacy, completeOnboarding, reopenOnboarding, enableSamplePreview,
+    clearSamplePreview, syncPushNow, syncPullNow, exportLocalJson, importLocalJson,
+  ]);
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const toastValue = useMemo(() => ({ toast, dismissToast }), [toast, dismissToast]);
+
+  return (
+    <ToastContext.Provider value={toastValue}>
+      <AppContext.Provider value={value}>{children}</AppContext.Provider>
+    </ToastContext.Provider>
+  );
 };
+
+/** Current toast, kept out of the main store so showing one does not re-render screens */
+export function useToastState(): { toast: ToastMessage | null; dismissToast: () => void } {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToastState must be used inside AppProvider');
+  return ctx;
+}
 
 export function useAppStore(): AppContextValue {
   const ctx = useContext(AppContext);

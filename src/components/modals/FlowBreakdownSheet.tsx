@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useSheetMotion } from '../common/useSheetMotion';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
@@ -14,20 +15,25 @@ interface FlowBreakdownSheetProps {
 
 // Where this period's money came from (income by source) or went (expense by category)
 export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
-  kind,
+  kind: kindProp,
   onClose,
   onOpenCategoryHistory,
 }) => {
   const { state, selectedSummary } = useAppStore();
+  // Keep showing the last kind while the sheet slides out after kind becomes null
+  const lastKindRef = useRef<FlowKind | null>(kindProp);
+  if (kindProp) lastKindRef.current = kindProp;
+  const kind = kindProp ?? lastKindRef.current;
+  const sheet = useSheetMotion(kindProp !== null, onClose);
 
   useEffect(() => {
-    if (!kind) return;
+    if (!kindProp) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [kind, onClose]);
+  }, [kindProp, onClose]);
 
   const rows = useMemo(() => {
     if (!kind || !selectedSummary) return [];
@@ -49,29 +55,31 @@ export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
       .sort((a, b) => b.total - a.total);
   }, [kind, selectedSummary, state.categories]);
 
-  if (!kind || !selectedSummary) return null;
+  if (!sheet.mounted || !kind || !selectedSummary) return null;
 
   const grandTotal = kind === 'income' ? selectedSummary.totalIncome : selectedSummary.totalExpense;
   const isIncome = kind === 'income';
 
   return (
     <div
-      className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flow-breakdown-title"
-      onClick={onClose}
     >
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="animate-sheet flex max-h-[85%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        ref={sheet.panelRef as React.Ref<HTMLDivElement>}
+        className="relative flex max-h-[85%] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          ...sheet.panelStyle,
         }}
       >
-        <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-4">
+        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+        <div {...sheet.dragHandleProps} className="flex items-start justify-between gap-3 px-4 pb-3 pt-2">
           <div className="min-w-0">
             <h2 id="flow-breakdown-title" className="font-display text-lg font-bold">
               {isIncome ? 'Uang masuk dari' : 'Uang keluar untuk'}
