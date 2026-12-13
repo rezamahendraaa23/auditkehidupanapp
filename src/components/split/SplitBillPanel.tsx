@@ -16,6 +16,10 @@ import {
   scanReceiptScreenshotWithGemini,
   testGeminiApiConnection,
 } from '../../engine/receiptScanner';
+import {
+  scanReceiptWithOnDeviceOcr,
+  supportsNativeReceiptOcr,
+} from '../../engine/receiptOcr';
 import { formatMediumDateId, formatRupiah } from '../../engine/date';
 import { generateId } from '../../storage/db';
 import { useAppStore } from '../../store/useAppStore';
@@ -155,15 +159,21 @@ export const SplitBillPanel: React.FC = () => {
     }
   };
 
+  const nativeOcrAvailable = supportsNativeReceiptOcr();
+
   const handlePickReceipt = () => {
     const key = currentGeminiKey();
-    if (!key) {
+    if (!nativeOcrAvailable && !key) {
       setShowGeminiConfig(true);
-      setScanError('Isi Gemini API Key dulu supaya struk bisa dibaca otomatis.');
+      setScanError(
+        'OCR offline berjalan di aplikasi Android. Untuk preview browser PC, isi Gemini API Key opsional atau gunakan Isi Manual.'
+      );
       return;
     }
-    // Save before Android opens the gallery, which can pause the WebView
-    persistGeminiKey(key);
+    if (key) {
+      // Save before Android opens the gallery, which can pause the WebView
+      persistGeminiKey(key);
+    }
     setScanError(null);
     fileInputRef.current?.click();
   };
@@ -172,12 +182,21 @@ export const SplitBillPanel: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const key = currentGeminiKey();
-    if (!key) return;
 
     setScanBusy(true);
     setScanError(null);
-    const res = await scanReceiptScreenshotWithGemini(file, key);
+
+    let res;
+    if (nativeOcrAvailable) {
+      res = await scanReceiptWithOnDeviceOcr(file);
+    } else {
+      const key = currentGeminiKey();
+      if (!key) {
+        setScanBusy(false);
+        return;
+      }
+      res = await scanReceiptScreenshotWithGemini(file, key);
+    }
     setScanBusy(false);
 
     if (!res.ok || !res.draft) {
@@ -199,6 +218,9 @@ export const SplitBillPanel: React.FC = () => {
       }))
     );
     setShowAddItem(false);
+    if (nativeOcrAvailable) {
+      showToast(res.message, 'success');
+    }
   };
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -446,7 +468,9 @@ export const SplitBillPanel: React.FC = () => {
               <span className="max-w-[260px] text-xs" style={{ color: 'var(--text-muted)' }}>
                 {scanBusy
                   ? 'Menu, diskon, dan total akhir sedang dibaca.'
-                  : 'Harga tiap menu langsung dihitung setelah diskon.'}
+                  : nativeOcrAvailable
+                    ? 'Dibaca langsung di HP lewat OCR offline tanpa API Key.'
+                    : 'Harga tiap menu langsung dihitung setelah diskon.'}
               </span>
             </button>
 
@@ -469,16 +493,25 @@ export const SplitBillPanel: React.FC = () => {
               >
                 Isi manual
               </button>
-              <button
-                type="button"
-                onClick={() => setShowGeminiConfig((v) => !v)}
-                className="truncate font-semibold"
-                style={{ color: savedGeminiKey ? 'var(--safe-fg)' : 'var(--warn-fg)' }}
-              >
-                {savedGeminiKey
-                  ? `AI aktif (${maskApiKeyPreview(savedGeminiKey)})`
-                  : 'Atur API Key dulu'}
-              </button>
+              {nativeOcrAvailable ? (
+                <span
+                  className="truncate font-semibold"
+                  style={{ color: 'var(--safe-fg)' }}
+                >
+                  OCR Offline aktif · Tanpa API Key
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowGeminiConfig((v) => !v)}
+                  className="truncate font-semibold"
+                  style={{ color: savedGeminiKey ? 'var(--safe-fg)' : 'var(--text-muted)' }}
+                >
+                  {savedGeminiKey
+                    ? `Gemini aktif (${maskApiKeyPreview(savedGeminiKey)})`
+                    : 'Gemini AI (opsional web)'}
+                </button>
+              )}
             </div>
 
             {showGeminiConfig && geminiConfig}
