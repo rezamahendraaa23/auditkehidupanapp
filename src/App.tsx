@@ -103,11 +103,13 @@ const AppShell: React.FC = () => {
   } | null>(null);
   const suppressTabClickRef = useRef(false);
 
+  // Written on the nav pill itself: a custom property set higher up is inherited by the
+  // whole app, and every finger move then restyled every element on the page.
   const syncPagerProgress = (progress: number, animate: boolean) => {
-    const shell = shellRef.current;
-    if (!shell) return;
-    shell.style.setProperty('--pager-progress', String(progress));
-    shell.style.setProperty('--pager-pill-transition', animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none');
+    const pill = shellRef.current?.querySelector<HTMLElement>('[data-pager-pill]');
+    if (!pill) return;
+    pill.style.setProperty('--pager-progress', String(progress));
+    pill.style.setProperty('--pager-pill-transition', animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none');
   };
 
   useLayoutEffect(() => {
@@ -149,6 +151,9 @@ const AppShell: React.FC = () => {
       if (Math.abs(dx) > Math.abs(dy) * 1.35) {
         s.axis = 'x';
         suppressTabClickRef.current = true;
+        scrollByTabRef.current[activeTab] = window.scrollY;
+        alignInactiveTabs(window.scrollY);
+        if (warmIdx !== activeMainIdx) setWarmIdx(activeMainIdx);
       } else {
         s.axis = 'y';
         tabSwipeRef.current = null;
@@ -207,20 +212,74 @@ const AppShell: React.FC = () => {
   // Kept tabs share the window scroll, so each tab's position is saved and restored
   const scrollByTabRef = useRef<Partial<Record<NavTab, number>>>({});
   const lastTabRef = useRef<NavTab>(activeTab);
+  const tabBoxRefs = useRef<Partial<Record<NavTab, HTMLDivElement | null>>>({});
+  const tabInnerRefs = useRef<Partial<Record<NavTab, HTMLDivElement | null>>>({});
+
+  // Side tabs are clipped to one screen at the top of the track. Shift each one so the
+  // part on screen is what it showed when last open, level with the active tab, so a
+  // swipe never peeks at an empty area when the active tab is scrolled down.
+  const alignInactiveTabs = (scrollY: number) => {
+    const main = mainRef.current;
+    if (!main) return;
+    const trackTop = main.getBoundingClientRect().top + scrollY;
+    const shownTop = Math.max(0, scrollY - trackTop);
+    for (const tab of SWIPE_TABS) {
+      const box = tabBoxRefs.current[tab];
+      const inner = tabInnerRefs.current[tab];
+      if (!box || !inner) continue;
+      if (tab === activeTab) {
+        box.style.transform = '';
+        inner.style.transform = '';
+        continue;
+      }
+      const ownTop = Math.max(0, (scrollByTabRef.current[tab] ?? 0) - trackTop);
+      box.style.transform = shownTop ? `translate3d(0, ${shownTop}px, 0)` : '';
+      inner.style.transform = ownTop ? `translate3d(0, ${-ownTop}px, 0)` : '';
+    }
+  };
+
   useLayoutEffect(() => {
     const prev = lastTabRef.current;
     if (prev === activeTab) return;
     scrollByTabRef.current[prev] = window.scrollY;
     lastTabRef.current = activeTab;
-    window.scrollTo(0, scrollByTabRef.current[activeTab] ?? 0);
+    const nextScroll = scrollByTabRef.current[activeTab] ?? 0;
+    window.scrollTo(0, nextScroll);
+    alignInactiveTabs(nextScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
+
+  // Side tabs are shown (so a swipe peeks at real content) only once a swipe has settled
+  // and the app is idle: revealing them mid-animation made the slide stutter.
+  const [warmIdx, setWarmIdx] = useState(-1);
+  useEffect(() => {
+    if (activeTab === 'pengaturan' || quickAddOpen) return;
+    let idle = 0;
+    const ric = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    });
+    const t = window.setTimeout(() => {
+      if (ric.requestIdleCallback) idle = ric.requestIdleCallback(() => setWarmIdx(activeMainIdx), { timeout: 800 });
+      else setWarmIdx(activeMainIdx);
+    }, 420);
+    return () => {
+      window.clearTimeout(t);
+      if (idle && ric.cancelIdleCallback) ric.cancelIdleCallback(idle);
+    };
+  }, [activeTab, activeMainIdx, quickAddOpen]);
 
   const renderPagerTab = (tab: NavTab, screen: React.ReactNode) => {
     const isActive = activeTab === tab;
     const isMounted = visitedTabsRef.current.has(tab);
+    const isWarmSide =
+      warmIdx === activeMainIdx && Math.abs(SWIPE_TABS.indexOf(tab) - activeMainIdx) === 1;
     return (
       <div
         key={tab}
+        ref={(el) => {
+          tabBoxRefs.current[tab] = el;
+        }}
         aria-hidden={!isActive}
         className="w-full shrink-0"
         style={
@@ -229,9 +288,15 @@ const AppShell: React.FC = () => {
             : { maxHeight: '100dvh', overflow: 'hidden', pointerEvents: 'none' }
         }
       >
-        {isMounted ? (
-          <Activity mode={isActive ? 'visible' : 'hidden'}>{screen}</Activity>
-        ) : null}
+        <div
+          ref={(el) => {
+            tabInnerRefs.current[tab] = el;
+          }}
+        >
+          {isMounted ? (
+            <Activity mode={isActive || isWarmSide ? 'visible' : 'hidden'}>{screen}</Activity>
+          ) : null}
+        </div>
       </div>
     );
   };
@@ -287,6 +352,9 @@ const AppShell: React.FC = () => {
   const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
     setQuickAddOpen(true);
+    // Side tabs go back to hidden while the sheet is up: hidden tabs take the save's
+    // re-render at idle priority instead of in the same frame as the sheet closing
+    setWarmIdx(-1);
   };
 
   const handleOpenSettings = () => {
@@ -359,7 +427,6 @@ const AppShell: React.FC = () => {
     <div
       ref={shellRef}
       className="app-canvas-bg"
-      style={{ '--pager-progress': String(activeMainIdx) } as React.CSSProperties}
     >
       <div className="relative z-10 mx-auto min-h-dvh w-full max-w-[480px]">
         <AppHeader

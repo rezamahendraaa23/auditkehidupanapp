@@ -156,7 +156,7 @@ export const SpendingTrendChart: React.FC<SpendingTrendChartProps> = ({
 
         {/* Inline chart labels matching Reference 4 */}
         <div className="pointer-events-none absolute inset-x-4 bottom-2.5 flex items-center justify-between text-[11px] font-bold">
-          <span className="rounded-md bg-black/35 px-2 py-0.5 text-white backdrop-blur-xs">
+          <span className="rounded-md bg-black/55 px-2 py-0.5 text-white">
             {currMonthTag} (kini)
           </span>
           {previous && (

@@ -64,9 +64,3 @@ export function rollAmount(
 export function stopRoll(node: Text, finalText: string): void {
   if (jobs.delete(node)) node.nodeValue = finalText;
 }
-
-/** Only amounts the user can see right now are worth animating */
-export function isInViewport(el: Element): boolean {
-  const r = el.getBoundingClientRect();
-  return r.bottom > 0 && r.top < window.innerHeight && r.width > 0;
-}

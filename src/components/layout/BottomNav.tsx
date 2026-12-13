@@ -106,8 +106,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           style={{
             backgroundColor: 'var(--nav-bg)',
             borderColor: 'var(--border-strong)',
-            backdropFilter: 'blur(20px) saturate(160%)',
-            WebkitBackdropFilter: 'blur(20px) saturate(160%)',
             boxShadow: 'var(--nav-dock-shadow)',
             touchAction: 'none',
           }}
@@ -115,6 +113,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {activeIdx >= 0 && (
             <div
               aria-hidden="true"
+              data-pager-pill=""
               className="pointer-events-none absolute bottom-1.5 left-1.5 top-1.5 rounded-full border will-change-transform"
               style={{
                 width: 'calc((100% - 12px) / 4)',
