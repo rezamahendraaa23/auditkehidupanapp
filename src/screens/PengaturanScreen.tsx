@@ -2060,7 +2060,52 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             )}
           </section>
 
-          {/* Collapsible 1-Click Auto-Install Apps Script (Clasp-like via Google API) */}
+          {/* Primary 1-Click Template Copy Setup (Fastest, 0 copy-paste) */}
+          <section
+            className="overflow-hidden rounded-[22px] border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowAppsScriptGuide((v) => !v)}
+              aria-expanded={showAppsScriptGuide}
+              className="flex min-h-[54px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
+            >
+              <div>
+                <div className="font-display text-sm font-bold">
+                  Pasang Google Sheet &amp; Dashboard (1-Klik Template)
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Duplikasi langsung Sheet + Code.gs + Dashboard tanpa copy-paste kode
+                </div>
+              </div>
+              <span
+                className="transition-transform duration-200"
+                style={{
+                  transform: showAppsScriptGuide ? 'rotate(180deg)' : 'rotate(0deg)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <AppIcon name="chevron-down" size={16} />
+              </span>
+            </button>
+            {showAppsScriptGuide && (
+              <div
+                className="border-t p-3.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <AppsScriptGuidePanel
+                  compact
+                  onNotice={(msg) => showToast(msg, 'success')}
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Optional Advanced Clasp API Installer (For Developer / Auto-Update Push) */}
           <section
             className="overflow-hidden rounded-[22px] border"
             style={{
@@ -2072,14 +2117,14 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               type="button"
               onClick={() => setShowClaspInstaller((v) => !v)}
               aria-expanded={showClaspInstaller}
-              className="flex min-h-[54px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
+              className="flex min-h-[52px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
             >
               <div>
                 <div className="font-display text-sm font-bold">
-                  Install Otomatis Apps Script (Ala Clasp)
+                  Mode Lanjutan: Auto-Deploy via API (Ala Clasp)
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Buat Google Sheet, unggah Code.gs &amp; Dashboard, lalu deploy Web App 1 klik
+                  Opsional: login OAuth Google Cloud untuk 1-klik push update script
                 </div>
               </div>
               <span
@@ -2104,51 +2149,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     updateSettings({ syncEndpointUrl: webAppUrl }, false);
                   }}
                   onNotice={(msg, tone) => showToast(msg, tone ?? 'success')}
-                />
-              </div>
-            )}
-          </section>
-
-          {/* Collapsible Apps Script Download & Setup Tutorial */}
-          <section
-            className="overflow-hidden rounded-[22px] border"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowAppsScriptGuide((v) => !v)}
-              aria-expanded={showAppsScriptGuide}
-              className="flex min-h-[52px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
-            >
-              <div>
-                <div className="font-display text-sm font-bold">
-                  Unduh Apps Script & Tutorial Pasang
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Code.gs + Dashboard.html dengan tombol otomatis Build & Create Key
-                </div>
-              </div>
-              <span
-                className="transition-transform duration-200"
-                style={{
-                  transform: showAppsScriptGuide ? 'rotate(180deg)' : 'rotate(0deg)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <AppIcon name="chevron-down" size={16} />
-              </span>
-            </button>
-            {showAppsScriptGuide && (
-              <div
-                className="border-t p-3.5"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <AppsScriptGuidePanel
-                  compact
-                  onNotice={(msg) => showToast(msg, 'success')}
                 />
               </div>
             )}

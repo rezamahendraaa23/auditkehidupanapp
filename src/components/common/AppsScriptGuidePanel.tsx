@@ -4,36 +4,29 @@ import dashboardHtmlRaw from '../../../apps-script/Dashboard.html?raw';
 import { triggerFileDownload } from '../../engine/csv';
 import { AppIcon } from '../icons/Icons';
 
+export const MASTER_SHEET_ID = '1eWQ8m_avpPfQsSwhZl4KFW5zrz8GPBckKrRjfGv3q4M';
+export const MASTER_SHEET_COPY_URL = `https://docs.google.com/spreadsheets/d/${MASTER_SHEET_ID}/copy`;
+
 interface AppsScriptGuidePanelProps {
   compact?: boolean;
   onNotice?: (text: string) => void;
 }
 
-const INSTALL_STEPS = [
+const FAST_INSTALL_STEPS = [
   {
     step: '1',
-    title: 'Buat Google Spreadsheet Baru',
-    body: 'Buka Google Drive, buat Spreadsheet kosong (misal beri nama "Cadangan Audit Kehidupan"), lalu klik menu Ekstensi -> Apps Script.',
+    title: 'Klik "Buat Salinan Sheet + Script"',
+    body: 'Tekan tombol di atas lalu pilih "Buat salinan" di Google Drive. Google Sheet beserta Code.gs & Dashboard.html langsung tersalin ke Drive pribadimu tanpa perlu copy-paste kode.',
   },
   {
     step: '2',
-    title: 'Tempel Code.gs & Dashboard.html',
-    body: 'Hapus isi bawaan Code.gs lalu tempel kode Code.gs yang kamu unduh atau salin di atas. Kemudian klik ikon "+" di sebelah Files -> pilih HTML -> beri nama persis "Dashboard" -> tempel isi Dashboard.html lalu simpan (Ctrl+S).',
+    title: 'Deploy Web App (1x saja)',
+    body: 'Di Google Sheet hasil salinan, buka menu Ekstensi -> Apps Script -> klik Deploy -> New deployment -> pilih jenis Web app (Execute as: Me, Who has access: Anyone) -> klik Deploy lalu izinkan akses.',
   },
   {
     step: '3',
-    title: 'Deploy Web App',
-    body: 'Klik Deploy -> New deployment -> pilih jenis Web app (Execute as: Me, Who has access: Anyone) -> klik Deploy, izinkan akses Sheet, lalu buka URL Web App tersebut di browser.',
-  },
-  {
-    step: '4',
-    title: 'Klik "Build Sheet & Create SYNC_KEY" di Dashboard',
-    body: 'Saat Dashboard Web terbuka pertama kali, langsung muncul tombol otomatis "Build Sheet & Create SYNC_KEY Otomatis". Klik 1 kali untuk membuat 8 tab Sheet dan menghasilkan SYNC_KEY tanpa perlu masuk Project Settings.',
-  },
-  {
-    step: '5',
-    title: 'Salin URL & SYNC_KEY ke Aplikasi HP',
-    body: 'Tekan tombol Salin di Dashboard Web lalu tempel URL Web App dan SYNC_KEY ke kolom koneksi di aplikasi ini. Data kamu tetap 100% offline di HP dan aman dari duplikasi saat dicadangkan berulang kali.',
+    title: 'Klik "Build Sheet & Create SYNC_KEY"',
+    body: 'Buka URL Web App yang muncul -> klik 1 tombol "Build Sheet & Create SYNC_KEY Otomatis" -> salin URL & SYNC_KEY ke kolom koneksi di aplikasi ini. Selesai!',
   },
 ];
 
@@ -42,6 +35,7 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
   onNotice,
 }) => {
   const [openStep, setOpenStep] = useState<string | null>(compact ? null : '1');
+  const [showManualFiles, setShowManualFiles] = useState(false);
   const [copiedFile, setCopiedFile] = useState<'code' | 'dash' | null>(null);
 
   const handleDownloadCode = () => {
@@ -74,7 +68,6 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
       );
       window.setTimeout(() => setCopiedFile(null), 2400);
     } catch {
-      // Fallback to direct download if clipboard permission denied in WebView
       if (kind === 'code') handleDownloadCode();
       else handleDownloadDashboard();
     }
@@ -82,74 +75,36 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* 1-Tap Download & Copy Bundle for Code.gs + Dashboard.html */}
+      {/* Primary 1-Click Template Copy Card (Zero copy-paste, Zero Google Cloud Console) */}
       <div
-        className="rounded-2xl border p-3.5"
+        className="space-y-2.5 rounded-2xl border p-3.5"
         style={{
           backgroundColor: 'var(--bg-canvas)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="text-xs font-bold">
-          Unduh Paket Google Apps Script (Offline Siap Pakai)
-        </div>
-        <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          Termasuk API sinkronisasi anti-duplikat (Code.gs) dan Dashboard Web interaktif (Dashboard.html).
-        </p>
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadCode}
-            className="pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-            style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-          >
-            <AppIcon name="download" size={14} />
-            <span>Download Code.gs</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDownloadDashboard}
-            className="pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
-            style={{
-              backgroundColor: 'var(--bg-surface-2)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <AppIcon name="download" size={14} />
-            <span>Dashboard.html</span>
-          </button>
+        <div>
+          <div className="text-xs font-bold">
+            Pasang Cepat via Template 1-Klik (~30 Detik)
+          </div>
+          <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            Langsung duplikasi Google Sheet + Code.gs + Dashboard.html ke Google Drive pribadimu tanpa copy-paste kode dan tanpa Google Cloud Console.
+          </p>
         </div>
 
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => handleCopy('code')}
-            className="pressable min-h-[36px] rounded-xl border px-2 text-[11px] font-semibold"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: copiedFile === 'code' ? 'var(--safe-fg)' : 'var(--text-secondary)',
-            }}
-          >
-            {copiedFile === 'code' ? 'Code.gs Tersalin' : 'Salin Code.gs'}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCopy('dash')}
-            className="pressable min-h-[36px] rounded-xl border px-2 text-[11px] font-semibold"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: copiedFile === 'dash' ? 'var(--safe-fg)' : 'var(--text-secondary)',
-            }}
-          >
-            {copiedFile === 'dash' ? 'Dashboard.html Tersalin' : 'Salin Dashboard.html'}
-          </button>
-        </div>
+        <a
+          href={MASTER_SHEET_COPY_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold"
+          style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+        >
+          <AppIcon name="copy" size={15} />
+          <span>Buat Salinan Sheet + Script Otomatis</span>
+        </a>
       </div>
 
-      {/* Interactive Step-by-Step Setup Tutorial */}
+      {/* Ultra-short 3-Step Setup Guide */}
       <div
         className="overflow-hidden rounded-2xl border"
         style={{
@@ -161,10 +116,10 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
           className="border-b px-3.5 py-2.5 text-xs font-bold"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          Tutorial Instalasi & Konfigurasi (5 Langkah)
+          Cara Pasang Singkat (3 Langkah)
         </div>
         <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-          {INSTALL_STEPS.map((item) => {
+          {FAST_INSTALL_STEPS.map((item) => {
             const isOpen = openStep === item.step;
             return (
               <div key={item.step} style={{ borderColor: 'var(--border-subtle)' }}>
@@ -216,6 +171,103 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Collapsible Manual Download / Copy Fallback */}
+      <div
+        className="overflow-hidden rounded-2xl border"
+        style={{
+          backgroundColor: 'var(--bg-canvas)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setShowManualFiles((v) => !v)}
+          aria-expanded={showManualFiles}
+          className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[11.5px] font-semibold"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <span>Opsi Manual (Unduh / Salin Code.gs &amp; Dashboard.html)</span>
+          <span
+            className="transition-transform duration-200"
+            style={{
+              transform: showManualFiles ? 'rotate(180deg)' : 'rotate(0deg)',
+            }}
+          >
+            <AppIcon name="chevron-down" size={14} />
+          </span>
+        </button>
+
+        {showManualFiles && (
+          <div
+            className="space-y-2 border-t p-3"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadCode}
+                className="pressable flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <AppIcon name="download" size={14} />
+                <span>Code.gs</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadDashboard}
+                className="pressable flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
+                style={{
+                  backgroundColor: 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <AppIcon name="download" size={14} />
+                <span>Dashboard.html</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopy('code')}
+                className="pressable min-h-[36px] rounded-xl border px-2 text-[11px] font-semibold"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color:
+                    copiedFile === 'code'
+                      ? 'var(--safe-fg)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                {copiedFile === 'code' ? 'Code.gs Tersalin' : 'Salin Code.gs'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopy('dash')}
+                className="pressable min-h-[36px] rounded-xl border px-2 text-[11px] font-semibold"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color:
+                    copiedFile === 'dash'
+                      ? 'var(--safe-fg)'
+                      : 'var(--text-secondary)',
+                }}
+              >
+                {copiedFile === 'dash'
+                  ? 'Dashboard.html Tersalin'
+                  : 'Salin Dashboard.html'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
