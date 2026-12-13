@@ -480,25 +480,22 @@ export function buildReceiptShareMessage(params: {
 }): string {
   const { title, date, receipt, paymentNote } = params;
   const out: string[] = [];
-  out.push(`*${title || 'Pesanan Bersama'}* (${formatMediumDateId(date)})`);
-  const notes: string[] = [];
-  if (receipt.totalSaving > 0) notes.push('sudah dipotong diskon');
-  if (receipt.sharedNames.length > 0) notes.push(`sudah termasuk ${receipt.sharedNames.join(', ').toLowerCase()}`);
-  out.push(notes.length > 0 ? `Harga per menu ${notes.join(' dan ')}:` : 'Harga per menu:');
+  out.push(`*${title || 'Split Bill'}* (${formatMediumDateId(date)})`);
+  out.push(
+    receipt.totalSaving > 0
+      ? 'Harga satuan setelah diskon:'
+      : 'Harga satuan:'
+  );
   out.push('');
   for (const l of receipt.lines) {
     out.push(
       l.item.qty > 1
-        ? `- ${l.item.qty}x ${l.item.name}: *${formatRupiah(l.unitFinal)}*/pcs (${formatRupiah(l.finalTotal)})`
-        : `- ${l.item.name}: *${formatRupiah(l.finalTotal)}*`
+        ? `- ${l.item.name}: *${formatRupiah(l.unitFinal)}* /pcs`
+        : `- ${l.item.name}: *${formatRupiah(l.unitFinal)}*`
     );
   }
-  out.push('');
-  out.push(`Total dibayar: *${formatRupiah(receipt.finalPaidAmount)}*`);
-  if (receipt.totalSaving > 0) {
-    out.push(`Hemat diskon: ${formatRupiah(receipt.totalSaving)}`);
-  }
   if (paymentNote?.trim()) {
+    out.push('');
     out.push(`Transfer ke: ${paymentNote.trim()}`);
   }
   return out.join('\n');

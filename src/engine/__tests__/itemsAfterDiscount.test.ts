@@ -66,7 +66,7 @@ describe('computeItemsAfterDiscount', () => {
     expect(sum(r.lines.map((l) => l.finalTotal))).toBe(112000);
   });
 
-  it('share message has unit prices, folds fees, and the paid total', () => {
+  it('share message is a clean per-unit list without fee clutter', () => {
     const r = computeItemsAfterDiscount(items, 90200);
     const msg = buildReceiptShareMessage({
       title: 'Kopi Kenangan',
@@ -74,11 +74,12 @@ describe('computeItemsAfterDiscount', () => {
       receipt: r,
       paymentNote: 'BCA 123',
     });
-    expect(msg).toContain('2x Kopi Mantan');
+    expect(msg).toContain('Harga satuan setelah diskon:');
+    expect(msg).toContain('- Kopi Mantan:');
     expect(msg).toContain('/pcs');
-    expect(msg).toContain('sudah termasuk take away, biaya layanan');
+    expect(msg).toContain('- Roti Coklat:');
     expect(msg).not.toContain('- Take Away');
-    expect(msg).toContain('Rp90.200');
+    expect(msg).not.toContain('Total dibayar');
     expect(msg).toContain('Transfer ke: BCA 123');
   });
 });
