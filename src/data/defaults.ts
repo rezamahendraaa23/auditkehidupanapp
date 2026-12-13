@@ -239,6 +239,8 @@ export const DEFAULT_CATEGORIES: Category[] = [
   },
 ];
 
+export const DEFAULT_HOME_DECK_CARDS = ['savings', 'bills', 'top_expense'];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   privacyHidden: false,
@@ -249,6 +251,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   savingsTargetPercent: 20,
   savingsTargetBase: 'all_income',
   defaultExpenseCategoryId: 'cat_konsumsi',
+  homeDeckCards: [...DEFAULT_HOME_DECK_CARDS],
   quickNotes: ['Makan siang', 'Kopi', 'Sarapan', 'Bensin', 'Parkir', 'Belanja harian'],
   syncEndpointUrl: '',
   syncKey: '',

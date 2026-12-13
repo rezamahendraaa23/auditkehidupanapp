@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 import { FlowBreakdownSheet, type FlowKind } from '../components/modals/FlowBreakdownSheet';
+import { HomeDeckEditorModal } from '../components/modals/HomeDeckEditorModal';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
+import { DEFAULT_HOME_DECK_CARDS } from '../data/defaults';
 import { generateAuditRecommendations } from '../engine/recommendations';
-import { formatShortDateId } from '../engine/date';
+import { formatRupiah, formatShortDateId } from '../engine/date';
 import { useAppStore } from '../store/useAppStore';
 import { HeroBalanceCard } from '../components/cards/HeroBalanceCard';
 import {
@@ -41,6 +43,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     enableSamplePreview,
   } = useAppStore();
   const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
+  const [deckEditorOpen, setDeckEditorOpen] = useState(false);
 
   const recommendations = useMemo(() => {
     if (!selectedSummary) return [];
@@ -54,119 +57,282 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
 
   const deckItems: DeckCardItem[] = useMemo(() => {
     if (!selectedSummary) return [];
-    const cards: DeckCardItem[] = [];
 
-    // Card 1: Primary Savings Goal or Period Savings Progress
-    const topGoal = goalsProgress[0];
-    if (topGoal) {
-      cards.push({
-        id: `deck_goal_${topGoal.goal.id}`,
-        eyebrow: 'Target Tabungan',
-        title: topGoal.goal.name,
-        subtitle: `Terkumpul dari target Rp${topGoal.goal.targetAmount.toLocaleString('id-ID')}`,
-        amount: topGoal.totalSaved,
-        progressPercent: topGoal.percent,
-        rightTopBadge: `${Math.round(topGoal.percent)}%`,
-        rightBottomText:
-          topGoal.remaining > 0
-            ? `Sisa Rp${topGoal.remaining.toLocaleString('id-ID')}`
-            : 'Target tercapai',
-        gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
-        textColor: '#FFFFFF',
-        icon: topGoal.goal.icon,
-        actionLabel: '+ Setor',
-        onAction: () =>
-          onOpenQuickAdd({ type: 'saving', goalId: topGoal.goal.id }),
-      });
-    } else {
-      cards.push({
-        id: 'deck_savings_period',
-        eyebrow: 'Tabungan Periode',
-        title: `Target ${state.settings.savingsTargetPercent}% Pemasukan`,
-        subtitle:
-          selectedSummary.savingsGapAmount > 0
-            ? `Kurang Rp${selectedSummary.savingsGapAmount.toLocaleString('id-ID')} lagi`
-            : 'Target tabungan periode terpenuhi',
-        amount: selectedSummary.totalSavings,
-        progressPercent:
-          state.settings.savingsTargetPercent > 0
-            ? (selectedSummary.savingsRatePercent / state.settings.savingsTargetPercent) * 100
-            : 0,
-        rightTopBadge: `${selectedSummary.savingsRatePercent.toFixed(1).replace('.', ',')}%`,
-        rightBottomText: `Target ${state.settings.savingsTargetPercent}%`,
-        gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
-        textColor: '#FFFFFF',
-        icon: 'saving',
-        actionLabel: '+ Setor',
-        onAction: () => onOpenQuickAdd({ type: 'saving' }),
-      });
-    }
+    const colorGradients: Record<string, string> = {
+      '#157A4C': 'linear-gradient(180deg, #178753 0%, #116840 100%)',
+      '#B82535': 'linear-gradient(180deg, #C72839 0%, #9E1B29 100%)',
+      '#1958B8': 'linear-gradient(180deg, #1C63CC 0%, #144CA0 100%)',
+      '#B34B1D': 'linear-gradient(180deg, #C45221 0%, #9A3B14 100%)',
+      '#0F6E7A': 'linear-gradient(180deg, #117E8C 0%, #0B5D68 100%)',
+      '#8F2D5E': 'linear-gradient(180deg, #9C3267 0%, #7A234F 100%)',
+      '#2B2E38': 'linear-gradient(180deg, #323642 0%, #232630 100%)',
+    };
 
-    // Card 2: Upcoming Recurring Bills Summary
-    const unpaidBills = activeBills.filter((b) => !b.isPaid);
-    const unpaidSum = unpaidBills.reduce((s, b) => s + b.bill.amount, 0);
-    const nextBill = unpaidBills[0];
-    cards.push({
-      id: 'deck_bills',
-      eyebrow: 'Tagihan Periode',
-      title: nextBill ? nextBill.bill.name : 'Semua Tagihan Lunas',
-      subtitle: nextBill
-        ? `${unpaidBills.length} tagihan belum lunas · Jatuh tempo ${formatShortDateId(nextBill.dueDate)}`
-        : 'Tidak ada tagihan rutin tertunda pada periode ini',
-      amount: unpaidSum,
-      rightTopBadge: nextBill
-        ? nextBill.daysUntilDue < 0
-          ? `Lewat ${Math.abs(nextBill.daysUntilDue)} hr`
-          : `${nextBill.daysUntilDue} hari lagi`
-        : 'Beres',
-      gradient: 'linear-gradient(180deg, #1C62CC 0%, #134BA0 100%)',
-      textColor: '#FFFFFF',
-      icon: 'bill',
-      actionLabel: 'Kelola',
-      onAction: () => onNavigateBudget('tagihan'),
-    });
+    const buildCardById = (slotId: string): DeckCardItem | null => {
+      if (slotId === 'savings') {
+        const topGoal = goalsProgress[0];
+        if (topGoal) {
+          return {
+            id: `deck_goal_${topGoal.goal.id}`,
+            eyebrow: 'Target Tabungan',
+            title: topGoal.goal.name,
+            subtitle: `Terkumpul dari target Rp${topGoal.goal.targetAmount.toLocaleString('id-ID')}`,
+            amount: topGoal.totalSaved,
+            progressPercent: topGoal.percent,
+            rightTopBadge: `${Math.round(topGoal.percent)}%`,
+            rightBottomText:
+              topGoal.remaining > 0
+                ? `Sisa Rp${topGoal.remaining.toLocaleString('id-ID')}`
+                : 'Target tercapai',
+            gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
+            textColor: '#FFFFFF',
+            icon: topGoal.goal.icon,
+            actionLabel: '+ Setor',
+            onAction: () =>
+              onOpenQuickAdd({ type: 'saving', goalId: topGoal.goal.id }),
+          };
+        }
+        return {
+          id: 'deck_savings_period',
+          eyebrow: 'Tabungan Periode',
+          title: `Target ${state.settings.savingsTargetPercent}% Pemasukan`,
+          subtitle:
+            selectedSummary.savingsGapAmount > 0
+              ? `Kurang Rp${selectedSummary.savingsGapAmount.toLocaleString('id-ID')} lagi`
+              : 'Target tabungan periode terpenuhi',
+          amount: selectedSummary.totalSavings,
+          progressPercent:
+            state.settings.savingsTargetPercent > 0
+              ? (selectedSummary.savingsRatePercent / state.settings.savingsTargetPercent) * 100
+              : 0,
+          rightTopBadge: `${selectedSummary.savingsRatePercent.toFixed(1).replace('.', ',')}%`,
+          rightBottomText: `Target ${state.settings.savingsTargetPercent}%`,
+          gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
+          textColor: '#FFFFFF',
+          icon: 'saving',
+          actionLabel: '+ Setor',
+          onAction: () => onOpenQuickAdd({ type: 'saving' }),
+        };
+      }
 
-    // Card 3: Highest-Spend Category Watch
-    const topCat = selectedSummary.categories
-      .filter((c) => c.spent > 0)
-      .sort((a, b) => b.spent - a.spent)[0];
-    if (topCat) {
-      cards.push({
-        id: `deck_cat_${topCat.category.id}`,
-        eyebrow: 'Pos Pengeluaran Terbesar',
-        title: topCat.category.name,
-        subtitle:
-          topCat.limit !== null
-            ? `Jatah Rp${topCat.limit.toLocaleString('id-ID')} · ${topCat.transactionCount} transaksi`
-            : `${topCat.transactionCount} transaksi · Bebas tanpa batas`,
-        amount: topCat.spent,
-        progressPercent: topCat.percentUsed ?? undefined,
-        rightTopBadge:
-          topCat.status === 'exceeded'
-            ? 'Melebihi'
-            : topCat.status === 'warning'
-              ? 'Hampir habis'
-              : 'Aman',
-        rightBottomText:
-          topCat.remaining !== null
-            ? topCat.remaining < 0
-              ? `Lebih Rp${Math.abs(topCat.remaining).toLocaleString('id-ID')}`
-              : `Sisa Rp${topCat.remaining.toLocaleString('id-ID')}`
-            : undefined,
-        gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
-        textColor: '#FFFFFF',
-        icon: topCat.category.icon,
-        actionLabel: 'Rincian',
-        onAction: () => onNavigateHistoryCategory(topCat.category.id),
-      });
-    }
+      if (slotId === 'bills') {
+        const unpaidBills = activeBills.filter((b) => !b.isPaid);
+        const unpaidSum = unpaidBills.reduce((s, b) => s + b.bill.amount, 0);
+        const nextBill = unpaidBills[0];
+        return {
+          id: 'deck_bills',
+          eyebrow: 'Tagihan Periode',
+          title: nextBill ? nextBill.bill.name : 'Semua Tagihan Lunas',
+          subtitle: nextBill
+            ? `${unpaidBills.length} tagihan belum lunas · Jatuh tempo ${formatShortDateId(nextBill.dueDate)}`
+            : 'Tidak ada tagihan rutin tertunda pada periode ini',
+          amount: unpaidSum,
+          rightTopBadge: nextBill
+            ? nextBill.daysUntilDue < 0
+              ? `Lewat ${Math.abs(nextBill.daysUntilDue)} hr`
+              : `${nextBill.daysUntilDue} hari lagi`
+            : 'Beres',
+          gradient: 'linear-gradient(180deg, #1C62CC 0%, #134BA0 100%)',
+          textColor: '#FFFFFF',
+          icon: 'bill',
+          actionLabel: 'Kelola',
+          onAction: () => onNavigateBudget('tagihan'),
+        };
+      }
 
-    return cards;
+      if (slotId === 'top_expense') {
+        const topCat = selectedSummary.categories
+          .filter((c) => c.spent > 0)
+          .sort((a, b) => b.spent - a.spent)[0];
+        if (!topCat) {
+          return {
+            id: 'deck_top_expense_empty',
+            eyebrow: 'Pos Pengeluaran Terbesar',
+            title: 'Belum Ada Pengeluaran',
+            subtitle: 'Catat pengeluaran pertamamu di periode ini',
+            amount: 0,
+            rightTopBadge: 'Aman',
+            gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
+            textColor: '#FFFFFF',
+            icon: 'wallet-budget',
+            actionLabel: '+ Catat',
+            onAction: () => onOpenQuickAdd({ type: 'expense' }),
+          };
+        }
+        return {
+          id: `deck_cat_${topCat.category.id}`,
+          eyebrow: 'Pos Pengeluaran Terbesar',
+          title: topCat.category.name,
+          subtitle:
+            topCat.limit !== null
+              ? `Jatah Rp${topCat.limit.toLocaleString('id-ID')} · ${topCat.transactionCount} transaksi`
+              : `${topCat.transactionCount} transaksi · Bebas tanpa batas`,
+          amount: topCat.spent,
+          progressPercent: topCat.percentUsed ?? undefined,
+          rightTopBadge:
+            topCat.status === 'exceeded'
+              ? 'Melebihi'
+              : topCat.status === 'warning'
+                ? 'Hampir habis'
+                : 'Aman',
+          rightBottomText:
+            topCat.remaining !== null
+              ? topCat.remaining < 0
+                ? `Lebih Rp${Math.abs(topCat.remaining).toLocaleString('id-ID')}`
+                : `Sisa Rp${topCat.remaining.toLocaleString('id-ID')}`
+              : undefined,
+          gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
+          textColor: '#FFFFFF',
+          icon: topCat.category.icon,
+          actionLabel: 'Rincian',
+          onAction: () => onNavigateHistoryCategory(topCat.category.id),
+        };
+      }
+
+      if (slotId === 'daily_safe') {
+        const paceLabel =
+          selectedSummary.pacingStatus === 'hemat'
+            ? 'Hemat'
+            : selectedSummary.pacingStatus === 'cepat'
+              ? 'Cepat'
+              : 'Sesuai';
+        return {
+          id: 'deck_daily_safe',
+          eyebrow: 'Batas Aman Harian',
+          title: `${Math.max(1, selectedSummary.period.remainingDays)} Hari Menuju Gajian`,
+          subtitle: `Rata-rata keluar ${formatRupiah(selectedSummary.dailyAverageSpend, true)}/hr`,
+          amount: selectedSummary.dailySafeSpend,
+          amountLabel: 'Batas aman per hari',
+          rightTopBadge: paceLabel,
+          rightBottomText: `Ideal ${formatRupiah(selectedSummary.idealDailySpend, true)}/hr`,
+          gradient: 'linear-gradient(180deg, #117E8C 0%, #0B5D68 100%)',
+          textColor: '#FFFFFF',
+          icon: 'calendar',
+          actionLabel: '+ Catat',
+          onAction: () => onOpenQuickAdd({ type: 'expense' }),
+        };
+      }
+
+      if (slotId === 'total_expense') {
+        const prevExp = previousSummary?.totalExpense ?? 0;
+        const deltaText =
+          prevExp > 0
+            ? `${selectedSummary.totalExpense >= prevExp ? '+' : ''}${Math.round(
+                ((selectedSummary.totalExpense - prevExp) / prevExp) * 100
+              )}% vs periode lalu`
+            : `${Math.round(selectedSummary.expenseRatioPercent)}% dari pemasukan`;
+        return {
+          id: 'deck_total_expense',
+          eyebrow: 'Total Pengeluaran Periode',
+          title: selectedSummary.period.label,
+          subtitle: deltaText,
+          amount: selectedSummary.totalExpense,
+          progressPercent: Math.min(100, selectedSummary.expenseRatioPercent),
+          rightTopBadge: `${Math.round(selectedSummary.expenseRatioPercent)}%`,
+          rightBottomText: 'Rasio keluar',
+          gradient: 'linear-gradient(180deg, #C72839 0%, #9E1B29 100%)',
+          textColor: '#FFFFFF',
+          icon: 'history',
+          actionLabel: 'Rincian',
+          onAction: () => setFlowKind('expense'),
+        };
+      }
+
+      if (slotId.startsWith('cat:')) {
+        const cid = slotId.slice(4);
+        const item = selectedSummary.categories.find((c) => c.category.id === cid);
+        if (!item) return null;
+        const dailyText =
+          item.category.showDailyAllowance && item.dailyBudgetRemaining !== null
+            ? item.dailyBudgetRemaining < 0
+              ? `Lewat ${formatRupiah(Math.abs(item.dailyBudgetRemaining), true)} hari ini`
+              : `Sisa hari ini ${formatRupiah(item.dailyBudgetRemaining, true)}`
+            : null;
+        return {
+          id: `deck_custom_cat_${cid}`,
+          eyebrow: item.category.showDailyAllowance ? 'Pos Harian' : 'Pos Anggaran',
+          title: item.category.name,
+          amountLabel:
+            item.remaining !== null
+              ? item.remaining < 0
+                ? 'Melebihi jatah sebesar'
+                : 'Sisa jatah periode ini'
+              : 'Total terpakai periode ini',
+          amount: item.remaining !== null ? Math.abs(item.remaining) : item.spent,
+          subtitle:
+            item.limit !== null
+              ? `Terpakai ${formatRupiah(item.spent, true)} / ${formatRupiah(item.limit, true)}`
+              : `${item.transactionCount} transaksi · Tanpa batas`,
+          progressPercent: item.percentUsed ?? undefined,
+          rightTopBadge:
+            item.status === 'exceeded'
+              ? 'Melebihi'
+              : item.status === 'warning'
+                ? 'Hampir habis'
+                : item.status === 'safe'
+                  ? 'Aman'
+                  : 'Bebas',
+          rightBottomText: dailyText ?? `${item.transactionCount} transaksi`,
+          gradient:
+            item.status === 'exceeded'
+              ? colorGradients['#B82535']
+              : colorGradients[item.category.color] ?? colorGradients['#2B2E38'],
+          textColor: '#FFFFFF',
+          icon: item.category.icon,
+          actionLabel: '+ Catat',
+          onAction: () =>
+            onOpenQuickAdd({ type: 'expense', categoryId: item.category.id }),
+        };
+      }
+
+      if (slotId.startsWith('goal:')) {
+        const gid = slotId.slice(5);
+        const gp = goalsProgress.find((g) => g.goal.id === gid);
+        if (!gp) return null;
+        return {
+          id: `deck_custom_goal_${gid}`,
+          eyebrow: 'Target Tabungan',
+          title: gp.goal.name,
+          subtitle: `Terkumpul dari target Rp${gp.goal.targetAmount.toLocaleString('id-ID')}`,
+          amount: gp.totalSaved,
+          progressPercent: gp.percent,
+          rightTopBadge: `${Math.round(gp.percent)}%`,
+          rightBottomText:
+            gp.remaining > 0
+              ? `Sisa Rp${gp.remaining.toLocaleString('id-ID')}`
+              : 'Target tercapai',
+          gradient: colorGradients[gp.goal.color] ?? colorGradients['#157A4C'],
+          textColor: '#FFFFFF',
+          icon: gp.goal.icon,
+          actionLabel: '+ Setor',
+          onAction: () => onOpenQuickAdd({ type: 'saving', goalId: gp.goal.id }),
+        };
+      }
+
+      return null;
+    };
+
+    const chosen =
+      Array.isArray(state.settings.homeDeckCards) &&
+      state.settings.homeDeckCards.length > 0
+        ? state.settings.homeDeckCards
+        : DEFAULT_HOME_DECK_CARDS;
+
+    const built = chosen
+      .map(buildCardById)
+      .filter((c): c is DeckCardItem => c !== null);
+
+    if (built.length > 0) return built;
+    return DEFAULT_HOME_DECK_CARDS.map(buildCardById).filter(
+      (c): c is DeckCardItem => c !== null
+    );
   }, [
     selectedSummary,
+    previousSummary,
     goalsProgress,
     activeBills,
     state.settings.savingsTargetPercent,
+    state.settings.homeDeckCards,
     onOpenQuickAdd,
     onNavigateBudget,
     onNavigateHistoryCategory,
@@ -222,8 +388,36 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         />
       ) : (
         <>
-          {/* Tactile 3D swipeable stacked highlight cards (geser hanya kartunya saja!) */}
-          <SwipeCardDeck items={deckItems} />
+          {/* Tactile 3D swipeable stacked highlight cards + 1-tap Atur 3 Kartu */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <span
+                className="text-xs font-bold"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Kartu Sorotan
+              </span>
+              <button
+                type="button"
+                onClick={() => setDeckEditorOpen(true)}
+                className="pressable inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <AppIcon name="settings" size={12} />
+                <span>Atur Kartu</span>
+              </button>
+            </div>
+            <SwipeCardDeck items={deckItems} />
+          </div>
+
+          <HomeDeckEditorModal
+            open={deckEditorOpen}
+            onClose={() => setDeckEditorOpen(false)}
+          />
 
           {/* Daily Remaining Budget strip for daily-tracked categories (e.g. Konsumsi) */}
           {dailyTrackedCategories.length > 0 && (

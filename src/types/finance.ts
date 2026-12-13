@@ -156,6 +156,7 @@ export interface AppSettings {
   savingsTargetPercent: number;
   savingsTargetBase: PercentageBase;
   defaultExpenseCategoryId: string;
+  homeDeckCards?: string[];
   quickNotes: string[];
   syncEndpointUrl: string;
   syncKey: string;

@@ -378,7 +378,11 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                       : cat?.name ?? 'Lainnya';
 
                   return (
-                    <SwipeToDelete key={tx.id} onDelete={() => deleteTransaction(tx.id)}>
+                    <SwipeToDelete
+                      key={tx.id}
+                      onDelete={() => deleteTransaction(tx.id)}
+                      onEdit={() => onOpenQuickAdd({ editingTransaction: tx })}
+                    >
                     <button
                       type="button"
                       onClick={() => onOpenQuickAdd({ editingTransaction: tx })}
