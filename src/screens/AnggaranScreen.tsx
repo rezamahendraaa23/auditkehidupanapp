@@ -38,7 +38,7 @@ const CATEGORY_3D_GRADIENTS: Record<string, string> = {
   '#2B2E38': 'linear-gradient(180deg, #323642 0%, #232630 100%)',
 };
 
-export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
+export const AnggaranScreen: React.FC<AnggaranScreenProps> = React.memo(({
   initialSubTab = 'kategori',
   onOpenQuickAdd,
 }) => {
@@ -878,4 +878,4 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
       />
     </div>
   );
-};
+});

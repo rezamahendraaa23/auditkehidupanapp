@@ -1,4 +1,4 @@
-import React, { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { AppProvider, useAppStore } from './store/useAppStore';
@@ -107,14 +107,14 @@ const AppShell: React.FC = () => {
     const shell = shellRef.current;
     if (!shell) return;
     shell.style.setProperty('--pager-progress', String(progress));
-    shell.style.setProperty('--pager-pill-transition', animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none');
+    shell.style.setProperty('--pager-pill-transition', animate ? 'transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1)' : 'none');
   };
 
   useLayoutEffect(() => {
     if (activeTab === 'pengaturan') return;
     const track = swipeTrackRef.current;
     if (track) {
-      track.style.transition = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transition = 'transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1)';
       track.style.transform = `translate3d(-${activeMainIdx * 100}%, 0, 0)`;
     }
     syncPagerProgress(activeMainIdx, true);
@@ -198,39 +198,31 @@ const AppShell: React.FC = () => {
     // Spring back smoothly to current tab
     const track = swipeTrackRef.current;
     if (track) {
-      track.style.transition = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)';
+      track.style.transition = 'transform 240ms cubic-bezier(0.2, 0.9, 0.3, 1)';
       track.style.transform = `translate3d(-${activeMainIdx * 100}%, 0, 0)`;
     }
     syncPagerProgress(activeMainIdx, true);
   };
 
-  // Kept tabs share the window scroll, so each tab's position is saved and restored
-  const scrollByTabRef = useRef<Partial<Record<NavTab, number>>>({});
-  const lastTabRef = useRef<NavTab>(activeTab);
-  useLayoutEffect(() => {
-    const prev = lastTabRef.current;
-    if (prev === activeTab) return;
-    scrollByTabRef.current[prev] = window.scrollY;
-    lastTabRef.current = activeTab;
-    window.scrollTo(0, scrollByTabRef.current[activeTab] ?? 0);
-  }, [activeTab]);
-
-  const renderPagerTab = (tab: NavTab, screen: React.ReactNode) => {
+  // Each pager tab has its own independent native vertical scroll container (no window.scrollTo jumps)
+  const renderPagerTab = (tab: NavTab, tabIdx: number, screen: React.ReactNode) => {
     const isActive = activeTab === tab;
     const isMounted = visitedTabsRef.current.has(tab);
+    // Keep active tab + immediate left/right neighbors visible so dragging peeks live 1:1!
+    const isVisibleNeighbor = Math.abs(tabIdx - activeMainIdx) <= 1;
     return (
       <div
         key={tab}
         aria-hidden={!isActive}
-        className="w-full shrink-0"
-        style={
-          isActive
-            ? undefined
-            : { maxHeight: '100dvh', overflow: 'hidden', pointerEvents: 'none' }
-        }
+        className="no-scrollbar h-full w-full shrink-0 overflow-y-auto overscroll-y-contain"
+        style={{
+          pointerEvents: isActive ? 'auto' : 'none',
+          contain: 'layout style paint',
+          WebkitOverflowScrolling: 'touch',
+        }}
       >
         {isMounted ? (
-          <Activity mode={isActive ? 'visible' : 'hidden'}>{screen}</Activity>
+          <Activity mode={isVisibleNeighbor ? 'visible' : 'hidden'}>{screen}</Activity>
         ) : null}
       </div>
     );
@@ -284,10 +276,24 @@ const AppShell: React.FC = () => {
     };
   }, [activeTab, previousTab, quickAddOpen]);
 
-  const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
+  const handleOpenQuickAdd = useCallback((initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
     setQuickAddOpen(true);
-  };
+  }, []);
+
+  const handleNavigateBudget = useCallback((sub?: BudgetSubTab) => {
+    if (sub) setBudgetSubTab(sub);
+    setActiveTab('anggaran');
+  }, []);
+
+  const handleNavigateHistoryCategory = useCallback((catId: string) => {
+    setHistoryCategoryFilter(catId);
+    setActiveTab('riwayat');
+  }, []);
+
+  const handleClearInitialCategoryFilter = useCallback(() => {
+    setHistoryCategoryFilter('');
+  }, []);
 
   const handleOpenSettings = () => {
     if (activeTab !== 'pengaturan') {
@@ -358,16 +364,18 @@ const AppShell: React.FC = () => {
   return (
     <div
       ref={shellRef}
-      className="app-canvas-bg"
+      className="app-canvas-bg h-dvh max-h-full overflow-hidden"
       style={{ '--pager-progress': String(activeMainIdx) } as React.CSSProperties}
     >
-      <div className="relative z-10 mx-auto min-h-dvh w-full max-w-[480px]">
-        <AppHeader
-          title={TAB_TITLES[activeTab]}
-          activeTab={activeTab}
-          showPeriodSelector={activeTab !== 'pengaturan'}
-          onOpenSettings={handleOpenSettings}
-        />
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-[480px] flex-col overflow-hidden">
+        <div className="shrink-0">
+          <AppHeader
+            title={TAB_TITLES[activeTab]}
+            activeTab={activeTab}
+            showPeriodSelector={activeTab !== 'pengaturan'}
+            onOpenSettings={handleOpenSettings}
+          />
+        </div>
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
         {availableUpdate && availableUpdate.downloadUrl && activeTab === 'ringkasan' && (
@@ -454,7 +462,7 @@ const AppShell: React.FC = () => {
         <main
           ref={mainRef}
           id="main-content"
-          className="overflow-x-hidden"
+          className="min-h-0 flex-1 overflow-hidden"
           style={{ touchAction: 'pan-y' }}
           onPointerDown={handleMainPointerDown}
           onPointerMove={handleMainPointerMove}
@@ -469,41 +477,45 @@ const AppShell: React.FC = () => {
           }}
         >
           {activeTab === 'pengaturan' ? (
-            <div key="pengaturan" className={tabSlideClass}>
+            <div
+              key="pengaturan"
+              className={`${tabSlideClass} no-scrollbar h-full overflow-y-auto overscroll-y-contain`}
+            >
               <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
             </div>
           ) : (
             <div
               ref={swipeTrackRef}
-              className="flex w-full items-start will-change-transform"
+              className="flex h-full w-full items-stretch will-change-transform"
               style={{
                 transform: `translate3d(-${activeMainIdx * 100}%, 0, 0)`,
               }}
             >
               {renderPagerTab(
                 'ringkasan',
+                0,
                 <RingkasanScreen
                   onOpenQuickAdd={handleOpenQuickAdd}
-                  onNavigateBudget={(sub) => {
-                    if (sub) setBudgetSubTab(sub);
-                    setActiveTab('anggaran');
-                  }}
-                  onNavigateHistoryCategory={(catId) => {
-                    setHistoryCategoryFilter(catId);
-                    setActiveTab('riwayat');
-                  }}
+                  onNavigateBudget={handleNavigateBudget}
+                  onNavigateHistoryCategory={handleNavigateHistoryCategory}
                 />
               )}
               {renderPagerTab(
                 'anggaran',
+                1,
                 <AnggaranScreen initialSubTab={budgetSubTab} onOpenQuickAdd={handleOpenQuickAdd} />
               )}
-              {renderPagerTab('kalender', <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />)}
+              {renderPagerTab(
+                'kalender',
+                2,
+                <KalenderScreen onOpenQuickAdd={handleOpenQuickAdd} />
+              )}
               {renderPagerTab(
                 'riwayat',
+                3,
                 <RiwayatScreen
                   initialCategoryFilter={historyCategoryFilter}
-                  onClearInitialCategoryFilter={() => setHistoryCategoryFilter('')}
+                  onClearInitialCategoryFilter={handleClearInitialCategoryFilter}
                   onOpenQuickAdd={handleOpenQuickAdd}
                 />
               )}

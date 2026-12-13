@@ -28,7 +28,7 @@ interface KalenderScreenProps {
 
 const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
-export const KalenderScreen: React.FC<KalenderScreenProps> = ({
+export const KalenderScreen: React.FC<KalenderScreenProps> = React.memo(({
   onOpenQuickAdd,
 }) => {
   const { state, todayIso, selectedSummary, previousSummary } = useAppStore();
@@ -771,4 +771,4 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -2,7 +2,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'r
 import { SwipeToDelete } from '../components/common/SwipeToDelete';
 
 // Days rendered at first; more are added as the list end scrolls into view
-const GROUP_PAGE = 25;
+const GROUP_PAGE = 10;
 import type { Transaction, TransactionType } from '../types/finance';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
 import { buildPeriodCsv, triggerFileDownload } from '../engine/csv';
@@ -19,7 +19,7 @@ interface RiwayatScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
 }
 
-export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
+export const RiwayatScreen: React.FC<RiwayatScreenProps> = React.memo(({
   initialCategoryFilter = '',
   onClearInitialCategoryFilter,
   onOpenQuickAdd,
@@ -456,4 +456,4 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
       )}
     </div>
   );
-};
+});

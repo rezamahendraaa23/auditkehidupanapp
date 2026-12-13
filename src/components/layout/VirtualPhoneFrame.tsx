@@ -227,8 +227,8 @@ export const VirtualPhoneFrame: React.FC<VirtualPhoneFrameProps> = ({
             </div>
           </div>
 
-          {/* Scrollable virtual phone display */}
-          <div className="no-scrollbar relative flex-1 overflow-y-auto overflow-x-hidden">
+          {/* Virtual phone display (each tab owns its independent native scroll) */}
+          <div className="relative flex-1 overflow-hidden">
             {children}
           </div>
 

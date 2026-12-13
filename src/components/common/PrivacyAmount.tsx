@@ -1,7 +1,7 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { formatRupiah, formatRupiahNumberOnly } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
-import { isInViewport, prefersReducedMotion, rollAmount, stopRoll } from './amountTicker';
+import { prefersReducedMotion, rollAmount, stopRoll } from './amountTicker';
 
 interface PrivacyAmountProps {
   amount: number;
@@ -9,7 +9,7 @@ interface PrivacyAmountProps {
   hidePrefix?: boolean;
   signed?: boolean;
   className?: string;
-  /** Count up from 0 when it appears and roll to new values (default on) */
+  /** Roll smoothly when the value itself changes (never replays on mount/tab switch) */
   animate?: boolean;
 }
 
@@ -21,45 +21,38 @@ function formatAmount(value: number, compact: boolean, hidePrefix: boolean, sign
   return `${prefix}${body}`;
 }
 
-export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
+export const PrivacyAmount: React.FC<PrivacyAmountProps> = React.memo(({
   amount,
   compact = false,
   hidePrefix = false,
   signed = false,
   className = '',
-  animate = true,
+  animate = false,
 }) => {
   const { state } = useAppStore();
   const hidden = state.settings.privacyHidden;
   const textRef = useRef<HTMLSpanElement>(null);
-  const shownRef = useRef<number | null>(null);
+  const prevAmountRef = useRef<number>(amount);
 
   const finalText = formatAmount(amount, compact, hidePrefix, signed);
 
-  // Runs before paint: a newly shown amount starts at 0 and a changed one rolls from
-  // its old value. React renders the final text; the shared ticker only rewrites the
-  // text node in between, so there is no per-frame re-render.
-  useLayoutEffect(() => {
+  // Only roll when an explicit animated figure actually changes value; never trigger
+  // synchronous layout reads (getBoundingClientRect) or rAF loops during tab switches.
+  useEffect(() => {
+    const prev = prevAmountRef.current;
+    prevAmountRef.current = amount;
     const span = textRef.current;
     const node = span?.firstChild;
     if (!span || !(node instanceof Text)) return;
-    // Same amount as last time means the effect re-ran because the amount came back
-    // into view (first mount, or its kept tab was shown again): count up from 0.
-    // A different amount is a real change: roll from the old value.
-    const prev = shownRef.current;
-    const from = prev === null || prev === amount ? 0 : prev;
-    shownRef.current = amount;
-    if (!animate || hidden || prefersReducedMotion() || !isInViewport(span)) {
+    if (!animate || hidden || prev === amount || prefersReducedMotion()) {
       stopRoll(node, finalText);
       return;
     }
-    rollAmount(node, from, amount, (v) => formatAmount(v, compact, hidePrefix, signed));
+    rollAmount(node, prev, amount, (v) => formatAmount(v, compact, hidePrefix, signed));
     return () => stopRoll(node, finalText);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, compact, hidePrefix, signed]);
+  }, [amount, compact, hidePrefix, signed, animate, hidden]);
 
-  // Hidden amounts are blurred instead of replaced, so the toggle animates in place
-  // and the layout does not jump. Screen readers get a label, not the blurred digits.
   return (
     <span
       className={`num-tabular privacy-amount ${hidden ? 'is-hidden' : ''} ${className}`}
@@ -70,4 +63,4 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = ({
       </span>
     </span>
   );
-};
+});

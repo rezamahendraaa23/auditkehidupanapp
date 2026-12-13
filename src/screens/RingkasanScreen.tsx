@@ -28,7 +28,7 @@ interface RingkasanScreenProps {
   onNavigateHistoryCategory: (categoryId: string) => void;
 }
 
-export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
+export const RingkasanScreen: React.FC<RingkasanScreenProps> = React.memo(({
   onOpenQuickAdd,
   onNavigateBudget,
   onNavigateHistoryCategory,
@@ -628,4 +628,4 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
       )}
     </div>
   );
-};
+});
