@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { lockPageScroll } from '../common/scrollLock';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -21,6 +22,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    return lockPageScroll();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

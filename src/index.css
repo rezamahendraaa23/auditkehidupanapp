@@ -118,6 +118,12 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* A scroll area inside a popup never hands its scroll over to the page behind it */
+[role='dialog'],
+[role='dialog'] .overflow-y-auto {
+  overscroll-behavior: contain;
+}
+
 html,
 body {
   margin: 0;

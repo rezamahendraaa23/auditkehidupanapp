@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { lockPageScroll } from './scrollLock';
 
 const EXIT_MS = 240;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -117,7 +118,12 @@ export function useSheetMotion(open: boolean, onClose: () => void) {
   };
 
   useEffect(() => {
-    if (!mounted) dragRef.current = null;
+    if (!mounted) {
+      dragRef.current = null;
+      return;
+    }
+    // The page underneath stays put for as long as the sheet is on screen
+    return lockPageScroll();
   }, [mounted]);
 
   return {

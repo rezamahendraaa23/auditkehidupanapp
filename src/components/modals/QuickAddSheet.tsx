@@ -124,6 +124,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const clearedByHoldRef = useRef(false);
 
   const applySmartTranscript = (rawText: string) => {
     const clean = rawText.trim();
@@ -319,9 +321,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     }
   };
 
-  // Holding backspace for half a second clears the amount (the dock has no Reset button)
-  const holdTimerRef = useRef<number | null>(null);
-  const clearedByHoldRef = useRef(false);
+  // Holding backspace for half a second clears the amount (the dock has no Reset button).
+  // Its refs are declared at the top with the other hooks.
   const startBackspaceHold = () => {
     clearedByHoldRef.current = false;
     if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
