@@ -14,70 +14,8 @@
     <link rel="icon" type="image/png" href="./app-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Audit Kehidupan</title>
-    <!-- Inline so the splash paints before the JS bundle loads. Its first frame is identical to
-         the Android splash (same #09090B, same 288px icon with its 192px disc, centred), so the
-         native one hands over without a visible change; only then does anything move.
-         Only transform/opacity animate; the glow is a static radial gradient, not filter: blur. -->
-    <style>
-      #splash {
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        display: grid;
-        place-items: center;
-        background: #09090B;
-        transition: opacity 380ms cubic-bezier(0.4, 0, 0.2, 1);
-        /* Failsafe: never stays on screen if the app fails to start */
-        animation: splashFailsafe 0s 6s forwards;
-      }
-      #splash > * { grid-area: 1 / 1; }
-      .splash-glow {
-        width: 460px;
-        height: 460px;
-        border-radius: 50%;
-        background: radial-gradient(circle, rgba(52, 211, 153, 0.30) 0%, rgba(96, 165, 250, 0.16) 34%, rgba(9, 9, 11, 0) 68%);
-        opacity: 0;
-        animation: splashGlowIn 760ms cubic-bezier(0.22, 1, 0.36, 1) 60ms forwards;
-      }
-      .splash-icon {
-        width: 288px;
-        height: 288px;
-        /* Breathes in a little once the handover is done */
-        animation: splashInhale 420ms cubic-bezier(0.4, 0, 0.2, 1) 120ms forwards;
-      }
-      /* Leaving: the icon bursts towards the viewer and fades while the backdrop turns
-         see-through, so the app shows through it instead of cutting in */
-      #splash.is-leaving { opacity: 0; }
-      #splash.is-leaving .splash-icon { animation: splashBurst 340ms cubic-bezier(0.4, 0, 1, 1) forwards; }
-      #splash.is-leaving .splash-glow { animation: splashGlowOut 340ms ease-in forwards; }
-      @keyframes splashGlowIn {
-        from { opacity: 0; transform: scale(0.6); }
-        to { opacity: 1; transform: scale(1); }
-      }
-      @keyframes splashInhale {
-        from { transform: scale(1); }
-        to { transform: scale(0.9); }
-      }
-      @keyframes splashBurst {
-        from { opacity: 1; transform: scale(0.9); }
-        to { opacity: 0; transform: scale(1.55); }
-      }
-      @keyframes splashGlowOut {
-        from { opacity: 1; transform: scale(1); }
-        to { opacity: 0; transform: scale(1.5); }
-      }
-      @keyframes splashFailsafe { to { opacity: 0; visibility: hidden; } }
-      @media (prefers-reduced-motion: reduce) {
-        .splash-glow, .splash-icon,
-        #splash.is-leaving .splash-icon, #splash.is-leaving .splash-glow { animation: none !important; }
-      }
-    </style>
   </head>
   <body>
-    <div id="splash" aria-hidden="true">
-      <div class="splash-glow"></div>
-      <img class="splash-icon" src="./splash-icon.png" alt="" />
-    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,19 +1,20 @@
-// The splash in index.html stays until the app has its data, and long enough (counted from
-// page start, so a slow load adds nothing) for the glow and the inhale to finish.
-const MIN_VISIBLE_MS = 650;
-const FADE_MS = 380;
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
-let dismissed = false;
+// The Android splash (MainActivity) stays up until this is called, then plays its exit
+// animation over the app that is already drawn underneath.
+const AppSplash = registerPlugin<{ ready(): Promise<void> }>('AppSplash');
+
+let reported = false;
 
 export function dismissSplash(): void {
-  if (dismissed) return;
-  dismissed = true;
-  const el = document.getElementById('splash');
-  if (!el) return;
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const wait = reduced ? 0 : Math.max(0, MIN_VISIBLE_MS - performance.now());
-  window.setTimeout(() => {
-    el.classList.add('is-leaving');
-    window.setTimeout(() => el.remove(), FADE_MS);
-  }, wait);
+  if (reported || !Capacitor.isNativePlatform()) return;
+  reported = true;
+  // Two frames: the first real screen has been painted, not only committed
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      AppSplash.ready().catch(() => {
+        // Native side also gives up waiting on its own after a few seconds
+      });
+    });
+  });
 }

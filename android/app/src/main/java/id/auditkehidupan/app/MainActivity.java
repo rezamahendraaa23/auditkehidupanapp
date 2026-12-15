@@ -5,32 +5,32 @@ import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
+import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
-import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
-    private static final long SPLASH_HANDOFF_MS = 220;
-    private static final long SPLASH_MAX_WAIT_MS = 2500;
-
-    private volatile boolean webSplashPainted = false;
+    private static final long SPLASH_INHALE_MS = 170;
+    private static final long SPLASH_REVEAL_MS = 320;
+    private static final long SPLASH_MAX_WAIT_MS = 4000;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         SplashScreen splash = SplashScreen.installSplashScreen(this);
+        // A relaunch reloads the page, which must report ready again
+        AppSplashPlugin.reset();
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(GoogleOAuthPlugin.class);
         registerPlugin(NfcEmoneyPlugin.class);
+        registerPlugin(AppSplashPlugin.class);
         super.onCreate(savedInstanceState);
-        holdSplashUntilWebPainted(splash);
+        holdSplashUntilAppReady(splash);
 
         // Enforce safe system-bar + IME insets on Android 13-16 edge-to-edge screens
         // so the top clock/status bar never overlaps app content while scrolling
@@ -52,45 +52,49 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Keeps the native splash up until the page (whose own splash shows the same icon) has
-     * loaded, then cross-fades to it. The WebView sits inside the system-bar padding, so its
-     * centre is (top - bottom) / 2 lower than the screen's: the native icon glides there while
-     * fading, which makes the two icons line up exactly.
+     * The native splash is the only splash: it stays until the web app reports (AppSplash.ready)
+     * that its first real screen is drawn, so nothing blank or half-loaded is ever shown. Then
+     * the icon takes a small breath in, bursts towards the viewer and fades while the backdrop
+     * turns see-through, revealing the app that is already underneath.
      */
-    private void holdSplashUntilWebPainted(SplashScreen splash) {
-        splash.setKeepOnScreenCondition(() -> !webSplashPainted);
-        Handler main = new Handler(Looper.getMainLooper());
-        main.postDelayed(() -> webSplashPainted = true, SPLASH_MAX_WAIT_MS);
-        if (bridge != null) {
-            bridge.addWebViewListener(new WebViewListener() {
-                @Override
-                public void onPageLoaded(WebView webView) {
-                    // One more frame so the loaded page has been drawn, not only parsed
-                    webView.postDelayed(() -> webSplashPainted = true, 32);
-                }
-            });
-        }
+    private void holdSplashUntilAppReady(SplashScreen splash) {
+        long shownAt = SystemClock.uptimeMillis();
+        splash.setKeepOnScreenCondition(() ->
+            !AppSplashPlugin.isAppReady() && SystemClock.uptimeMillis() - shownAt < SPLASH_MAX_WAIT_MS
+        );
 
         splash.setOnExitAnimationListener(provider -> {
             View splashView = provider.getView();
-            float dy = 0f;
-            View content = findViewById(android.R.id.content);
-            WindowInsetsCompat insets = content != null ? ViewCompat.getRootWindowInsets(content) : null;
-            if (insets != null) {
-                Insets bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-                );
-                dy = (bars.top - bars.bottom) / 2f;
-            }
+            View icon = null;
             try {
-                View icon = provider.getIconView();
-                icon.animate().translationY(dy).setDuration(SPLASH_HANDOFF_MS)
-                    .setInterpolator(new DecelerateInterpolator()).start();
+                icon = provider.getIconView();
             } catch (RuntimeException ignored) {
                 // Some launch paths give a splash without an icon view
             }
-            splashView.animate().alpha(0f).setDuration(SPLASH_HANDOFF_MS)
-                .withEndAction(provider::remove).start();
+            Runnable reveal = () -> splashView.animate()
+                .alpha(0f)
+                .setDuration(SPLASH_REVEAL_MS)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(provider::remove)
+                .start();
+            if (icon == null) {
+                reveal.run();
+                return;
+            }
+            View iconView = icon;
+            iconView.animate()
+                .scaleX(0.9f).scaleY(0.9f)
+                .setDuration(SPLASH_INHALE_MS)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> {
+                    iconView.animate()
+                        .scaleX(1.5f).scaleY(1.5f).alpha(0f)
+                        .setDuration(SPLASH_REVEAL_MS)
+                        .setInterpolator(new AccelerateInterpolator())
+                        .start();
+                    reveal.run();
+                })
+                .start();
         });
     }
 
