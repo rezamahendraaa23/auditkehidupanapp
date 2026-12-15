@@ -7,9 +7,8 @@ import {
   removeSavedNfcCard,
   saveNfcCards,
   startNfcScan,
-  stopNfcScan,
-  subscribeNfcEvents,
   supportsNativeNfc,
+  type NfcCardReadEvent,
   type NfcStatusResult,
   type SavedNfcCard,
 } from '../../engine/nfcReader';
@@ -20,6 +19,8 @@ import { AppIcon } from '../icons/Icons';
 
 interface NfcReaderModalProps {
   open: boolean;
+  latestScan?: NfcCardReadEvent | null;
+  latestError?: string | null;
   onClose: () => void;
   onRecordExpense: (amount: number, note: string) => void;
 }
@@ -40,6 +41,8 @@ function formatTapTime(iso: string): string {
 
 export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
   open,
+  latestScan = null,
+  latestError = null,
   onClose,
   onRecordExpense,
 }) => {
@@ -54,49 +57,33 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
   const [cards, setCards] = useState<SavedNfcCard[]>(() => loadSavedNfcCards());
   const [activeCardUid, setActiveCardUid] = useState<string | null>(null);
   const [lastDelta, setLastDelta] = useState<number>(0);
-  const [historyTab, setHistoryTab] = useState<'chip' | 'tap'>('chip');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Sync incoming card scan delivered from global App NFC listener
+  useEffect(() => {
+    if (!latestScan) return;
+    setErrorMsg(null);
+    setCards((prev) => {
+      const { updatedCards, scannedCard, delta } = recordNfcScanIntoCards(prev, latestScan);
+      saveNfcCards(updatedCards);
+      setActiveCardUid(scannedCard.uidHex);
+      setLastDelta(delta);
+      return updatedCards;
+    });
+  }, [latestScan]);
+
+  useEffect(() => {
+    if (latestError) setErrorMsg(latestError);
+  }, [latestError]);
 
   useEffect(() => {
     if (!open) return;
     setCards(loadSavedNfcCards());
-    setErrorMsg(null);
-    setLastDelta(0);
-
-    let cleanupListeners: (() => void) | null = null;
     let active = true;
 
-    const init = async () => {
-      const st = await getNfcStatus();
-      if (!active) return;
-      setStatus(st);
-      if (st.supported && st.enabled) {
-        cleanupListeners = await subscribeNfcEvents(
-          (ev) => {
-            setErrorMsg(null);
-            setCards((prev) => {
-              const { updatedCards, scannedCard, delta } = recordNfcScanIntoCards(prev, ev);
-              saveNfcCards(updatedCards);
-              setActiveCardUid(scannedCard.uidHex);
-              setLastDelta(delta);
-              setHistoryTab(scannedCard.lastChipHistory.length > 0 ? 'chip' : 'tap');
-              return updatedCards;
-            });
-          },
-          (msg) => setErrorMsg(msg)
-        );
-        try {
-          await startNfcScan();
-          if (active) setStatus((s) => ({ ...s, scanning: true }));
-        } catch (err) {
-          if (active) {
-            setErrorMsg(err instanceof Error ? err.message : 'Gagal memulai scan NFC.');
-          }
-        }
-      }
-    };
-
-    init();
+    getNfcStatus().then((st) => {
+      if (active) setStatus(st);
+    });
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -106,8 +93,6 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
     return () => {
       active = false;
       window.removeEventListener('keydown', onKey);
-      cleanupListeners?.();
-      stopNfcScan();
     };
   }, [open, onClose]);
 
@@ -391,130 +376,61 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                   </div>
                 )}
 
-                {/* History Tabs: Chip vs Local Tap Logs */}
-                <div
-                  className="grid grid-cols-2 gap-1 rounded-2xl border p-1"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  {(
-                    [
-                      {
-                        id: 'chip',
-                        label: `Riwayat Chip (${activeCard.lastChipHistory.length})`,
-                      },
-                      {
-                        id: 'tap',
-                        label: `Riwayat Tap (${activeCard.tapLogs.length})`,
-                      },
-                    ] as const
-                  ).map((t) => {
-                    const active = historyTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setHistoryTab(t.id)}
-                        className="min-h-[36px] rounded-xl text-[11.5px] font-bold"
-                        style={
-                          active
-                            ? { backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }
-                            : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
-                        }
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {historyTab === 'chip' ? (
-                  activeCard.lastChipHistory.length === 0 ? (
-                    <div
-                      className="rounded-2xl border p-3.5 text-xs"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {activeCard.historyNote}
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {activeCard.lastChipHistory.map((tx, idx) => (
-                        <div
-                          key={`${tx.dateText}_${idx}`}
-                          className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5"
-                          style={{
-                            backgroundColor: 'var(--bg-canvas)',
-                            borderColor: 'var(--border-subtle)',
-                          }}
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-bold">{tx.type}</div>
-                            <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                              {tx.dateText}
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            {tx.amount > 0 && (
-                              <div
-                                className="num-tabular text-xs font-bold"
-                                style={{
-                                  color: tx.isTopUp ? 'var(--safe-fg)' : 'var(--text-primary)',
-                                }}
-                              >
-                                {tx.isTopUp ? '+' : '-'}
-                                {formatRupiah(tx.amount)}
-                              </div>
-                            )}
-                            {typeof tx.balanceAfter === 'number' && (
-                              <div className="num-tabular text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                                Saldo {formatRupiah(tx.balanceAfter)}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                ) : (
+                {/* On-Chip Transaction History (only when exposed by card hardware) */}
+                {activeCard.lastChipHistory.length > 0 ? (
                   <div className="space-y-1.5">
-                    {activeCard.tapLogs.map((log, idx) => (
+                    <div
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Riwayat Transaksi Kartu ({activeCard.lastChipHistory.length})
+                    </div>
+                    {activeCard.lastChipHistory.map((tx, idx) => (
                       <div
-                        key={`${log.timestampIso}_${idx}`}
+                        key={`${tx.dateText}_${idx}`}
                         className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        <div>
-                          <div className="num-tabular text-xs font-bold">
-                            Saldo {formatRupiah(log.balance)}
-                          </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold">{tx.type}</div>
                           <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                            {formatTapTime(log.timestampIso)}
+                            {tx.dateText}
                           </div>
                         </div>
-                        {log.delta !== 0 && (
-                          <span
-                            className="num-tabular rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                            style={{
-                              backgroundColor:
-                                log.delta < 0 ? 'var(--danger-bg)' : 'var(--safe-bg)',
-                              color: log.delta < 0 ? 'var(--danger-fg)' : 'var(--safe-fg)',
-                            }}
-                          >
-                            {log.delta > 0 ? '+' : '-'}
-                            {formatRupiah(Math.abs(log.delta))}
-                          </span>
-                        )}
+                        <div className="text-right">
+                          {tx.amount > 0 && (
+                            <div
+                              className="num-tabular text-xs font-bold"
+                              style={{
+                                color: tx.isTopUp ? 'var(--safe-fg)' : 'var(--text-primary)',
+                              }}
+                            >
+                              {tx.isTopUp ? '+' : '-'}
+                              {formatRupiah(tx.amount)}
+                            </div>
+                          )}
+                          {typeof tx.balanceAfter === 'number' && (
+                            <div className="num-tabular text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                              Saldo {formatRupiah(tx.balanceAfter)}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ))}
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-2xl border p-3 text-[11.5px]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    {activeCard.historyNote}
                   </div>
                 )}
 

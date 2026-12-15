@@ -10,6 +10,12 @@ import {
   type QuickAddInitial,
 } from './components/modals/QuickAddSheet';
 import { NfcReaderModal } from './components/modals/NfcReaderModal';
+import {
+  consumePendingNfcRead,
+  subscribeNfcEvents,
+  supportsNativeNfc,
+  type NfcCardReadEvent,
+} from './engine/nfcReader';
 import { RingkasanScreen } from './screens/RingkasanScreen';
 import { AnggaranScreen, type BudgetSubTab } from './screens/AnggaranScreen';
 import { KalenderScreen } from './screens/KalenderScreen';
@@ -70,6 +76,8 @@ const AppShell: React.FC = () => {
   const [budgetSubTab, setBudgetSubTab] = useState<BudgetSubTab>('kategori');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [nfcOpen, setNfcOpen] = useState(false);
+  const [latestNfcScan, setLatestNfcScan] = useState<NfcCardReadEvent | null>(null);
+  const [latestNfcError, setLatestNfcError] = useState<string | null>(null);
   const [quickAddInitial, setQuickAddInitial] = useState<QuickAddInitial | undefined>(
     undefined
   );
@@ -330,6 +338,46 @@ const AppShell: React.FC = () => {
     };
   }, []);
 
+  // Global always-ready NFC listener: tapping an e-Money card anywhere in the app
+  // (or launching the app via Android's NFC chooser) opens NfcReaderModal automatically.
+  useEffect(() => {
+    if (!supportsNativeNfc()) return;
+    let active = true;
+    let unsub: (() => void) | null = null;
+
+    const attach = async () => {
+      unsub = await subscribeNfcEvents(
+        (ev) => {
+          if (!active) return;
+          setLatestNfcError(null);
+          setLatestNfcScan({ ...ev });
+          setNfcOpen(true);
+        },
+        (msg) => {
+          if (!active) return;
+          setLatestNfcError(msg);
+          setNfcOpen(true);
+        }
+      );
+      const pending = await consumePendingNfcRead();
+      if (!active) return;
+      if (pending.card) {
+        setLatestNfcError(null);
+        setLatestNfcScan({ ...pending.card });
+        setNfcOpen(true);
+      } else if (pending.error) {
+        setLatestNfcError(pending.error);
+        setNfcOpen(true);
+      }
+    };
+
+    attach();
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, []);
+
   // Handle Android hardware back button gracefully
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -434,7 +482,6 @@ const AppShell: React.FC = () => {
           activeTab={activeTab}
           showPeriodSelector={activeTab !== 'pengaturan'}
           onOpenSettings={handleOpenSettings}
-          onOpenNfc={() => setNfcOpen(true)}
         />
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
@@ -636,7 +683,12 @@ const AppShell: React.FC = () => {
 
         <NfcReaderModal
           open={nfcOpen}
-          onClose={() => setNfcOpen(false)}
+          latestScan={latestNfcScan}
+          latestError={latestNfcError}
+          onClose={() => {
+            setNfcOpen(false);
+            setLatestNfcError(null);
+          }}
           onRecordExpense={(amount, note) => {
             handleOpenQuickAdd({
               type: 'expense',

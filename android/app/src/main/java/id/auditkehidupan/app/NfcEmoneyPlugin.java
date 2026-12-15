@@ -20,19 +20,89 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Native Android NFC Reader for Indonesian e-Money prepaid cards:
- * - Mandiri e-Money (ISO-DEP)
- * - BCA Flazz Gen 1 & Gen 2 (ISO-DEP)
- * - BNI TapCash (ISO-DEP, including on-chip transaction logs)
- * - BRI BRIZZI (ISO-DEP)
- * - KMT Commuter Line (FeliCa NfcF, including on-chip balance & tap logs)
- *
- * Uses NfcAdapter.enableReaderMode() while the NFC sheet is open so tapping a card
- * reads directly without triggering Android's system app chooser.
+ * Always-ready Native Android NFC Reader for Indonesian e-Money prepaid cards:
+ * - Automatically listens whenever the app is in foreground (no button tap needed).
+ * - Handles cold/warm launches from Android's TECH_DISCOVERED intent when tapping
+ *   a card from the home screen or lock screen.
+ * - Supports Mandiri e-Money, BCA Flazz (Gen 1 & Gen 2), BNI TapCash, BRI BRIZZI,
+ *   and KMT Commuter Line (FeliCa).
  */
 @CapacitorPlugin(name = "NfcEmoney")
 public class NfcEmoneyPlugin extends Plugin {
+    private static volatile NfcEmoneyPlugin activeInstance;
+    private static volatile JSObject pendingCardRead;
+    private static volatile String pendingCardError;
+
     private boolean scanning = false;
+
+    @Override
+    public void load() {
+        super.load();
+        activeInstance = this;
+        enableReaderModeInternal();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        activeInstance = this;
+        enableReaderModeInternal();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        disableReaderModeInternal();
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        disableReaderModeInternal();
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        super.handleOnDestroy();
+    }
+
+    /**
+     * Called from MainActivity.onCreate / onNewIntent when user taps a card
+     * outside the app and picks Audit Kehidupan from Android's NFC chooser.
+     */
+    public static void handleExternalTag(Tag tag) {
+        if (tag == null) return;
+        new Thread(() -> {
+            ReadOutcome outcome = readTagBlocking(tag);
+            NfcEmoneyPlugin inst = activeInstance;
+            if (outcome.card != null) {
+                pendingCardRead = outcome.card;
+                pendingCardError = null;
+                if (inst != null) {
+                    inst.notifyListeners("nfcCardRead", outcome.card);
+                }
+            } else if (outcome.error != null) {
+                pendingCardError = outcome.error;
+                if (inst != null) {
+                    JSObject err = new JSObject();
+                    err.put("message", outcome.error);
+                    inst.notifyListeners("nfcCardError", err);
+                }
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void consumePendingRead(PluginCall call) {
+        JSObject ret = new JSObject();
+        if (pendingCardRead != null) {
+            ret.put("card", pendingCardRead);
+            pendingCardRead = null;
+        }
+        if (pendingCardError != null) {
+            ret.put("error", pendingCardError);
+            pendingCardError = null;
+        }
+        call.resolve(ret);
+    }
 
     @PluginMethod
     public void getStatus(PluginCall call) {
@@ -62,14 +132,25 @@ public class NfcEmoneyPlugin extends Plugin {
 
     @PluginMethod
     public void startScan(PluginCall call) {
+        enableReaderModeInternal();
+        JSObject ret = new JSObject();
+        ret.put("scanning", scanning);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopScan(PluginCall call) {
+        // Keep foreground reader active while app is open; only report state
+        JSObject ret = new JSObject();
+        ret.put("scanning", scanning);
+        call.resolve(ret);
+    }
+
+    private void enableReaderModeInternal() {
         Activity activity = getActivity();
         NfcAdapter adapter = NfcAdapter.getDefaultAdapter(getContext());
-        if (activity == null || adapter == null) {
-            call.reject("Perangkat ini tidak mendukung NFC.");
-            return;
-        }
-        if (!adapter.isEnabled()) {
-            call.reject("NFC belum aktif. Aktifkan NFC di pengaturan HP terlebih dahulu.");
+        if (activity == null || adapter == null || !adapter.isEnabled()) {
+            scanning = false;
             return;
         }
 
@@ -82,33 +163,10 @@ public class NfcEmoneyPlugin extends Plugin {
             try {
                 adapter.enableReaderMode(activity, this::onTagDiscovered, flags, null);
                 scanning = true;
-                JSObject ret = new JSObject();
-                ret.put("scanning", true);
-                call.resolve(ret);
-            } catch (Exception e) {
-                call.reject("Gagal mengaktifkan mode baca NFC: " + e.getMessage());
+            } catch (Exception ignored) {
+                scanning = false;
             }
         });
-    }
-
-    @PluginMethod
-    public void stopScan(PluginCall call) {
-        disableReaderModeInternal();
-        JSObject ret = new JSObject();
-        ret.put("scanning", false);
-        call.resolve(ret);
-    }
-
-    @Override
-    protected void handleOnPause() {
-        disableReaderModeInternal();
-        super.handleOnPause();
-    }
-
-    @Override
-    protected void handleOnDestroy() {
-        disableReaderModeInternal();
-        super.handleOnDestroy();
     }
 
     private void disableReaderModeInternal() {
@@ -126,14 +184,37 @@ public class NfcEmoneyPlugin extends Plugin {
     }
 
     private void onTagDiscovered(Tag tag) {
+        ReadOutcome outcome = readTagBlocking(tag);
+        if (outcome.card != null) {
+            pendingCardRead = null;
+            pendingCardError = null;
+            notifyListeners("nfcCardRead", outcome.card);
+        } else if (outcome.error != null) {
+            JSObject err = new JSObject();
+            err.put("message", outcome.error);
+            notifyListeners("nfcCardError", err);
+        }
+    }
+
+    private static class ReadOutcome {
+        final JSObject card;
+        final String error;
+
+        ReadOutcome(JSObject card, String error) {
+            this.card = card;
+            this.error = error;
+        }
+    }
+
+    private static ReadOutcome readTagBlocking(Tag tag) {
         String uidHex = bytesToHex(tag.getId());
 
-        // 1. Try ISO-DEP cards (Mandiri e-Money, BCA Flazz, BNI TapCash, BRI BRIZZI)
+        // 1. ISO-DEP cards (Mandiri e-Money, BCA Flazz, BNI TapCash, BRI BRIZZI)
         IsoDep isoDep = IsoDep.get(tag);
         if (isoDep != null) {
             try {
                 isoDep.connect();
-                isoDep.setTimeout(3000);
+                isoDep.setTimeout(3500);
 
                 JSObject result = tryReadMandiri(isoDep, uidHex);
                 if (result == null) result = tryReadBcaFlazz(isoDep, uidHex);
@@ -141,55 +222,54 @@ public class NfcEmoneyPlugin extends Plugin {
                 if (result == null) result = tryReadBriBrizzi(isoDep, uidHex);
 
                 if (result != null) {
-                    notifyListeners("nfcCardRead", result);
-                } else {
-                    emitError("Kartu terdeteksi (UID " + uidHex + "), namun jenis kartu belum didukung atau terenkripsi.");
+                    return new ReadOutcome(result, null);
                 }
+                return new ReadOutcome(
+                    null,
+                    "Kartu terdeteksi (UID " + uidHex + "), namun jenis kartu belum didukung atau terenkripsi."
+                );
             } catch (Exception e) {
-                emitError("Kartu terlalu cepat diangkat. Tahan kartu di belakang HP 1-2 detik.");
+                return new ReadOutcome(
+                    null,
+                    "Kartu terlalu cepat diangkat. Tahan kartu di belakang HP 1-2 detik."
+                );
             } finally {
                 try {
                     isoDep.close();
                 } catch (IOException ignored) {
                 }
             }
-            return;
         }
 
-        // 2. Try FeliCa cards (KMT Commuter Line)
+        // 2. FeliCa cards (KMT Commuter Line)
         NfcF nfcF = NfcF.get(tag);
         if (nfcF != null) {
             try {
                 nfcF.connect();
-                nfcF.setTimeout(3000);
+                nfcF.setTimeout(3500);
                 JSObject result = tryReadKmtFelica(nfcF, tag.getId(), uidHex);
                 if (result != null) {
-                    notifyListeners("nfcCardRead", result);
-                } else {
-                    emitError("Kartu FeliCa terdeteksi, namun saldo tidak terbaca.");
+                    return new ReadOutcome(result, null);
                 }
+                return new ReadOutcome(null, "Kartu FeliCa terdeteksi, namun saldo tidak terbaca.");
             } catch (Exception e) {
-                emitError("Gagal membaca kartu KMT. Tahan kartu 1-2 detik di belakang HP.");
+                return new ReadOutcome(null, "Gagal membaca kartu KMT. Tahan kartu 1-2 detik di belakang HP.");
             } finally {
                 try {
                     nfcF.close();
                 } catch (IOException ignored) {
                 }
             }
-            return;
         }
 
-        emitError("Kartu NFC tidak didukung (hanya mendukung e-Money, Flazz, TapCash, BRIZZI, dan KMT).");
-    }
-
-    private void emitError(String msg) {
-        JSObject err = new JSObject();
-        err.put("message", msg);
-        notifyListeners("nfcCardError", err);
+        return new ReadOutcome(
+            null,
+            "Kartu NFC tidak didukung (mendukung Mandiri e-Money, BCA Flazz, BNI TapCash, BRI BRIZZI, dan KMT)."
+        );
     }
 
     // --- 1. MANDIRI E-MONEY ---
-    private JSObject tryReadMandiri(IsoDep iso, String uidHex) throws IOException {
+    private static JSObject tryReadMandiri(IsoDep iso, String uidHex) throws IOException {
         byte[] selectResp = iso.transceive(hexToBytes("00A40400080000000000000001"));
         if (!isSuccess(selectResp)) return null;
 
@@ -208,30 +288,34 @@ public class NfcEmoneyPlugin extends Plugin {
         }
 
         JSArray chipHistory = new JSArray();
-        // Attempt reading optional unencrypted log records if exposed on this card generation
-        for (int rec = 1; rec <= 10; rec++) {
-            try {
-                byte[] cmd = new byte[]{0x00, (byte) 0xB2, (byte) rec, 0x0C, 0x00};
-                byte[] logResp = iso.transceive(cmd);
-                if (!isSuccess(logResp) || logResp.length < 18) break;
-                long recAmt = (logResp[8] & 0xFFL)
-                    | ((logResp[9] & 0xFFL) << 8)
-                    | ((logResp[10] & 0xFFL) << 16)
-                    | ((logResp[11] & 0xFFL) << 24);
-                long recBal = (logResp[12] & 0xFFL)
-                    | ((logResp[13] & 0xFFL) << 8)
-                    | ((logResp[14] & 0xFFL) << 16)
-                    | ((logResp[15] & 0xFFL) << 24);
-                if (recAmt > 0 && recAmt < 10_000_000L && recBal >= 0 && recBal < 20_000_000L) {
-                    JSObject tx = new JSObject();
-                    tx.put("type", "Transaksi Chip");
-                    tx.put("amount", recAmt);
-                    tx.put("balanceAfter", recBal);
-                    tx.put("dateText", "Log #" + rec);
-                    chipHistory.put(tx);
+        // Try standard Mandiri SFI 2 (P2=0x14) and SFI 1 (P2=0x0C) log records
+        byte[] p2Candidates = new byte[]{0x14, 0x0C};
+        for (byte p2 : p2Candidates) {
+            if (chipHistory.length() > 0) break;
+            for (int rec = 1; rec <= 10; rec++) {
+                try {
+                    byte[] cmd = new byte[]{0x00, (byte) 0xB2, (byte) rec, p2, 0x00};
+                    byte[] logResp = iso.transceive(cmd);
+                    if (!isSuccess(logResp) || logResp.length < 18) break;
+                    long recAmt = (logResp[8] & 0xFFL)
+                        | ((logResp[9] & 0xFFL) << 8)
+                        | ((logResp[10] & 0xFFL) << 16)
+                        | ((logResp[11] & 0xFFL) << 24);
+                    long recBal = (logResp[12] & 0xFFL)
+                        | ((logResp[13] & 0xFFL) << 8)
+                        | ((logResp[14] & 0xFFL) << 16)
+                        | ((logResp[15] & 0xFFL) << 24);
+                    if (recAmt > 0 && recAmt < 10_000_000L && recBal >= 0 && recBal < 20_000_000L) {
+                        JSObject tx = new JSObject();
+                        tx.put("type", "Transaksi Chip");
+                        tx.put("amount", recAmt);
+                        tx.put("balanceAfter", recBal);
+                        tx.put("dateText", "Log #" + rec);
+                        chipHistory.put(tx);
+                    }
+                } catch (Exception ignored) {
+                    break;
                 }
-            } catch (Exception ignored) {
-                break;
             }
         }
 
@@ -244,13 +328,13 @@ public class NfcEmoneyPlugin extends Plugin {
         ret.put("colorHex", "#143A6B");
         ret.put("chipHistory", chipHistory);
         ret.put("historyNote", chipHistory.length() > 0
-            ? "Riwayat chip terbaca langsung dari kartu Mandiri e-Money."
-            : "Chip Mandiri e-Money generasi ini mengenkripsi log transaksi mentah. Riwayat pemakaian otomatis dicatat tiap kali kartu ditempel.");
+            ? "Berhasil membaca " + chipHistory.length() + " riwayat langsung dari chip Mandiri e-Money."
+            : "Chip Mandiri e-Money mengenkripsi log transaksi mentah (hanya aplikasi resmi Livin' dengan kunci bank yang bisa membukanya). Audit Kehidupan otomatis mencatat saldo & selisih pemakaian setiap kali kartu ditempel.");
         return ret;
     }
 
     // --- 2. BCA FLAZZ (GEN 2 & GEN 1) ---
-    private JSObject tryReadBcaFlazz(IsoDep iso, String uidHex) throws IOException {
+    private static JSObject tryReadBcaFlazz(IsoDep iso, String uidHex) throws IOException {
         boolean isGen2 = false;
         byte[] selGen2 = iso.transceive(hexToBytes("00A404000BA0000000180F0000018001"));
         if (isSuccess(selGen2)) {
@@ -260,43 +344,62 @@ public class NfcEmoneyPlugin extends Plugin {
             if (!isSuccess(selGen1)) return null;
         }
 
-        byte[] balResp = iso.transceive(hexToBytes(isGen2 ? "5A00000100" : "5A00000000"));
-        if (!isSuccess(balResp) || balResp.length < 5) return null;
+        // Standard BCA Flazz balance APDU: 5F 00 00 00 00 (with fallbacks for older/newer revisions)
+        byte[] balResp = null;
+        String[] balCmds = new String[]{"5F00000000", "5A00000100", "5A00000000"};
+        for (String cmdHex : balCmds) {
+            try {
+                byte[] resp = iso.transceive(hexToBytes(cmdHex));
+                if (isSuccess(resp) && resp.length >= 5) {
+                    balResp = resp;
+                    break;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (balResp == null) return null;
 
         long balance = ((balResp[0] & 0xFFL) << 16)
             | ((balResp[1] & 0xFFL) << 8)
             | (balResp[2] & 0xFFL);
 
+        // Read 16-digit card number via 00 B2 01 0C 00 (or fallback 5A 00 00 02 00)
         String cardNumber = "";
-        try {
-            byte[] numResp = iso.transceive(hexToBytes("5A00000200"));
-            if (isSuccess(numResp) && numResp.length >= 10) {
-                cardNumber = formatCardNumber(bytesToHex(numResp, 0, 8));
+        String[] numCmds = new String[]{"00B2010C00", "5A00000200"};
+        for (String cmdHex : numCmds) {
+            try {
+                byte[] numResp = iso.transceive(hexToBytes(cmdHex));
+                if (isSuccess(numResp) && numResp.length >= 10) {
+                    String hexNum = bytesToHex(numResp, 0, 8);
+                    if (hexNum.matches("\\d{16}")) {
+                        cardNumber = formatCardNumber(hexNum);
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
 
         JSObject ret = new JSObject();
         ret.put("ok", true);
-        ret.put("brand", isGen2 ? "BCA Flazz Gen 2" : "BCA Flazz");
+        ret.put("brand", isGen2 ? "BCA Flazz" : "BCA Flazz Gen 1");
         ret.put("cardNumber", cardNumber.isEmpty() ? uidHex : cardNumber);
         ret.put("uidHex", uidHex);
         ret.put("balance", balance);
         ret.put("colorHex", "#1958B8");
         ret.put("chipHistory", new JSArray());
-        ret.put("historyNote", "Chip BCA Flazz mengenkripsi log transaksi mentah. Audit Kehidupan otomatis mencatat saldo dan selisih pemakaian setiap kali kartu ditempel.");
+        ret.put("historyNote", "Chip BCA Flazz mengunci riwayat transaksi mentah dengan enkripsi bank (hanya saldo & nomor kartu yang dibuka untuk pembaca NFC umum). Gunakan tab Riwayat Tap di samping untuk melacak selisih pemakaian tiap kali kartu ditempel.");
         return ret;
     }
 
     // --- 3. BNI TAPCASH (BALANCE + ON-CHIP HISTORY) ---
-    private JSObject tryReadBniTapCash(IsoDep iso, String uidHex) throws IOException {
+    private static JSObject tryReadBniTapCash(IsoDep iso, String uidHex) throws IOException {
         byte[] sel = iso.transceive(hexToBytes("00A4040008A000424E49100001"));
         if (!isSuccess(sel)) return null;
 
         byte[] purse = iso.transceive(hexToBytes("9032030000"));
         if (!isSuccess(purse) || purse.length < 18) return null;
 
-        // Signed 24-bit big-endian at bytes 2..4
         int rawBal = ((purse[2] & 0xFF) << 16) | ((purse[3] & 0xFF) << 8) | (purse[4] & 0xFF);
         if ((rawBal & 0x800000) != 0) rawBal |= 0xFF000000;
         long balance = Math.max(0L, rawBal);
@@ -360,7 +463,7 @@ public class NfcEmoneyPlugin extends Plugin {
     }
 
     // --- 4. BRI BRIZZI ---
-    private JSObject tryReadBriBrizzi(IsoDep iso, String uidHex) throws IOException {
+    private static JSObject tryReadBriBrizzi(IsoDep iso, String uidHex) throws IOException {
         byte[] sel = iso.transceive(hexToBytes("00A404000B9000425249000100000001"));
         if (!isSuccess(sel)) return null;
 
@@ -379,27 +482,26 @@ public class NfcEmoneyPlugin extends Plugin {
         ret.put("balance", balance);
         ret.put("colorHex", "#0F6E7A");
         ret.put("chipHistory", new JSArray());
-        ret.put("historyNote", "Saldo BRI BRIZZI terbaca. Riwayat pemakaian otomatis dicatat tiap kali kartu ditempel.");
+        ret.put("historyNote", "Chip BRI BRIZZI mengunci log transaksi mentah. Riwayat pemakaian otomatis dicatat di tab Riwayat Tap setiap kali kartu ditempel.");
         return ret;
     }
 
     // --- 5. KMT COMMUTER LINE (FELICA NFC-F) ---
-    private JSObject tryReadKmtFelica(NfcF nfcF, byte[] idm, String uidHex) throws IOException {
+    private static JSObject tryReadKmtFelica(NfcF nfcF, byte[] idm, String uidHex) throws IOException {
         if (idm == null || idm.length < 8) return null;
-        // Read Without Encryption command (0x06) for service 0x090F (history), 10 blocks
         int blockCount = 10;
         byte[] cmd = new byte[1 + 1 + 8 + 1 + 2 + 1 + blockCount * 2];
         int p = 0;
         cmd[p++] = (byte) cmd.length;
-        cmd[p++] = 0x06; // Read Without Encryption
+        cmd[p++] = 0x06;
         System.arraycopy(idm, 0, cmd, p, 8);
         p += 8;
-        cmd[p++] = 0x01; // 1 service
-        cmd[p++] = 0x0F; // service code 0x090F little-endian
+        cmd[p++] = 0x01;
+        cmd[p++] = 0x0F;
         cmd[p++] = 0x09;
         cmd[p++] = (byte) blockCount;
         for (int i = 0; i < blockCount; i++) {
-            cmd[p++] = (byte) 0x80; // 2-byte block list element
+            cmd[p++] = (byte) 0x80;
             cmd[p++] = (byte) i;
         }
 

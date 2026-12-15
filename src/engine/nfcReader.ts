@@ -48,6 +48,7 @@ interface NfcEmoneyPluginApi {
   openNfcSettings(): Promise<void>;
   startScan(): Promise<{ scanning: boolean }>;
   stopScan(): Promise<{ scanning: boolean }>;
+  consumePendingRead(): Promise<{ card?: NfcCardReadEvent; error?: string }>;
   addListener(
     eventName: 'nfcCardRead',
     listenerFunc: (event: NfcCardReadEvent) => void
@@ -92,6 +93,18 @@ export async function stopNfcScan(): Promise<void> {
     await NfcEmoneyNative.stopScan();
   } catch {
     // Ignore teardown errors
+  }
+}
+
+export async function consumePendingNfcRead(): Promise<{
+  card?: NfcCardReadEvent;
+  error?: string;
+}> {
+  if (!supportsNativeNfc()) return {};
+  try {
+    return await NfcEmoneyNative.consumePendingRead();
+  } catch {
+    return {};
   }
 }
 
