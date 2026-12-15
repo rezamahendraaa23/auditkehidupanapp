@@ -28,6 +28,8 @@ import { ReleaseNotesList } from './components/common/ReleaseNotesList';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
 import { dismissSplash } from './splash';
+import { AiAssistantScreen } from './components/ai/AiAssistantScreen';
+import { usePullToOpen } from './components/common/usePullToOpen';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
 const SWIPE_TABS: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat'];
@@ -87,6 +89,17 @@ const AppShell: React.FC = () => {
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
+  const [aiOpen, setAiOpen] = useState(false);
+  const pull = usePullToOpen(
+    !loading &&
+      !loadError &&
+      state.settings.onboardingCompleted &&
+      activeTab !== 'pengaturan' &&
+      !aiOpen &&
+      !quickAddOpen &&
+      !nfcOpen,
+    () => setAiOpen(true)
+  );
 
   useEffect(() => {
     if (!loading) dismissSplash();
@@ -389,6 +402,8 @@ const AppShell: React.FC = () => {
     const listener = CapApp.addListener('backButton', () => {
       if (quickAddOpen) {
         setQuickAddOpen(false);
+      } else if (aiOpen) {
+        setAiOpen(false);
       } else if (activeTab === 'pengaturan') {
         setActiveTab(previousTab);
       } else if (activeTab !== 'ringkasan') {
@@ -400,7 +415,7 @@ const AppShell: React.FC = () => {
     return () => {
       listener.then((h) => h.remove()).catch(() => {});
     };
-  }, [activeTab, previousTab, quickAddOpen]);
+  }, [activeTab, previousTab, quickAddOpen, aiOpen]);
 
   const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
@@ -684,6 +699,54 @@ const AppShell: React.FC = () => {
           open={quickAddOpen}
           initial={quickAddInitial}
           onClose={() => setQuickAddOpen(false)}
+        />
+
+        {/* Pull down from the top and hold to open Tanya AI */}
+        <div ref={pull.pillRef} className="ai-pull-pill" aria-hidden="true">
+          <div
+            className="flex items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-3.5 shadow-xl"
+            style={{ backgroundColor: 'var(--nav-bg)', borderColor: 'var(--border-strong)' }}
+          >
+            <span className="relative flex h-8 w-8 items-center justify-center">
+              <svg width="32" height="32" viewBox="0 0 34 34" className="absolute inset-0 -rotate-90">
+                <circle cx="17" cy="17" r="15" fill="none" stroke="var(--border-strong)" strokeWidth="2.5" />
+                <circle
+                  ref={pull.ringRef}
+                  cx="17"
+                  cy="17"
+                  r="15"
+                  fill="none"
+                  stroke="var(--info-fg)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeDasharray={pull.ringLength}
+                  strokeDashoffset={pull.ringLength}
+                />
+              </svg>
+              <span className="ai-pull-glyph flex">
+                <span className="ai-orb h-5 w-5" data-state="idle" />
+              </span>
+            </span>
+            <span ref={pull.labelRef} className="text-xs font-bold">
+              Tarik & tahan
+            </span>
+          </div>
+        </div>
+
+        <AiAssistantScreen
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          onEditDraft={(d) => {
+            setAiOpen(false);
+            handleOpenQuickAdd({
+              type: d.type,
+              amount: d.amount,
+              categoryId: d.categoryId,
+              goalId: d.goalId,
+              date: d.date,
+              note: d.note,
+            });
+          }}
         />
 
         <NfcReaderModal

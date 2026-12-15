@@ -14,6 +14,7 @@ import { BillEditorModal } from '../modals/BillEditorModal';
 import { GoalEditorModal } from '../modals/GoalEditorModal';
 import { FlowBreakdownSheet } from '../modals/FlowBreakdownSheet';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
+import { AiAssistantScreen } from '../ai/AiAssistantScreen';
 
 // jsdom has no matchMedia / layout; the app only reads them
 if (!window.matchMedia) {
@@ -55,6 +56,7 @@ const sheets: Array<[string, Renderer]> = [
       <ConfirmDialog open={open} title="Hapus?" description="Yakin" confirmLabel="Ya" onConfirm={() => {}} onCancel={() => {}} />
     ),
   ],
+  ['AiAssistantScreen', (open) => <AiAssistantScreen open={open} onClose={() => {}} onEditDraft={() => {}} />],
 ];
 
 describe('popups mount, open and close without crashing', () => {
