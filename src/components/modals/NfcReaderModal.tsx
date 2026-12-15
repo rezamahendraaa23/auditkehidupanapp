@@ -394,28 +394,55 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-bold">{tx.type}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-bold">
+                            {tx.type}
+                            {tx.location ? ` · ${tx.location}` : ''}
+                          </div>
                           <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                             {tx.dateText}
                           </div>
                         </div>
-                        <div className="text-right">
-                          {tx.amount > 0 && (
-                            <div
-                              className="num-tabular text-xs font-bold"
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="text-right">
+                            {tx.amount > 0 && (
+                              <div
+                                className="num-tabular text-xs font-bold"
+                                style={{
+                                  color: tx.isTopUp ? 'var(--safe-fg)' : 'var(--text-primary)',
+                                }}
+                              >
+                                {tx.isTopUp ? '+' : '-'}
+                                {formatRupiah(tx.amount)}
+                              </div>
+                            )}
+                            {typeof tx.balanceAfter === 'number' && (
+                              <div className="num-tabular text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                                Saldo {formatRupiah(tx.balanceAfter)}
+                              </div>
+                            )}
+                          </div>
+                          {tx.amount > 0 && !tx.isTopUp && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onRecordExpense(
+                                  tx.amount,
+                                  tx.location
+                                    ? `${activeCard.brand} · ${tx.location}`
+                                    : `Tap ${activeCard.brand}`
+                                );
+                              }}
+                              className="pressable rounded-lg border px-2 py-1 text-[10.5px] font-bold"
                               style={{
-                                color: tx.isTopUp ? 'var(--safe-fg)' : 'var(--text-primary)',
+                                borderColor: 'var(--border-strong)',
+                                backgroundColor: 'var(--bg-surface)',
+                                color: 'var(--text-primary)',
                               }}
                             >
-                              {tx.isTopUp ? '+' : '-'}
-                              {formatRupiah(tx.amount)}
-                            </div>
-                          )}
-                          {typeof tx.balanceAfter === 'number' && (
-                            <div className="num-tabular text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                              Saldo {formatRupiah(tx.balanceAfter)}
-                            </div>
+                              + Catat
+                            </button>
                           )}
                         </div>
                       </div>

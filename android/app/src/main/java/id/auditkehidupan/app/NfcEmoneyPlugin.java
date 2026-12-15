@@ -14,9 +14,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 
 /**
@@ -25,7 +29,10 @@ import java.util.TimeZone;
  * - Handles cold/warm launches from Android's TECH_DISCOVERED intent when tapping
  *   a card from the home screen or lock screen.
  * - Supports Mandiri e-Money, BCA Flazz (Gen 1 & Gen 2), BNI TapCash, BRI BRIZZI,
- *   and KMT Commuter Line (FeliCa).
+ *   and KMT Commuter Line (FeliCa) with on-chip transaction history.
+ *
+ * APDU protocol sequences for Mandiri e-Money, BCA Flazz, and BRI BRIZZI reference
+ * OSP KUE Reader (https://github.com/muhakmal/osp-kue-reader), Apache License 2.0.
  */
 @CapacitorPlugin(name = "NfcEmoney")
 public class NfcEmoneyPlugin extends Plugin {
@@ -268,53 +275,135 @@ public class NfcEmoneyPlugin extends Plugin {
         );
     }
 
-    // --- 1. MANDIRI E-MONEY ---
+    // --- 1. MANDIRI E-MONEY (BALANCE + ON-CHIP HISTORY) ---
     private static JSObject tryReadMandiri(IsoDep iso, String uidHex) throws IOException {
-        byte[] selectResp = iso.transceive(hexToBytes("00A40400080000000000000001"));
-        if (!isSuccess(selectResp)) return null;
+        byte[] selStd = iso.transceive(hexToBytes("00A4040008A000000018300001"));
+        if (!isSuccess(selStd)) {
+            byte[] selFallback = iso.transceive(hexToBytes("00A40400080000000000000001"));
+            if (!isSuccess(selFallback)) return null;
+        }
 
-        byte[] balResp = iso.transceive(hexToBytes("00B500000A"));
-        if (!isSuccess(balResp) || balResp.length < 6) return null;
+        long balance = -1L;
+        try {
+            byte[] rec1 = iso.transceive(hexToBytes("00B2010400"));
+            if (isSuccess(rec1) && rec1.length >= 18) {
+                balance = ((rec1[12] & 0xFFL) << 24)
+                    | ((rec1[13] & 0xFFL) << 16)
+                    | ((rec1[14] & 0xFFL) << 8)
+                    | (rec1[15] & 0xFFL);
+            }
+        } catch (Exception ignored) {
+        }
 
-        long balance = (balResp[0] & 0xFFL)
-            | ((balResp[1] & 0xFFL) << 8)
-            | ((balResp[2] & 0xFFL) << 16)
-            | ((balResp[3] & 0xFFL) << 24);
+        if (balance < 0L) {
+            byte[] balResp = iso.transceive(hexToBytes("00B500000A"));
+            if (!isSuccess(balResp) || balResp.length < 6) return null;
+            balance = (balResp[0] & 0xFFL)
+                | ((balResp[1] & 0xFFL) << 8)
+                | ((balResp[2] & 0xFFL) << 16)
+                | ((balResp[3] & 0xFFL) << 24);
+        }
 
         String cardNumber = "";
-        byte[] infoResp = iso.transceive(hexToBytes("00B300003F"));
-        if (isSuccess(infoResp) && infoResp.length >= 10) {
-            cardNumber = formatCardNumber(bytesToHex(infoResp, 0, 8));
+        try {
+            byte[] infoResp = iso.transceive(hexToBytes("00B300003F"));
+            if (isSuccess(infoResp) && infoResp.length >= 10) {
+                cardNumber = formatCardNumber(bytesToHex(infoResp, 0, 8));
+            }
+        } catch (Exception ignored) {
         }
 
         JSArray chipHistory = new JSArray();
-        // Try standard Mandiri SFI 2 (P2=0x14) and SFI 1 (P2=0x0C) log records
-        byte[] p2Candidates = new byte[]{0x14, 0x0C};
-        for (byte p2 : p2Candidates) {
-            if (chipHistory.length() > 0) break;
-            for (int rec = 1; rec <= 10; rec++) {
-                try {
-                    byte[] cmd = new byte[]{0x00, (byte) 0xB2, (byte) rec, p2, 0x00};
-                    byte[] logResp = iso.transceive(cmd);
-                    if (!isSuccess(logResp) || logResp.length < 18) break;
-                    long recAmt = (logResp[8] & 0xFFL)
-                        | ((logResp[9] & 0xFFL) << 8)
-                        | ((logResp[10] & 0xFFL) << 16)
-                        | ((logResp[11] & 0xFFL) << 24);
-                    long recBal = (logResp[12] & 0xFFL)
-                        | ((logResp[13] & 0xFFL) << 8)
-                        | ((logResp[14] & 0xFFL) << 16)
-                        | ((logResp[15] & 0xFFL) << 24);
-                    if (recAmt > 0 && recAmt < 10_000_000L && recBal >= 0 && recBal < 20_000_000L) {
-                        JSObject tx = new JSObject();
-                        tx.put("type", "Transaksi Chip");
-                        tx.put("amount", recAmt);
-                        tx.put("balanceAfter", recBal);
-                        tx.put("dateText", "Log #" + rec);
-                        chipHistory.put(tx);
+        Set<String> seen = new HashSet<>();
+
+        // Format baru Mandiri e-Money: 00 D1 <i> 00 00 (24-byte / 48-hex-char records)
+        try {
+            StringBuilder rawHex = new StringBuilder();
+            for (int i = 0; i < 32; i++) {
+                byte[] cmdNew = new byte[]{0x00, (byte) 0xD1, (byte) i, 0x00, 0x00};
+                byte[] resp = iso.transceive(cmdNew);
+                if (!isSuccess(resp) || resp.length <= 2) break;
+                int payloadLen = resp.length - 2;
+                boolean allZero = true;
+                for (int k = 0; k < payloadLen; k++) {
+                    if (resp[k] != 0) {
+                        allZero = false;
+                        break;
                     }
+                }
+                if (allZero) break;
+                rawHex.append(bytesToHex(resp, 0, payloadLen));
+            }
+
+            String logStr = rawHex.toString();
+            if (logStr.length() >= 48 && logStr.length() % 48 == 0) {
+                for (int j = 0; j + 48 <= logStr.length(); j += 48) {
+                    String rec = logStr.substring(j, j + 48);
+                    Date dt = parseDdMmYyHhMmSs(rec.substring(0, 6), rec.substring(6, 12));
+                    if (dt == null) continue;
+
+                    String termHex = rec.substring(14, 28);
+                    String termAscii = cleanAscii(hexToBytes(termHex));
+                    String location = termAscii.length() >= 3 ? termAscii : "";
+
+                    int typeInt = parseIntSafe(rec.substring(28, 32), 0);
+                    boolean isTopUp = typeInt == 100;
+                    long amount = parseHexLongSafe(reverseHexPairs(rec.substring(32, 40)), 0L);
+                    if (amount <= 0L) continue;
+
+                    String dateText = formatWibDate(dt);
+                    String dedupKey = dateText + "_" + amount;
+                    if (!seen.add(dedupKey)) continue;
+
+                    JSObject tx = new JSObject();
+                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
+                    tx.put("amount", amount);
+                    tx.put("isTopUp", isTopUp);
+                    tx.put("dateText", dateText);
+                    if (!location.isEmpty()) tx.put("location", location);
+                    chipHistory.put(tx);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        // Format lama Mandiri e-Money fallback: 00 B2 <i> 00 00
+        if (chipHistory.length() == 0) {
+            for (int i = 0; i <= 9; i++) {
+                try {
+                    byte[] cmdOld = new byte[]{0x00, (byte) 0xB2, (byte) i, 0x00, 0x00};
+                    byte[] resp = iso.transceive(cmdOld);
+                    if (!isSuccess(resp) || resp.length < 32) continue;
+
+                    int yy = parseIntSafe(bytesToHex(resp, 0, 1), -1);
+                    int mm = parseIntSafe(bytesToHex(resp, 1, 1), -1);
+                    int dd = parseIntSafe(bytesToHex(resp, 2, 1), -1);
+                    int hh = parseIntSafe(bytesToHex(resp, 3, 1), 0);
+                    int mi = parseIntSafe(bytesToHex(resp, 4, 1), 0);
+                    int ss = parseIntSafe(bytesToHex(resp, 5, 1), 0);
+                    if (yy < 0 || mm < 1 || mm > 12 || dd < 1 || dd > 31) continue;
+
+                    long amount = ((resp[10] & 0xFFL) << 24)
+                        | ((resp[11] & 0xFFL) << 16)
+                        | ((resp[12] & 0xFFL) << 8)
+                        | (resp[13] & 0xFFL);
+                    if (amount <= 0L) continue;
+
+                    boolean isTopUp = bytesToHex(resp, 18, 12).contains("64");
+                    Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"));
+                    cal.set(2000 + yy, mm - 1, dd, hh, mi, ss);
+                    cal.set(Calendar.MILLISECOND, 0);
+                    String dateText = formatWibDate(cal.getTime());
+                    String dedupKey = dateText + "_" + amount;
+                    if (!seen.add(dedupKey)) continue;
+
+                    JSObject tx = new JSObject();
+                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
+                    tx.put("amount", amount);
+                    tx.put("isTopUp", isTopUp);
+                    tx.put("dateText", dateText);
+                    chipHistory.put(tx);
                 } catch (Exception ignored) {
-                    break;
                 }
             }
         }
@@ -329,66 +418,112 @@ public class NfcEmoneyPlugin extends Plugin {
         ret.put("chipHistory", chipHistory);
         ret.put("historyNote", chipHistory.length() > 0
             ? "Berhasil membaca " + chipHistory.length() + " riwayat langsung dari chip Mandiri e-Money."
-            : "Chip Mandiri e-Money mengenkripsi log transaksi mentah (hanya aplikasi resmi Livin' dengan kunci bank yang bisa membukanya). Audit Kehidupan otomatis mencatat saldo & selisih pemakaian setiap kali kartu ditempel.");
+            : "Saldo Mandiri e-Money terbaca, belum ada log transaksi pada chip kartu ini.");
         return ret;
     }
 
-    // --- 2. BCA FLAZZ (GEN 2 & GEN 1) ---
+    // --- 2. BCA FLAZZ (GEN 2 & GEN 1, BALANCE + ON-CHIP HISTORY) ---
     private static JSObject tryReadBcaFlazz(IsoDep iso, String uidHex) throws IOException {
-        boolean isGen2 = false;
         byte[] selGen2 = iso.transceive(hexToBytes("00A404000BA0000000180F0000018001"));
-        if (isSuccess(selGen2)) {
-            isGen2 = true;
-        } else {
-            byte[] selGen1 = iso.transceive(hexToBytes("00A404000BA000000018000000018001"));
-            if (!isSuccess(selGen1)) return null;
+        if (!isSuccess(selGen2)) {
+            return null;
         }
 
-        // Standard BCA Flazz balance APDU: 5F 00 00 00 00 (with fallbacks for older/newer revisions)
-        byte[] balResp = null;
-        String[] balCmds = new String[]{"5F00000000", "5A00000100", "5A00000000"};
-        for (String cmdHex : balCmds) {
-            try {
-                byte[] resp = iso.transceive(hexToBytes(cmdHex));
-                if (isSuccess(resp) && resp.length >= 5) {
-                    balResp = resp;
-                    break;
-                }
-            } catch (Exception ignored) {
-            }
+        // Select DF 0200 -> Read EF 81 (card metadata + card number) -> Read balance 80 32 00 03 04 00 00 00 00
+        byte[] respDf = iso.transceive(hexToBytes("00A40100020200"));
+        if (!isSuccess(respDf)) {
+            return null;
         }
-        if (balResp == null) return null;
 
-        long balance = ((balResp[0] & 0xFFL) << 16)
-            | ((balResp[1] & 0xFFL) << 8)
-            | (balResp[2] & 0xFFL);
+        byte[] respInfo = iso.transceive(hexToBytes("00B081008E"));
+        if (!isSuccess(respInfo)) {
+            return null;
+        }
 
-        // Read 16-digit card number via 00 B2 01 0C 00 (or fallback 5A 00 00 02 00)
-        String cardNumber = "";
-        String[] numCmds = new String[]{"00B2010C00", "5A00000200"};
-        for (String cmdHex : numCmds) {
+        byte[] respBal = iso.transceive(hexToBytes("803200030400000000"));
+        if (respBal == null || respBal.length < 5) {
+            return null;
+        }
+
+        long balance = ((respBal[1] & 0xFFL) << 16)
+            | ((respBal[2] & 0xFFL) << 8)
+            | (respBal[3] & 0xFFL);
+
+        boolean isGen2 = respInfo.length > 4 && respInfo[3] == 0x00;
+        String cardNumber = extractDigits16(respInfo);
+        if (cardNumber.isEmpty()) {
             try {
-                byte[] numResp = iso.transceive(hexToBytes(cmdHex));
+                byte[] numResp = iso.transceive(hexToBytes("00B2010C00"));
                 if (isSuccess(numResp) && numResp.length >= 10) {
                     String hexNum = bytesToHex(numResp, 0, 8);
                     if (hexNum.matches("\\d{16}")) {
                         cardNumber = formatCardNumber(hexNum);
-                        break;
                     }
                 }
             } catch (Exception ignored) {
             }
         }
 
+        JSArray chipHistory = new JSArray();
+        Set<String> seen = new HashSet<>();
+        try {
+            // Prepare history read & iterate EF 84 and EF 85 (60-byte records)
+            iso.transceive(hexToBytes("0000400B000004020000"));
+
+            byte[] fileIds = new byte[]{(byte) 0x84, (byte) 0x85};
+            for (byte fid : fileIds) {
+                for (int i = 0; i < 16; i++) {
+                    byte[] cmd = new byte[]{0x00, (byte) 0xB0, fid, (byte) (i * 15), 0x3C};
+                    byte[] resp = iso.transceive(cmd);
+                    if (!isSuccess(resp) || resp.length < 62) break;
+
+                    int typeInt = ((resp[0] & 0xFF) << 8) | (resp[1] & 0xFF);
+                    boolean isPayment = typeInt == 1024;
+                    boolean isTopUp = !isPayment;
+
+                    long amount = ((resp[6] & 0xFFL) << 16)
+                        | ((resp[7] & 0xFFL) << 8)
+                        | (resp[8] & 0xFFL);
+                    if (amount <= 0L) continue;
+
+                    long timeSecs = ((resp[38] & 0xFFL) << 24)
+                        | ((resp[39] & 0xFFL) << 16)
+                        | ((resp[40] & 0xFFL) << 8)
+                        | (resp[41] & 0xFFL);
+                    String dateText = timeSecs > 0L
+                        ? formatWibDate(new Date(timeSecs * 1000L))
+                        : "Riwayat Chip";
+
+                    byte[] locSlice = new byte[8];
+                    System.arraycopy(resp, 30, locSlice, 0, 8);
+                    String location = cleanAscii(locSlice);
+
+                    String dedupKey = dateText + "_" + amount;
+                    if (!seen.add(dedupKey)) continue;
+
+                    JSObject tx = new JSObject();
+                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
+                    tx.put("amount", amount);
+                    tx.put("isTopUp", isTopUp);
+                    tx.put("dateText", dateText);
+                    if (location.length() >= 2) tx.put("location", location);
+                    chipHistory.put(tx);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
         JSObject ret = new JSObject();
         ret.put("ok", true);
-        ret.put("brand", isGen2 ? "BCA Flazz" : "BCA Flazz Gen 1");
+        ret.put("brand", isGen2 ? "BCA Flazz Gen 2" : "BCA Flazz");
         ret.put("cardNumber", cardNumber.isEmpty() ? uidHex : cardNumber);
         ret.put("uidHex", uidHex);
         ret.put("balance", balance);
         ret.put("colorHex", "#1958B8");
-        ret.put("chipHistory", new JSArray());
-        ret.put("historyNote", "Chip BCA Flazz mengunci riwayat transaksi mentah dengan enkripsi bank (hanya saldo & nomor kartu yang dibuka untuk pembaca NFC umum). Gunakan tab Riwayat Tap di samping untuk melacak selisih pemakaian tiap kali kartu ditempel.");
+        ret.put("chipHistory", chipHistory);
+        ret.put("historyNote", chipHistory.length() > 0
+            ? "Berhasil membaca " + chipHistory.length() + " riwayat langsung dari chip BCA Flazz."
+            : "Saldo BCA Flazz terbaca, belum ada log transaksi pada chip kartu ini.");
         return ret;
     }
 
@@ -462,17 +597,63 @@ public class NfcEmoneyPlugin extends Plugin {
         return ret;
     }
 
-    // --- 4. BRI BRIZZI ---
+    // --- 4. BRI BRIZZI (DESFIRE BALANCE + ON-CHIP HISTORY) ---
     private static JSObject tryReadBriBrizzi(IsoDep iso, String uidHex) throws IOException {
-        byte[] sel = iso.transceive(hexToBytes("00A404000B9000425249000100000001"));
-        if (!isSuccess(sel)) return null;
+        byte[] sel = iso.transceive(hexToBytes("905A00000301000000"));
+        if (!isDesfireSuccess(sel) && !isSuccess(sel)) return null;
 
-        byte[] balResp = iso.transceive(hexToBytes("5A00000100"));
-        if (!isSuccess(balResp) || balResp.length < 5) return null;
+        byte[] balResp = iso.transceive(hexToBytes("906C0000010000"));
+        if (!isDesfireSuccess(balResp) || balResp.length < 6) return null;
 
-        long balance = ((balResp[0] & 0xFFL) << 16)
+        long balance = (balResp[0] & 0xFFL)
             | ((balResp[1] & 0xFFL) << 8)
-            | (balResp[2] & 0xFFL);
+            | ((balResp[2] & 0xFFL) << 16)
+            | ((balResp[3] & 0xFFL) << 24);
+
+        JSArray chipHistory = new JSArray();
+        try {
+            byte[] logStart = iso.transceive(hexToBytes("90BB0000070100000000000000"));
+            StringBuilder sb = new StringBuilder();
+            if (isDesfireSuccess(logStart) || hasStatus(logStart, 0x91, 0xAF)) {
+                sb.append(bytesToHex(logStart, 0, logStart.length - 2));
+                boolean more = hasStatus(logStart, 0x91, 0xAF);
+                int guard = 0;
+                while (more && guard++ < 32) {
+                    byte[] nextResp = iso.transceive(hexToBytes("90AF000000"));
+                    if (nextResp != null && nextResp.length >= 2 && (nextResp[nextResp.length - 2] & 0xFF) == 0x91) {
+                        more = hasStatus(nextResp, 0x91, 0xAF);
+                        sb.append(bytesToHex(nextResp, 0, nextResp.length - 2));
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            String rawLog = sb.toString();
+            if (rawLog.length() >= 64 && rawLog.length() % 64 == 0) {
+                for (int i = 0; i + 64 <= rawLog.length(); i += 64) {
+                    String rec = rawLog.substring(i, i + 64);
+                    String timeHex = rec.substring(32, 38);
+                    String dateHex = rec.substring(38, 44);
+                    String typeHex = rec.substring(44, 46);
+                    String amtHex = rec.substring(46, 52);
+
+                    Date dt = parseBrizziHexDate(dateHex, timeHex);
+                    if (dt == null) continue;
+                    long amount = parseHexLongSafe(reverseHexPairs(amtHex), 0L);
+                    if (amount <= 0L) continue;
+
+                    boolean isTopUp = "EC".equalsIgnoreCase(typeHex) || "ED".equalsIgnoreCase(typeHex);
+                    JSObject tx = new JSObject();
+                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
+                    tx.put("amount", amount);
+                    tx.put("isTopUp", isTopUp);
+                    tx.put("dateText", formatWibDate(dt));
+                    chipHistory.put(tx);
+                }
+            }
+        } catch (Exception ignored) {
+        }
 
         JSObject ret = new JSObject();
         ret.put("ok", true);
@@ -481,8 +662,10 @@ public class NfcEmoneyPlugin extends Plugin {
         ret.put("uidHex", uidHex);
         ret.put("balance", balance);
         ret.put("colorHex", "#0F6E7A");
-        ret.put("chipHistory", new JSArray());
-        ret.put("historyNote", "Chip BRI BRIZZI mengunci log transaksi mentah. Riwayat pemakaian otomatis dicatat di tab Riwayat Tap setiap kali kartu ditempel.");
+        ret.put("chipHistory", chipHistory);
+        ret.put("historyNote", chipHistory.length() > 0
+            ? "Berhasil membaca " + chipHistory.length() + " riwayat langsung dari chip BRI BRIZZI."
+            : "Saldo BRI BRIZZI terbaca, belum ada log transaksi pada chip kartu ini.");
         return ret;
     }
 
@@ -553,10 +736,103 @@ public class NfcEmoneyPlugin extends Plugin {
     }
 
     private static boolean isSuccess(byte[] resp) {
+        return hasStatus(resp, 0x90, 0x00);
+    }
+
+    private static boolean isDesfireSuccess(byte[] resp) {
+        return hasStatus(resp, 0x91, 0x00);
+    }
+
+    private static boolean hasStatus(byte[] resp, int sw1, int sw2) {
         return resp != null
             && resp.length >= 2
-            && (resp[resp.length - 2] & 0xFF) == 0x90
-            && (resp[resp.length - 1] & 0xFF) == 0x00;
+            && (resp[resp.length - 2] & 0xFF) == sw1
+            && (resp[resp.length - 1] & 0xFF) == sw2;
+    }
+
+    private static String formatWibDate(Date dt) {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy, HH:mm", new Locale("id", "ID"));
+        sdf.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
+        return sdf.format(dt);
+    }
+
+    private static Date parseDdMmYyHhMmSs(String dateHex, String timeHex) {
+        try {
+            int d = Integer.parseInt(dateHex.substring(0, 2), 10);
+            int m = Integer.parseInt(dateHex.substring(2, 4), 10) - 1;
+            int y = Integer.parseInt(dateHex.substring(4, 6), 10) + 2000;
+            int h = Integer.parseInt(timeHex.substring(0, 2), 10);
+            int mi = Integer.parseInt(timeHex.substring(2, 4), 10);
+            int s = Integer.parseInt(timeHex.substring(4, 6), 10);
+            if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+            Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"));
+            cal.set(y, m, d, h, mi, s);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTime();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Date parseBrizziHexDate(String dateHex, String timeHex) {
+        try {
+            int d = Integer.parseInt(dateHex.substring(0, 2), 16);
+            int m = Integer.parseInt(dateHex.substring(2, 4), 16) - 1;
+            int y = Integer.parseInt(dateHex.substring(4, 6), 16) + 2000;
+            int h = Integer.parseInt(timeHex.substring(0, 2), 16);
+            int mi = Integer.parseInt(timeHex.substring(2, 4), 16);
+            int s = Integer.parseInt(timeHex.substring(4, 6), 16);
+            if (m < 0 || m > 11 || d < 1 || d > 31) return null;
+            Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"));
+            cal.set(y, m, d, h, mi, s);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTime();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String reverseHexPairs(String hex) {
+        StringBuilder sb = new StringBuilder(hex.length());
+        for (int i = hex.length() - 2; i >= 0; i -= 2) {
+            sb.append(hex, i, i + 2);
+        }
+        return sb.toString();
+    }
+
+    private static int parseIntSafe(String s, int fallback) {
+        try {
+            return Integer.parseInt(s, 10);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static long parseHexLongSafe(String s, long fallback) {
+        try {
+            return Long.parseLong(s, 16);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static String cleanAscii(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return "";
+        String raw = new String(bytes, StandardCharsets.US_ASCII);
+        return raw.replaceAll("[^\\x20-\\x7E]", "").trim();
+    }
+
+    private static String extractDigits16(byte[] resp) {
+        if (resp == null || resp.length < 10) return "";
+        String hex = bytesToHex(resp, 0, resp.length - 2);
+        // BCA Flazz card numbers start with 0145 / 6013 / 5212 or 16 consecutive BCD digits
+        for (int i = 0; i + 16 <= hex.length(); i += 2) {
+            String sub = hex.substring(i, i + 16);
+            if (sub.matches("(?:0145|6013|5212)\\d{12}")) {
+                return formatCardNumber(sub);
+            }
+        }
+        return "";
     }
 
     private static byte[] hexToBytes(String s) {

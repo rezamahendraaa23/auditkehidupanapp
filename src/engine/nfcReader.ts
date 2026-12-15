@@ -6,6 +6,7 @@ export interface NfcChipHistoryEntry {
   balanceAfter?: number;
   isTopUp?: boolean;
   dateText: string;
+  location?: string;
 }
 
 export interface NfcCardReadEvent {
