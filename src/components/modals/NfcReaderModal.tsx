@@ -39,6 +39,217 @@ function formatTapTime(iso: string): string {
   }
 }
 
+interface CardTheme {
+  bg: string;
+  accent: string;
+  issuer: string;
+  product: string;
+  sublabel: string;
+  pattern: 'mandiri' | 'flazz' | 'tapcash' | 'brizzi' | 'kmt';
+}
+
+function getCardTheme(brand: string, fallbackHex: string): CardTheme {
+  const b = brand.toLowerCase();
+  if (b.includes('mandiri')) {
+    return {
+      bg: 'linear-gradient(135deg, #0A2552 0%, #123978 58%, #091D40 100%)',
+      accent: '#E5A93B',
+      issuer: 'mandiri',
+      product: 'e-money',
+      sublabel: 'PRABAYAR',
+      pattern: 'mandiri',
+    };
+  }
+  if (b.includes('flazz')) {
+    return {
+      bg: 'linear-gradient(135deg, #0A4696 0%, #1563C2 55%, #083473 100%)',
+      accent: '#4FB3FF',
+      issuer: 'BCA',
+      product: b.includes('gen 2') ? 'Flazz Gen 2' : 'Flazz',
+      sublabel: 'KARTU UANG ELEKTRONIK',
+      pattern: 'flazz',
+    };
+  }
+  if (b.includes('tapcash') || b.includes('bni')) {
+    return {
+      bg: 'linear-gradient(135deg, #9C3812 0%, #C8501F 56%, #75270B 100%)',
+      accent: '#28A9B0',
+      issuer: 'BNI',
+      product: 'TapCash',
+      sublabel: 'PREPAID CARD',
+      pattern: 'tapcash',
+    };
+  }
+  if (b.includes('brizzi') || b.includes('bri')) {
+    return {
+      bg: 'linear-gradient(135deg, #083D73 0%, #0E647A 58%, #062C54 100%)',
+      accent: '#F08A24',
+      issuer: 'BRI',
+      product: 'BRIZZI',
+      sublabel: 'PREPAID CARD',
+      pattern: 'brizzi',
+    };
+  }
+  if (b.includes('kmt') || b.includes('commuter')) {
+    return {
+      bg: 'linear-gradient(135deg, #8F1826 0%, #B82535 55%, #66101B 100%)',
+      accent: '#F4C44E',
+      issuer: 'KAI COMMUTER',
+      product: 'KMT',
+      sublabel: 'KARTU MULTI TRIP',
+      pattern: 'kmt',
+    };
+  }
+  return {
+    bg: `linear-gradient(135deg, ${fallbackHex || '#1958B8'} 0%, #101520 100%)`,
+    accent: '#94A3B8',
+    issuer: 'NFC',
+    product: brand,
+    sublabel: 'KARTU ELEKTRONIK',
+    pattern: 'flazz',
+  };
+}
+
+const PhysicalEmoneyCard: React.FC<{ card: SavedNfcCard }> = ({ card }) => {
+  const theme = getCardTheme(card.brand, card.colorHex);
+
+  return (
+    <div
+      className="relative aspect-[1.586/1] w-full overflow-hidden rounded-[20px] p-4 text-white shadow-[0_14px_30px_-10px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-white/20"
+      style={{ background: theme.bg }}
+    >
+      {/* Subtle physical card surface artwork (pure inline SVG, lightweight) */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        viewBox="0 0 340 214"
+        preserveAspectRatio="none"
+      >
+        {theme.pattern === 'mandiri' && (
+          <>
+            <path d="M-20 165 Q 110 115 240 155 T 360 120 L 360 220 L -20 220 Z" fill="#FFFFFF" fillOpacity="0.045" />
+            <path d="M180 -10 L 350 -10 L 265 220 L 145 220 Z" fill="#FFFFFF" fillOpacity="0.035" />
+            <path d="M0 198 Q 165 184 340 194 L 340 201 Q 165 191 0 205 Z" fill={theme.accent} fillOpacity="0.88" />
+          </>
+        )}
+        {theme.pattern === 'flazz' && (
+          <>
+            <path d="M-10 140 C 80 70, 175 185, 355 85 L 355 225 L -10 225 Z" fill="#FFFFFF" fillOpacity="0.07" />
+            <path d="M-10 165 C 95 100, 195 205, 355 115 L 355 225 L -10 225 Z" fill={theme.accent} fillOpacity="0.16" />
+            <circle cx="292" cy="42" r="76" fill="#FFFFFF" fillOpacity="0.05" />
+          </>
+        )}
+        {theme.pattern === 'tapcash' && (
+          <>
+            <path d="M210 -15 L 355 -15 L 355 160 L 155 160 Z" fill="#FFFFFF" fillOpacity="0.05" />
+            <rect x="0" y="196" width="340" height="7" fill={theme.accent} fillOpacity="0.85" />
+          </>
+        )}
+        {theme.pattern === 'brizzi' && (
+          <>
+            <path d="M-10 175 L 350 90 L 350 225 L -10 225 Z" fill="#FFFFFF" fillOpacity="0.055" />
+            <path d="M230 -10 L 252 -10 L 185 225 L 163 225 Z" fill={theme.accent} fillOpacity="0.22" />
+          </>
+        )}
+        {theme.pattern === 'kmt' && (
+          <>
+            <path d="M0 155 L 340 120 L 340 132 L 0 167 Z" fill={theme.accent} fillOpacity="0.22" />
+            <path d="M0 175 L 340 140 L 340 225 L 0 225 Z" fill="#000000" fillOpacity="0.16" />
+          </>
+        )}
+      </svg>
+
+      <div className="relative flex h-full flex-col justify-between">
+        {/* Top Row: Product Name + Issuer Brand */}
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="font-display text-[17px] font-extrabold leading-none tracking-tight">
+              {theme.product}
+            </div>
+            <div className="mt-1 text-[9px] font-semibold tracking-[0.14em] text-white/70">
+              {theme.sublabel}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-white/12 px-2 py-0.5 text-[11px] font-extrabold tracking-wide text-white">
+              {theme.issuer}
+            </span>
+          </div>
+        </div>
+
+        {/* Middle Row: Realistic Matte Chip + Contactless Waves + Balance */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            {/* Matte Metallic Smart Card Chip */}
+            <svg
+              aria-hidden="true"
+              width="38"
+              height="28"
+              viewBox="0 0 38 28"
+              className="shrink-0 drop-shadow-sm"
+            >
+              <defs>
+                <linearGradient id="ak-emv-chip" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#E6D5A7" />
+                  <stop offset="50%" stopColor="#C9B077" />
+                  <stop offset="100%" stopColor="#B3965B" />
+                </linearGradient>
+              </defs>
+              <rect x="0.5" y="0.5" width="37" height="27" rx="5" fill="url(#ak-emv-chip)" stroke="rgba(255,255,255,0.45)" />
+              <line x1="13" y1="1" x2="13" y2="27" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <line x1="25" y1="1" x2="25" y2="27" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <line x1="1" y1="10" x2="13" y2="10" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <line x1="1" y1="18" x2="13" y2="18" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <line x1="25" y1="10" x2="37" y2="10" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <line x1="25" y1="18" x2="37" y2="18" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+              <rect x="13" y="9" width="12" height="10" rx="2" fill="none" stroke="rgba(68,52,20,0.42)" strokeWidth="1" />
+            </svg>
+            {/* Contactless NFC Waves */}
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="text-white/75"
+            >
+              <path d="M8.5 16.5a5.5 5.5 0 0 0 0-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <path d="M12 19a9 9 0 0 0 0-14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <path d="M15.5 21.5a12.5 12.5 0 0 0 0-19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          <div className="min-w-0 text-right">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-white/70">
+              Saldo Kartu
+            </div>
+            <div className="num-tabular font-display text-[26px] font-extrabold leading-tight tracking-tight drop-shadow-sm">
+              {formatRupiah(card.lastBalance)}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Row: Embossed 16-Digit Card Number + Last Tap Timestamp */}
+        <div className="flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate font-mono text-[13px] font-semibold tracking-[0.14em] text-white/95 drop-shadow-sm">
+              {card.cardNumber}
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <div className="text-[8.5px] uppercase tracking-widest text-white/60">
+              Update
+            </div>
+            <div className="text-[10.5px] font-semibold text-white/90">
+              {formatTapTime(card.lastScannedAt)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
   open,
   latestScan = null,
@@ -295,43 +506,10 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
               </div>
             )}
 
-            {/* Virtual 3D E-Money Card */}
+            {/* Realistic Physical E-Money Card (ISO/IEC 7810 ID-1 ratio 1.586:1) */}
             {activeCard && (
               <div className="space-y-3">
-                <div
-                  className="relative overflow-hidden rounded-[22px] border border-white/20 p-4 text-white shadow-lg"
-                  style={{
-                    background: `linear-gradient(135deg, ${activeCard.colorHex} 0%, #0D0F14 100%)`,
-                  }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[10.5px] font-bold uppercase tracking-wider opacity-80">
-                        Kartu Elektronik NFC
-                      </div>
-                      <div className="font-display text-base font-bold">
-                        {activeCard.brand}
-                      </div>
-                    </div>
-                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15">
-                      <AppIcon name="nfc" size={17} />
-                    </span>
-                  </div>
-
-                  <div className="mt-4">
-                    <div className="text-[11px] opacity-80">Saldo Terbaca</div>
-                    <div className="num-tabular font-display text-[30px] font-extrabold leading-tight">
-                      {formatRupiah(activeCard.lastBalance)}
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 text-[11px] opacity-85">
-                    <span className="num-tabular font-semibold tracking-wider">
-                      {activeCard.cardNumber}
-                    </span>
-                    <span>{formatTapTime(activeCard.lastScannedAt)}</span>
-                  </div>
-                </div>
+                <PhysicalEmoneyCard card={activeCard} />
 
                 {/* Delta + 1-Tap Catat Pengeluaran */}
                 {lastDelta !== 0 && (
