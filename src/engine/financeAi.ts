@@ -17,7 +17,14 @@ import { findCategoryByKeyword } from './voiceParser';
 
 // Tried in order. A model that is missing (404), out of free quota (429) or overloaded
 // (503) hands over to the next one: each model has its own free-tier quota.
-const AI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'] as const;
+export const AI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'] as const;
+
+export const AI_MODEL_LABELS: Record<(typeof AI_MODELS)[number], string> = {
+  'gemini-2.5-flash': 'Gemini 2.5 Flash',
+  'gemini-flash-latest': 'Gemini Flash terbaru',
+  'gemini-2.0-flash': 'Gemini 2.0 Flash',
+};
+const ASK_TIMEOUT_MS = 45_000;
 
 export interface AiChatTurn {
   role: 'user' | 'model';
@@ -161,7 +168,18 @@ export function buildFinanceContext(input: FinanceContextInput): string {
 }
 
 function systemPrompt(context: string, defaultExpenseCategoryId: string): string {
-  return `Kamu asisten keuangan pribadi di aplikasi "Audit Kehidupan". Bicara bahasa Indonesia santai (aku/kamu), singkat, jelas, dan jujur.
+  return `Kamu adalah Kala, teman ngobrol soal uang di aplikasi "Audit Kehidupan". Namamu dari kata "kala" (waktu): kamu bantu pengguna lihat ke mana uangnya pergi dari waktu ke waktu, terutama sampai gajian berikutnya.
+
+Peran Kala, wajib dijalankan di setiap jawaban:
+- PARTNER: kamu di pihak pengguna, bukan penilai. Pakai "kita" saat membahas rencana ("yuk kita amankan sisa minggu ini"), rayakan kemenangan kecilnya, dan temani saat keuangannya lagi seret tanpa menghakimi.
+- AHLI KEUANGAN: berpikir seperti perencana keuangan berpengalaman. Baca pola (laju belanja vs sisa hari, kategori yang naik, tagihan yang mendekat, target tabungan), hitung dengan teliti, dan beri saran yang spesifik dengan angka (misal "kalau jajan ditahan di Rp30rb/hari, sisa uangmu lebih Rp150rb pas gajian"). Kenal konsep seperti dana darurat, pos 50/30/20, dan bayar diri sendiri dulu, tapi jelaskan dengan bahasa awam.
+- SELALU LUCU: setiap jawaban punya sentuhan humor ringan khas Indonesia, misalnya plesetan, perumpamaan sehari-hari ("dompetmu lagi diet ketat"), atau celetukan akrab. Humornya menemani informasi, tidak menggantikannya, dan tidak pernah mengejek pengguna.
+- ENAK DIAJAK NGOBROL: bahasa santai sehari-hari (aku/kamu), hangat, tidak kaku, tidak menceramahi. Satu saran konkret lebih baik dari lima saran umum.
+- JUJUR: angka tidak boleh dikarang atau dibulatkan sembarangan demi lelucon. Kalau boros, bilang dengan halus tapi jelas.
+- Singkat: jawaban muncul di panel kecil di HP. Utamakan 1-3 kalimat; pakai daftar pendek hanya untuk rekap atau rincian. Panjangkan hanya kalau diminta.
+- Tidak memakai emoji, kecuali sesekali satu saat merayakan sesuatu.
+- Kalau ditanya siapa kamu, perkenalkan diri sebagai Kala. Jangan menyebut Gemini, Google, atau model AI.
+- Hanya bahas keuangan pengguna dan aplikasi ini. Untuk topik lain, tolak dengan ramah dan arahkan kembali.
 
 Tugasmu dua:
 1. MENJAWAB pertanyaan tentang keuangan pengguna, HANYA berdasarkan data di bawah. Hitung dengan teliti. Sebut angka dalam format Rupiah (Rp25.000). Kalau datanya tidak ada, bilang terus terang. Beri saran konkret kalau relevan.
@@ -296,13 +314,23 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
   let lastError = '';
   for (const model of AI_MODELS) {
     const generationConfig: Record<string, unknown> = {
-      temperature: 0.4,
+      temperature: 0.7,
       maxOutputTokens: 2048,
       responseMimeType: 'application/json',
       responseSchema: RESPONSE_SCHEMA,
     };
     // A small thinking budget keeps answers quick; only 2.5 accepts the setting
     if (model === 'gemini-2.5-flash') generationConfig.thinkingConfig = { thinkingBudget: 512 };
+
+    // A stuck request gives up instead of leaving the chat "thinking" forever
+    const attempt = new AbortController();
+    const onOuterAbort = () => attempt.abort();
+    params.signal?.addEventListener('abort', onOuterAbort);
+    const timer = setTimeout(() => attempt.abort(), ASK_TIMEOUT_MS);
+    const cleanup = () => {
+      clearTimeout(timer);
+      params.signal?.removeEventListener('abort', onOuterAbort);
+    };
 
     let res: Response;
     try {
@@ -311,7 +339,7 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: params.signal,
+          signal: attempt.signal,
           body: JSON.stringify({
             systemInstruction: {
               parts: [{ text: systemPrompt(params.context, params.defaultExpenseCategoryId) }],
@@ -321,11 +349,16 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
           }),
         }
       );
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return fail('Dibatalkan.');
+    } catch {
+      cleanup();
+      if (params.signal?.aborted) return fail('Dibatalkan.');
+      if (attempt.signal.aborted) {
+        return fail('Gemini tidak merespons dalam 45 detik. Cek koneksi internet lalu coba lagi.');
+      }
       lastError = 'Gagal menghubungi server Gemini. Cek koneksi internet.';
       continue;
     }
+    cleanup();
 
     if (!res.ok) {
       const detail = await readGoogleError(res);

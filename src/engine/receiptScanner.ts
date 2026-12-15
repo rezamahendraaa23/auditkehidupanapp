@@ -12,6 +12,7 @@ export const GEMINI_VISION_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
 const LOCAL_GEMINI_KEY_STORAGE = 'ak_local_gemini_api_key_v1';
+const CONNECTION_TEST_TIMEOUT_MS = 10_000;
 
 export function sanitizeGeminiApiKey(raw: string | null | undefined): string {
   return String(raw ?? '').replace(/\s+/g, '');
@@ -81,13 +82,27 @@ async function extractGoogleErrorDetail(res: Response): Promise<string> {
   return '';
 }
 
+export type ModelCheckState = 'checking' | 'ok' | 'missing' | 'failed';
+
+export interface GeminiConnectionTestOptions {
+  /** Models to look up, in order; the first one that answers is reported */
+  models?: readonly string[];
+  /** Called as each model is looked up, so the UI can show the check step by step */
+  onProgress?: (model: string, state: ModelCheckState) => void;
+}
+
 /**
- * Verifies the user's Gemini API Key with a tiny live request to Google AI Studio
- * and returns exact latency + model status or exact Google error detail.
+ * Verifies the user's Gemini API Key by reading each model's info (no generation,
+ * no quota used) and returns latency + the first available model, or Google's error.
+ * Every model is looked up so the UI can show which fallbacks exist; a rejected key
+ * or full quota stops at the first model.
  */
 export async function testGeminiApiConnection(
-  apiKey: string
+  apiKey: string,
+  options: GeminiConnectionTestOptions = {}
 ): Promise<GeminiConnectionTestResult> {
+  const models = options.models ?? GEMINI_VISION_MODELS;
+  const progress = options.onProgress ?? (() => {});
   const cleanKey = sanitizeGeminiApiKey(apiKey);
   if (!cleanKey) {
     return {
@@ -105,35 +120,38 @@ export async function testGeminiApiConnection(
 
   const started = Date.now();
   let lastErrorMsg = '';
+  let found: { model: string; latencyMs: number } | null = null;
 
-  for (const model of GEMINI_VISION_MODELS) {
+  for (const model of models) {
+    progress(model, 'checking');
+    // Reading the model's info proves the key works without generating anything:
+    // a generate call made 2.5-flash think first and took several seconds
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CONNECTION_TEST_TIMEOUT_MS);
     try {
-      const res = await fetch(buildGeminiModelEndpoint(model, cleanKey), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: 'Balas satu kata: OK' }] }],
-          generationConfig: { maxOutputTokens: 8, temperature: 0 },
-        }),
-      });
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${encodeURIComponent(cleanKey)}`,
+        { method: 'GET', signal: controller.signal }
+      );
 
       if (res.ok) {
-        const latencyMs = Math.max(1, Date.now() - started);
-        return {
-          ok: true,
-          model,
-          latencyMs,
-          message: `Terhubung ke Gemini (${model} · ${latencyMs} ms). Siap scan screenshot struk!`,
-        };
+        progress(model, 'ok');
+        if (!found) found = { model, latencyMs: Math.max(1, Date.now() - started) };
+        continue;
       }
 
       const detail = await extractGoogleErrorDetail(res);
 
-      // Try fallback model only when this model is unavailable/not found
+      // A missing model only means that fallback is not offered
       if (res.status === 404) {
+        progress(model, 'missing');
         lastErrorMsg = detail || `Model ${model} tidak tersedia (HTTP 404).`;
         continue;
       }
+
+      progress(model, 'failed');
+      // The key already proved itself on an earlier model: one odd lookup is not fatal
+      if (found) continue;
 
       if (res.status === 429) {
         return {
@@ -160,9 +178,28 @@ export async function testGeminiApiConnection(
           : `Gagal terhubung ke Gemini (HTTP ${res.status}).`,
       };
     } catch (err) {
+      progress(model, 'failed');
+      if (found) continue;
+      if (controller.signal.aborted) {
+        return {
+          ok: false,
+          message: 'Server Gemini tidak merespons dalam 10 detik. Cek koneksi internet lalu coba lagi.',
+        };
+      }
       lastErrorMsg =
         err instanceof Error ? err.message : 'Gagal menghubungi server Google Gemini.';
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  if (found) {
+    return {
+      ok: true,
+      model: found.model,
+      latencyMs: found.latencyMs,
+      message: `Key valid, terhubung ke Gemini (${found.model}, ${found.latencyMs} ms).`,
+    };
   }
 
   return {

@@ -29,7 +29,21 @@ export function supportsVoiceRecording(): boolean {
   );
 }
 
-export async function startVoiceRecording(onAutoStop?: () => void): Promise<VoiceRecording> {
+export interface VoiceRecordingOptions {
+  /** Called at the 30 s limit, or after a pause when `stopOnSilence` is on */
+  onAutoStop?: () => void;
+  /** Loudness 0..1 about 20 times a second, for a talking animation */
+  onLevel?: (level: number) => void;
+  /** Hands-free: stop by itself once the speaker pauses after talking */
+  stopOnSilence?: boolean;
+  /** Hands-free: nothing was said within a few seconds */
+  onNoSpeech?: () => void;
+}
+
+const SILENCE_AFTER_SPEECH_MS = 1300;
+const WAIT_FOR_SPEECH_MS = 7000;
+
+export async function startVoiceRecording(options: VoiceRecordingOptions = {}): Promise<VoiceRecording> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
   });
@@ -41,7 +55,12 @@ export async function startVoiceRecording(onAutoStop?: () => void): Promise<Voic
   };
 
   let finished = false;
-  const release = () => stream.getTracks().forEach((t) => t.stop());
+  const stopMeter = startLevelMeter(stream, options);
+  const release = () => {
+    stopMeter();
+    stream.getTracks().forEach((t) => t.stop());
+  };
+  const onAutoStop = options.onAutoStop;
   const stopped = new Promise<void>((resolve) => {
     recorder.onstop = () => {
       release();
@@ -80,6 +99,68 @@ export async function startVoiceRecording(onAutoStop?: () => void): Promise<Voic
       if (recorder.state !== 'inactive') recorder.stop();
       else release();
     },
+  };
+}
+
+/**
+ * Measures loudness while recording. The noise floor is learned from the room, so
+ * speech is "clearly louder than the background" rather than a fixed threshold.
+ * Returns a stop function; does nothing where Web Audio is missing.
+ */
+function startLevelMeter(stream: MediaStream, options: VoiceRecordingOptions): () => void {
+  const { onLevel, stopOnSilence, onAutoStop, onNoSpeech } = options;
+  if (!onLevel && !stopOnSilence) return () => {};
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return () => {};
+
+  let ctx: AudioContext;
+  try {
+    ctx = new AudioCtx();
+  } catch {
+    return () => {};
+  }
+  void ctx.resume().catch(() => {});
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+
+  const started = performance.now();
+  let floor = 0.01;
+  let spoke = false;
+  let lastVoice = 0;
+  let fired = false;
+
+  const timer = window.setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const now = performance.now();
+    const voiced = rms > Math.max(0.018, floor * 2.6);
+    // The floor follows quiet moments only, so talking never raises it
+    if (!voiced) floor = floor * 0.95 + rms * 0.05;
+    if (voiced) {
+      spoke = true;
+      lastVoice = now;
+    }
+    onLevel?.(Math.min(1, Math.max(0, (rms - floor) * 9)));
+
+    if (!stopOnSilence || fired) return;
+    if (spoke && now - lastVoice > SILENCE_AFTER_SPEECH_MS) {
+      fired = true;
+      onAutoStop?.();
+    } else if (!spoke && now - started > WAIT_FOR_SPEECH_MS) {
+      fired = true;
+      onNoSpeech?.();
+    }
+  }, 50);
+
+  return () => {
+    window.clearInterval(timer);
+    void ctx.close().catch(() => {});
   };
 }
 

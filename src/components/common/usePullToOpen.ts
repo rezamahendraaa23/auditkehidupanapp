@@ -1,17 +1,16 @@
 import { useEffect, useRef } from 'react';
 
-const MAX_PULL = 150;
-/** Pull distance (after resistance) at which holding starts to count */
-const ARM_AT = 92;
-const HOLD_MS = 420;
+const MAX_PULL = 140;
+/** Pull distance (after resistance) past which letting go opens */
+const ARM_AT = 78;
 const RING_LENGTH = 2 * Math.PI * 15;
 
 /**
- * Pull down from the very top of the page and hold: a pill slides in under the finger,
- * its ring fills while held past the mark, and when full `onOpen` runs.
- * Letting go early (or scrolling sideways) puts it away. Uses touch events because the
- * page's pan-y touch-action cancels pointer events as soon as a vertical drag starts.
- * The pill is moved by writing styles directly, so a pull never re-renders the app.
+ * Pull down from the very top of the page and let go: a pill follows the finger, its
+ * ring fills with the distance, and once full, releasing runs `onOpen`. Pushing back
+ * up before letting go cancels. Uses touch events because the page's pan-y
+ * touch-action cancels pointer events as soon as a vertical drag starts. The pill is
+ * moved by writing styles directly, so a pull never re-renders the app.
  */
 export function usePullToOpen(enabled: boolean, onOpen: () => void) {
   const pillRef = useRef<HTMLDivElement>(null);
@@ -22,24 +21,10 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
 
   useEffect(() => {
     if (!enabled) return;
-    let s: {
-      x: number;
-      y: number;
-      active: boolean;
-      armed: boolean;
-      done: boolean;
-      timer: number;
-    } | null = null;
+    let s: { x: number; y: number; active: boolean; armed: boolean } | null = null;
 
     const setLabel = (t: string) => {
       if (labelRef.current && labelRef.current.textContent !== t) labelRef.current.textContent = t;
-    };
-
-    const setRing = (full: boolean) => {
-      const ring = ringRef.current;
-      if (!ring) return;
-      ring.style.transition = full ? `stroke-dashoffset ${HOLD_MS}ms linear` : 'none';
-      ring.style.strokeDashoffset = full ? '0' : String(RING_LENGTH);
     };
 
     const place = (dist: number, animate: boolean) => {
@@ -49,12 +34,12 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
         ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease'
         : 'none';
       pill.style.transform = `translate3d(-50%, ${Math.round(dist - 64)}px, 0) scale(${0.86 + Math.min(1, dist / ARM_AT) * 0.14})`;
-      pill.style.opacity = String(Math.min(1, dist / 48));
+      pill.style.opacity = String(Math.min(1, dist / 44));
+      const ring = ringRef.current;
+      if (ring) ring.style.strokeDashoffset = String(RING_LENGTH * (1 - Math.min(1, dist / ARM_AT)));
     };
 
     const reset = () => {
-      if (s?.timer) window.clearTimeout(s.timer);
-      setRing(false);
       place(0, true);
       pillRef.current?.removeAttribute('data-armed');
     };
@@ -68,11 +53,11 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
       s = null;
       if (e.touches.length !== 1 || window.scrollY > 2 || blocked(e.target)) return;
       const t = e.touches[0];
-      s = { x: t.clientX, y: t.clientY, active: false, armed: false, done: false, timer: 0 };
+      s = { x: t.clientX, y: t.clientY, active: false, armed: false };
     };
 
     const onMove = (e: TouchEvent) => {
-      if (!s || s.done) return;
+      if (!s) return;
       const t = e.touches[0];
       const dx = t.clientX - s.x;
       const dy = t.clientY - s.y;
@@ -86,48 +71,39 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
       }
       const dist = Math.min(MAX_PULL, Math.max(0, dy) * 0.55);
       place(dist, false);
-
-      if (dist >= ARM_AT && !s.armed) {
-        s.armed = true;
-        pillRef.current?.setAttribute('data-armed', 'true');
-        setLabel('Tahan...');
-        setRing(true);
-        s.timer = window.setTimeout(() => {
-          if (!s) return;
-          s.done = true;
-          setLabel('Tanya AI');
-          pillRef.current?.removeAttribute('data-armed');
-          onOpenRef.current();
-          window.setTimeout(reset, 160);
-        }, HOLD_MS);
-      } else if (dist < ARM_AT && s.armed) {
-        s.armed = false;
-        window.clearTimeout(s.timer);
-        pillRef.current?.removeAttribute('data-armed');
-        setLabel('Tarik & tahan');
-        setRing(false);
-      } else if (!s.armed) {
-        setLabel('Tarik & tahan');
+      const armed = dist >= ARM_AT;
+      if (armed !== s.armed) {
+        s.armed = armed;
+        if (armed) pillRef.current?.setAttribute('data-armed', 'true');
+        else pillRef.current?.removeAttribute('data-armed');
       }
+      setLabel(armed ? 'Lepas, ngobrol sama Kala' : 'Tarik buat panggil Kala');
     };
 
     const onEnd = () => {
       if (!s) return;
-      const wasActive = s.active && !s.done;
-      if (wasActive) reset();
+      const open = s.active && s.armed;
       s = null;
+      reset();
+      if (open) onOpenRef.current();
+    };
+
+    // The system took the touch away: that is not the finger letting go
+    const onCancel = () => {
+      if (!s) return;
+      s = null;
+      reset();
     };
 
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchmove', onMove, { passive: true });
     window.addEventListener('touchend', onEnd, { passive: true });
-    window.addEventListener('touchcancel', onEnd, { passive: true });
+    window.addEventListener('touchcancel', onCancel, { passive: true });
     return () => {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
-      if (s?.timer) window.clearTimeout(s.timer);
+      window.removeEventListener('touchcancel', onCancel);
     };
   }, [enabled]);
 

@@ -1,0 +1,349 @@
+import React, { useMemo, useSyncExternalStore } from 'react';
+import { useAppStore } from '../../store/useAppStore';
+import {
+  askFinanceAi,
+  buildFinanceContext,
+  normalizeAiTransactions,
+  type AiChatTurn,
+  type AiTransactionDraft,
+} from '../../engine/financeAi';
+import { readLocalGeminiApiKey, sanitizeGeminiApiKey } from '../../engine/receiptScanner';
+import type { VoiceClip } from '../../engine/voiceRecorder';
+import { formatRupiah, formatShortDateId } from '../../engine/date';
+import { AppIcon } from '../icons/Icons';
+import { CategoryGlyph } from '../icons/CategoryGlyph';
+
+/**
+ * One Tanya AI conversation shared by the quick drop-down panel and the full chat
+ * screen, so "Buka chat" continues what was just said in the panel. Lives for the
+ * app session (module state), not in storage.
+ */
+
+export type DraftState = 'pending' | 'saved' | 'dismissed';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'model';
+  text: string;
+  voice?: boolean;
+  thinking?: boolean;
+  error?: boolean;
+  drafts?: AiTransactionDraft[];
+  draftState?: DraftState;
+  retry?: { text?: string; audio?: VoiceClip };
+}
+
+interface ChatSnapshot {
+  messages: ChatMessage[];
+  busy: boolean;
+}
+
+let snapshot: ChatSnapshot = { messages: [], busy: false };
+let controller: AbortController | null = null;
+const listeners = new Set<() => void>();
+
+function setSnapshot(patch: Partial<ChatSnapshot>) {
+  snapshot = { ...snapshot, ...patch };
+  listeners.forEach((l) => l());
+}
+function updateMessages(fn: (prev: ChatMessage[]) => ChatMessage[]) {
+  setSnapshot({ messages: fn(snapshot.messages) });
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+const getSnapshot = () => snapshot;
+
+let idSeq = 0;
+const newId = () => `ai_${Date.now().toString(36)}_${(idSeq++).toString(36)}`;
+
+export interface SendResult {
+  ok: boolean;
+  modelId: string;
+}
+
+export function useAiChat() {
+  const store = useAppStore();
+  const { state, todayIso, saveTransaction, showToast } = store;
+  const { messages, busy } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  const apiKey = useMemo(
+    () => sanitizeGeminiApiKey(state.settings.geminiApiKey) || readLocalGeminiApiKey(),
+    [state.settings.geminiApiKey]
+  );
+  const catById = useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
+
+  const historyFor = (msgs: ChatMessage[]): AiChatTurn[] =>
+    msgs
+      .filter((m) => !m.thinking && !m.error && m.text.trim())
+      .map((m) => {
+        if (m.role === 'model' && m.drafts?.length) {
+          const list = m.drafts
+            .map((d) => `${d.type} ${formatRupiah(d.amount)} ${catById.get(d.categoryId)?.name ?? ''} "${d.note}"`)
+            .join('; ');
+          const status =
+            m.draftState === 'saved' ? 'sudah disimpan' : m.draftState === 'dismissed' ? 'dibatalkan' : 'belum disimpan';
+          return { role: 'model' as const, text: `${m.text}\n[Draf transaksi: ${list}, ${status}]` };
+        }
+        return { role: m.role, text: m.text };
+      });
+
+  /** Asks Gemini. `replaceId` re-asks a failed answer in place. */
+  const send = async (
+    payload: { text?: string; audio?: VoiceClip },
+    replaceId?: string
+  ): Promise<SendResult | null> => {
+    const text = payload.text?.trim();
+    if (snapshot.busy || (!text && !payload.audio) || !apiKey) return null;
+
+    const userId = newId();
+    const modelId = newId();
+    const base = replaceId ? snapshot.messages.filter((m) => m.id !== replaceId) : snapshot.messages;
+    const prior = replaceId ? base.slice(0, -1) : base;
+    const userMsg: ChatMessage = payload.audio
+      ? { id: userId, role: 'user', text: 'Pesan suara', voice: true }
+      : { id: userId, role: 'user', text: text ?? '' };
+    setSnapshot({
+      busy: true,
+      messages: [...prior, userMsg, { id: modelId, role: 'model', text: '', thinking: true }],
+    });
+
+    const ctl = new AbortController();
+    controller = ctl;
+    const res = await askFinanceAi({
+      apiKey,
+      context: buildFinanceContext({
+        state,
+        todayIso,
+        periods: store.periods,
+        selectedSummary: store.selectedSummary,
+        activeBills: store.activeBills,
+        goalsProgress: store.goalsProgress,
+      }),
+      defaultExpenseCategoryId: state.settings.defaultExpenseCategoryId,
+      history: historyFor(prior),
+      text,
+      audio: payload.audio ? { base64: payload.audio.base64, mimeType: payload.audio.mimeType } : undefined,
+      signal: ctl.signal,
+    });
+    if (ctl.signal.aborted) return null;
+    controller = null;
+
+    if (!res.ok) {
+      setSnapshot({ busy: false });
+      updateMessages((prev) =>
+        prev.map((m) =>
+          m.id === modelId ? { ...m, thinking: false, error: true, text: res.error ?? 'Gagal.', retry: payload } : m
+        )
+      );
+      return { ok: false, modelId };
+    }
+
+    const drafts = normalizeAiTransactions(res.rawTransactions, state, todayIso);
+    setSnapshot({ busy: false });
+    updateMessages((prev) =>
+      prev.map((m) => {
+        if (m.id === userId && m.voice) return { ...m, text: res.transcript || 'Pesan suara' };
+        if (m.id === modelId) {
+          return {
+            ...m,
+            thinking: false,
+            text: res.reply || (drafts.length ? 'Ini yang aku tangkap:' : 'Hmm, aku belum paham. Coba ulangi ya.'),
+            drafts: drafts.length ? drafts : undefined,
+            draftState: drafts.length ? 'pending' : undefined,
+          };
+        }
+        return m;
+      })
+    );
+    return { ok: true, modelId };
+  };
+
+  const saveDrafts = (msgId: string): boolean => {
+    const msg = snapshot.messages.find((m) => m.id === msgId);
+    if (!msg?.drafts?.length || msg.draftState !== 'pending') return false;
+    for (const d of msg.drafts) {
+      saveTransaction({
+        type: d.type,
+        amount: d.amount,
+        date: d.date,
+        categoryId: d.categoryId,
+        goalId: d.goalId,
+        billId: null,
+        billPeriodId: null,
+        note: d.note,
+      });
+    }
+    updateMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, draftState: 'saved' } : m)));
+    showToast(msg.drafts.length === 1 ? 'Transaksi tersimpan' : `${msg.drafts.length} transaksi tersimpan`, 'success');
+    return true;
+  };
+
+  const removeDraft = (msgId: string, index: number) => {
+    updateMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== msgId || !m.drafts) return m;
+        const drafts = m.drafts.filter((_, i) => i !== index);
+        return drafts.length ? { ...m, drafts } : { ...m, drafts: undefined, draftState: 'dismissed' };
+      })
+    );
+  };
+
+  const takeDraft = (msgId: string, index: number): AiTransactionDraft | null => {
+    const draft = snapshot.messages.find((m) => m.id === msgId)?.drafts?.[index] ?? null;
+    if (draft) removeDraft(msgId, index);
+    return draft;
+  };
+
+  const newChat = () => {
+    controller?.abort();
+    controller = null;
+    setSnapshot({ messages: [], busy: false });
+  };
+
+  return { messages, busy, apiKey, send, saveDrafts, removeDraft, takeDraft, newChat };
+}
+
+/** Bold (**x**) inside one line of model text */
+function renderInline(line: string): React.ReactNode[] {
+  return line.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <strong key={i}>{part.slice(2, -2)}</strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
+/** Small markdown subset the model is asked to use: paragraphs, "- " / "1. " lists, bold */
+export function ModelText({ text }: { text: string }) {
+  const blocks: React.ReactNode[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  const flush = () => {
+    if (!list) return;
+    const Tag = list.ordered ? 'ol' : 'ul';
+    blocks.push(
+      <Tag key={`l${blocks.length}`} className={`space-y-1 pl-5 ${list.ordered ? 'list-decimal' : 'list-disc'}`}>
+        {list.items.map((it, i) => (
+          <li key={i}>{renderInline(it)}</li>
+        ))}
+      </Tag>
+    );
+    list = null;
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const bullet = line.match(/^[-*•]\s+(.*)$/);
+    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+    if (bullet || numbered) {
+      const ordered = !!numbered;
+      if (list && list.ordered !== ordered) flush();
+      if (!list) list = { ordered, items: [] };
+      list.items.push((bullet ?? numbered)![1]);
+      continue;
+    }
+    flush();
+    if (line) blocks.push(<p key={`p${blocks.length}`}>{renderInline(line.replace(/^#+\s*/, ''))}</p>);
+  }
+  flush();
+  return <div className="space-y-2">{blocks}</div>;
+}
+
+interface DraftCardProps {
+  message: ChatMessage;
+  onSave: () => void;
+  onEdit: (index: number) => void;
+  onRemove: (index: number) => void;
+}
+
+/** The transactions the AI heard, ready to save with one tap */
+export function DraftCard({ message: m, onSave, onEdit, onRemove }: DraftCardProps) {
+  const { state, todayIso } = useAppStore();
+  if (!m.drafts?.length) return null;
+  const catById = new Map(state.categories.map((c) => [c.id, c]));
+  const goalById = new Map(state.savingsGoals.map((g) => [g.id, g]));
+  return (
+    <div
+      className="overflow-hidden rounded-[20px] border"
+      style={{
+        backgroundColor: 'var(--bg-surface)',
+        borderColor: m.draftState === 'saved' ? 'var(--safe-fg)' : 'var(--border-strong)',
+      }}
+    >
+      <ul>
+        {m.drafts.map((d, i) => {
+          const cat = catById.get(d.categoryId);
+          const label =
+            d.type === 'saving' ? (d.goalId && goalById.get(d.goalId)?.name) || 'Tabungan' : cat?.name ?? 'Lainnya';
+          const color =
+            d.type === 'income' ? 'var(--info-fg)' : d.type === 'saving' ? 'var(--safe-fg)' : 'var(--danger-fg)';
+          return (
+            <li
+              key={i}
+              className="flex items-center gap-2.5 border-b px-3 py-2.5 last:border-b-0"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                style={{ backgroundColor: cat?.color ?? '#2B2E38' }}
+              >
+                <CategoryGlyph icon={cat?.icon ?? 'saving'} imageUrl={cat?.customIconDataUrl} size={16} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold">{d.note}</div>
+                <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {label} · {d.date === todayIso ? 'Hari ini' : formatShortDateId(d.date)}
+                </div>
+              </div>
+              <span className="num-tabular shrink-0 text-sm font-bold" style={{ color }}>
+                {d.type === 'income' ? '+' : d.type === 'expense' ? '-' : ''}
+                {formatRupiah(d.amount)}
+              </span>
+              {m.draftState === 'pending' && (
+                <div className="flex shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(i)}
+                    aria-label={`Ubah ${d.note}`}
+                    className="pressable flex h-9 w-9 items-center justify-center rounded-full"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <AppIcon name="edit" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemove(i)}
+                    aria-label={`Hapus ${d.note}`}
+                    className="pressable flex h-9 w-9 items-center justify-center rounded-full"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <AppIcon name="close" size={15} />
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {m.draftState === 'pending' ? (
+        <button
+          type="button"
+          onClick={onSave}
+          className="pressable flex min-h-[46px] w-full items-center justify-center gap-2 text-sm font-bold"
+          style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+        >
+          <AppIcon name="check" size={16} />
+          Simpan{m.drafts.length > 1 ? ` ${m.drafts.length} transaksi` : ''}
+        </button>
+      ) : (
+        <div
+          className="flex min-h-[40px] items-center justify-center gap-1.5 text-xs font-bold"
+          style={{ backgroundColor: 'var(--safe-bg)', color: 'var(--safe-fg)' }}
+        >
+          <AppIcon name="check" size={14} /> Tersimpan
+        </div>
+      )}
+    </div>
+  );
+}

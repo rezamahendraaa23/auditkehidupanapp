@@ -41,6 +41,30 @@ describe('Gemini receipt scanner helpers and connection test', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('reports each model as it is checked, and a missing model is not fatal', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const steps: string[] = [];
+    const res = await testGeminiApiConnection('demo-gemini-key-123456', {
+      models: ['m-a', 'm-b', 'm-c'],
+      onProgress: (m, st) => steps.push(`${m}:${st}`),
+    });
+    expect(res.ok).toBe(true);
+    expect(res.model).toBe('m-a');
+    expect(steps).toEqual([
+      'm-a:checking', 'm-a:ok',
+      'm-b:checking', 'm-b:missing',
+      'm-c:checking', 'm-c:ok',
+    ]);
+    // Model lookup only: no generation request body is sent
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'GET' });
+  });
+
   it('surfaces real Google error detail when API key is rejected', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: false,
