@@ -10,6 +10,7 @@ import type { PaymentNotice } from './paymentNotification';
 interface PaymentNotificationsNative {
   getStatus(): Promise<{ listenerEnabled: boolean; postEnabled: boolean }>;
   openListenerSettings(): Promise<void>;
+  openAppDetails(): Promise<void>;
   requestPostPermission(): Promise<{ postEnabled: boolean }>;
   getPending(): Promise<{ items: PaymentNotice[]; launchId: string | null }>;
   remove(options: { ids: string[] }): Promise<void>;
@@ -34,6 +35,18 @@ export async function getPaymentAccess(): Promise<{ listenerEnabled: boolean; po
 export async function openPaymentAccessSettings() {
   if (paymentNotificationsSupported()) await Native.openListenerSettings().catch(() => {});
 }
+
+/** RÉKA's App info screen, where "Izinkan setelan terbatas" lives on Android 13+ */
+export async function openAppDetailsSettings() {
+  if (paymentNotificationsSupported()) await Native.openAppDetails().catch(() => {});
+}
+
+/** Android 13+ blocks notification access for apps installed outside the Play Store */
+export const needsRestrictedSettingsHelp = () => {
+  if (!paymentNotificationsSupported()) return false;
+  const m = navigator.userAgent.match(/Android (\d+)/);
+  return !m || Number(m[1]) >= 13;
+};
 
 export async function requestSuggestionNotifications(): Promise<boolean> {
   if (!paymentNotificationsSupported()) return false;

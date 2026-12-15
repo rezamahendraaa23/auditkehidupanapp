@@ -109,6 +109,24 @@ public class PaymentNotificationsPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * RÉKA's own "App info" screen. Android 13+ blocks notification access for apps
+     * installed outside the Play Store until "Allow restricted settings" is chosen in the
+     * three-dot menu there.
+     */
+    @PluginMethod
+    public void openAppDetails(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(android.net.Uri.fromParts("package", getContext().getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open app info", e);
+        }
+    }
+
     /** Android 13+: RÉKA needs permission to post its own "Catat?" notifications */
     @PluginMethod
     public void requestPostPermission(PluginCall call) {

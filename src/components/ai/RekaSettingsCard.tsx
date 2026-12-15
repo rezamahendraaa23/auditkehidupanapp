@@ -4,6 +4,8 @@ import { AppIcon } from '../icons/Icons';
 import { setWakeEnabled, useWakeEnabled } from './rekaSettings';
 import {
   getPaymentAccess,
+  needsRestrictedSettingsHelp,
+  openAppDetailsSettings,
   openPaymentAccessSettings,
   paymentNotificationsSupported,
   requestSuggestionNotifications,
@@ -15,10 +17,12 @@ export const RekaSettingsCard: React.FC = () => {
   const wake = useWakeEnabled();
   const [wakeSupported, setWakeSupported] = useState(false);
   const [access, setAccess] = useState({ listenerEnabled: false, postEnabled: false });
+  const [accessKnown, setAccessKnown] = useState(false);
   const supported = paymentNotificationsSupported();
 
   const refresh = useCallback(async () => {
     setAccess(await getPaymentAccess());
+    setAccessKnown(true);
   }, []);
 
   useEffect(() => {
@@ -100,6 +104,24 @@ export const RekaSettingsCard: React.FC = () => {
                 {access.listenerEnabled ? 'Ubah' : 'Buka pengaturan'}
               </span>
             </button>
+            {accessKnown && !access.listenerEnabled && needsRestrictedSettingsHelp() && (
+              <div className="rounded-xl px-3 py-2.5 text-[11.5px] leading-relaxed" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
+                <p className="font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Muncul "Aplikasi tidak diberi akses" atau "Setelan terbatas"?
+                </p>
+                <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
+                  Android membatasi izin ini untuk aplikasi yang dipasang di luar Play Store. Buka info aplikasi RÉKA, ketuk ⋮ di kanan atas, pilih <strong>Izinkan setelan terbatas</strong>, lalu nyalakan lagi akses notifikasi.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void openAppDetailsSettings()}
+                  className="pressable mt-2 min-h-[40px] rounded-lg px-3 text-[12px] font-bold"
+                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                >
+                  Buka info aplikasi RÉKA
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={async () => {
