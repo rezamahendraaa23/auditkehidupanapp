@@ -6,7 +6,15 @@ export interface NfcChipHistoryEntry {
   balanceAfter?: number;
   isTopUp?: boolean;
   dateText: string;
+  dateHeader?: string;
+  timeText?: string;
   location?: string;
+  terminalId?: string;
+}
+
+export interface NfcHistoryDateGroup {
+  dateHeader: string;
+  items: NfcChipHistoryEntry[];
 }
 
 export interface NfcCardReadEvent {
@@ -62,6 +70,103 @@ interface NfcEmoneyPluginApi {
 
 const NfcEmoneyNative = registerPlugin<NfcEmoneyPluginApi>('NfcEmoney');
 const STORAGE_KEY = 'ak_nfc_cards_v1';
+const TERMINAL_ALIAS_KEY = 'ak_nfc_terminal_aliases_v1';
+const TX_NOTE_KEY = 'ak_nfc_tx_notes_v1';
+
+export function loadTerminalAliases(): Record<string, string> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(TERMINAL_ALIAS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveTerminalAlias(terminalId: string, label: string): Record<string, string> {
+  const current = loadTerminalAliases();
+  const trimmed = label.trim();
+  if (!trimmed) {
+    delete current[terminalId];
+  } else {
+    current[terminalId] = trimmed;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TERMINAL_ALIAS_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore quota errors
+  }
+  return current;
+}
+
+export function makeNfcTxKey(uidHex: string, tx: NfcChipHistoryEntry): string {
+  return `${uidHex}_${tx.dateText}_${tx.amount}_${tx.isTopUp ? '1' : '0'}`;
+}
+
+export function loadNfcTxNotes(): Record<string, string> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(TX_NOTE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveNfcTxNote(txKey: string, note: string): Record<string, string> {
+  const current = loadNfcTxNotes();
+  const trimmed = note.trim();
+  if (!trimmed) {
+    delete current[txKey];
+  } else {
+    current[txKey] = trimmed;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TX_NOTE_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore quota errors
+  }
+  return current;
+}
+
+export function resolveNfcLocation(
+  tx: NfcChipHistoryEntry,
+  aliases: Record<string, string>
+): string {
+  if (tx.terminalId && aliases[tx.terminalId]) {
+    return aliases[tx.terminalId];
+  }
+  if (tx.location && tx.location.trim().length > 0) {
+    return tx.location.trim();
+  }
+  if (tx.terminalId && tx.terminalId.replace(/0/g, '').length > 0) {
+    return `Terminal ${tx.terminalId}`;
+  }
+  return '';
+}
+
+export function groupChipHistoryByDate(items: NfcChipHistoryEntry[]): NfcHistoryDateGroup[] {
+  const groups: NfcHistoryDateGroup[] = [];
+  const map = new Map<string, NfcChipHistoryEntry[]>();
+  for (const item of items) {
+    const header =
+      item.dateHeader && item.dateHeader.trim().length > 0
+        ? item.dateHeader.trim()
+        : item.dateText.split(',')[0]?.trim() || 'Riwayat Kartu';
+    let list = map.get(header);
+    if (!list) {
+      list = [];
+      map.set(header, list);
+      groups.push({ dateHeader: header, items: list });
+    }
+    list.push(item);
+  }
+  return groups;
+}
 
 export function supportsNativeNfc(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';

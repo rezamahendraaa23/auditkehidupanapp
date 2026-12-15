@@ -1,14 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
   getNfcStatus,
+  groupChipHistoryByDate,
+  loadNfcTxNotes,
   loadSavedNfcCards,
+  loadTerminalAliases,
+  makeNfcTxKey,
   openAndroidNfcSettings,
   recordNfcScanIntoCards,
   removeSavedNfcCard,
+  resolveNfcLocation,
   saveNfcCards,
+  saveNfcTxNote,
+  saveTerminalAlias,
   startNfcScan,
   supportsNativeNfc,
   type NfcCardReadEvent,
+  type NfcChipHistoryEntry,
   type NfcStatusResult,
   type SavedNfcCard,
 } from '../../engine/nfcReader';
@@ -269,6 +277,13 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
   const [activeCardUid, setActiveCardUid] = useState<string | null>(null);
   const [lastDelta, setLastDelta] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [terminalAliases, setTerminalAliases] = useState<Record<string, string>>(() =>
+    loadTerminalAliases()
+  );
+  const [txNotes, setTxNotes] = useState<Record<string, string>>(() => loadNfcTxNotes());
+  const [editingTxKey, setEditingTxKey] = useState<string | null>(null);
+  const [draftLocation, setDraftLocation] = useState('');
+  const [draftNote, setDraftNote] = useState('');
 
   // Sync incoming card scan delivered from global App NFC listener
   useEffect(() => {
@@ -554,74 +569,279 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                   </div>
                 )}
 
-                {/* On-Chip Transaction History (only when exposed by card hardware) */}
+                {/* On-Chip Transaction History grouped by date with Lokasi, Catatan & Running Saldo */}
                 {activeCard.lastChipHistory.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <div
-                      className="text-[11px] font-bold uppercase tracking-wider"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      Riwayat Transaksi Kartu ({activeCard.lastChipHistory.length})
-                    </div>
-                    {activeCard.lastChipHistory.map((tx, idx) => (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
                       <div
-                        key={`${tx.dateText}_${idx}`}
-                        className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5"
+                        className="text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Riwayat Transaksi Kartu ({activeCard.lastChipHistory.length})
+                      </div>
+                      <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        Ketuk ikon catatan untuk namai lokasi
+                      </span>
+                    </div>
+
+                    {groupChipHistoryByDate(activeCard.lastChipHistory).map((group) => (
+                      <div
+                        key={group.dateHeader}
+                        className="overflow-hidden rounded-2xl border"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-bold">
-                            {tx.type}
-                            {tx.location ? ` · ${tx.location}` : ''}
-                          </div>
-                          <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                            {tx.dateText}
-                          </div>
+                        <div
+                          className="border-b px-3.5 py-2 text-xs font-bold"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--accent-fg, #3B82F6)',
+                          }}
+                        >
+                          {group.dateHeader}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <div className="text-right">
-                            {tx.amount > 0 && (
-                              <div
-                                className="num-tabular text-xs font-bold"
-                                style={{
-                                  color: tx.isTopUp ? 'var(--safe-fg)' : 'var(--text-primary)',
-                                }}
-                              >
-                                {tx.isTopUp ? '+' : '-'}
-                                {formatRupiah(tx.amount)}
+
+                        <div className="divide-y divide-dashed" style={{ borderColor: 'var(--border-subtle)' }}>
+                          {group.items.map((tx: NfcChipHistoryEntry, idx: number) => {
+                            const txKey = makeNfcTxKey(activeCard.uidHex, tx);
+                            const resolvedLoc = resolveNfcLocation(tx, terminalAliases);
+                            const savedNote = txNotes[txKey] ?? '';
+                            const isEditing = editingTxKey === txKey;
+                            const timeLabel =
+                              tx.timeText ||
+                              tx.dateText.split(',')[1]?.trim() ||
+                              tx.dateText;
+
+                            const openInlineEditor = () => {
+                              if (isEditing) {
+                                setEditingTxKey(null);
+                                return;
+                              }
+                              setEditingTxKey(txKey);
+                              setDraftLocation(
+                                (tx.terminalId && terminalAliases[tx.terminalId]) ||
+                                  tx.location ||
+                                  ''
+                              );
+                              setDraftNote(savedNote);
+                            };
+
+                            const saveInlineEditor = () => {
+                              if (tx.terminalId) {
+                                setTerminalAliases(saveTerminalAlias(tx.terminalId, draftLocation));
+                              }
+                              setTxNotes(saveNfcTxNote(txKey, draftNote));
+                              setEditingTxKey(null);
+                            };
+
+                            return (
+                              <div key={`${txKey}_${idx}`} className="px-3.5 py-3">
+                                <div className="flex items-start justify-between gap-2.5">
+                                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                    <span
+                                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
+                                      style={{
+                                        backgroundColor: tx.isTopUp
+                                          ? 'var(--safe-bg)'
+                                          : 'var(--danger-bg)',
+                                        color: tx.isTopUp
+                                          ? 'var(--safe-fg)'
+                                          : 'var(--danger-fg)',
+                                      }}
+                                    >
+                                      {tx.isTopUp ? '+' : '−'}
+                                    </span>
+
+                                    <div className="min-w-0 flex-1">
+                                      <div
+                                        className="text-[13px] font-bold leading-tight"
+                                        style={{
+                                          color: tx.isTopUp
+                                            ? 'var(--safe-fg)'
+                                            : 'var(--danger-fg)',
+                                        }}
+                                      >
+                                        {tx.type}
+                                      </div>
+                                      <div
+                                        className="mt-0.5 text-[11px]"
+                                        style={{ color: 'var(--text-muted)' }}
+                                      >
+                                        {timeLabel}
+                                      </div>
+
+                                      <div className="mt-2">
+                                        <div
+                                          className="text-[10.5px] font-bold"
+                                          style={{ color: 'var(--text-primary)' }}
+                                        >
+                                          Lokasi
+                                        </div>
+                                        <div
+                                          className="truncate text-[11.5px]"
+                                          style={{ color: 'var(--text-secondary)' }}
+                                        >
+                                          {resolvedLoc || 'Belum dinamai (ketuk ikon catatan)'}
+                                        </div>
+                                      </div>
+
+                                      {savedNote && (
+                                        <div
+                                          className="mt-1.5 rounded-lg px-2 py-1 text-[11px]"
+                                          style={{
+                                            backgroundColor: 'var(--bg-surface)',
+                                            color: 'var(--text-secondary)',
+                                          }}
+                                        >
+                                          Catatan: {savedNote}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex shrink-0 flex-col items-end justify-between gap-2 text-right">
+                                    <div>
+                                      {tx.amount > 0 && (
+                                        <div
+                                          className="num-tabular text-[13.5px] font-extrabold leading-tight"
+                                          style={{
+                                            color: tx.isTopUp
+                                              ? 'var(--safe-fg)'
+                                              : 'var(--danger-fg)',
+                                          }}
+                                        >
+                                          {formatRupiah(tx.amount)}
+                                        </div>
+                                      )}
+                                      {typeof tx.balanceAfter === 'number' && (
+                                        <div
+                                          className="num-tabular mt-0.5 text-[11px]"
+                                          style={{ color: 'var(--text-muted)' }}
+                                        >
+                                          Saldo: {formatRupiah(tx.balanceAfter)}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={openInlineEditor}
+                                        aria-label="Edit lokasi dan catatan"
+                                        className="pressable flex h-8 w-8 items-center justify-center rounded-xl border"
+                                        style={{
+                                          borderColor: isEditing
+                                            ? 'var(--fab-bg)'
+                                            : 'var(--border-subtle)',
+                                          backgroundColor: 'var(--bg-surface)',
+                                          color: 'var(--text-primary)',
+                                        }}
+                                      >
+                                        <AppIcon name="edit" size={14} />
+                                      </button>
+
+                                      {tx.amount > 0 && !tx.isTopUp && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const noteParts = [
+                                              resolvedLoc || `Tap ${activeCard.brand}`,
+                                              savedNote,
+                                            ].filter(Boolean);
+                                            onClose();
+                                            onRecordExpense(tx.amount, noteParts.join(' · '));
+                                          }}
+                                          className="pressable rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
+                                          style={{
+                                            backgroundColor: 'var(--fab-bg)',
+                                            color: 'var(--fab-fg)',
+                                          }}
+                                        >
+                                          + Catat
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {isEditing && (
+                                  <div
+                                    className="mt-3 space-y-2 rounded-xl border p-2.5"
+                                    style={{
+                                      backgroundColor: 'var(--bg-surface)',
+                                      borderColor: 'var(--border-strong)',
+                                    }}
+                                  >
+                                    {tx.terminalId && (
+                                      <div>
+                                        <label
+                                          className="mb-1 block text-[10.5px] font-bold"
+                                          style={{ color: 'var(--text-secondary)' }}
+                                        >
+                                          Nama Lokasi (otomatis berlaku untuk terminal {tx.terminalId})
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={draftLocation}
+                                          onChange={(e) => setDraftLocation(e.target.value)}
+                                          placeholder="Contoh: ITC Fatmawati, GT Meruya Selatan 1"
+                                          className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                                          style={{
+                                            backgroundColor: 'var(--bg-canvas)',
+                                            borderColor: 'var(--border-subtle)',
+                                            color: 'var(--text-primary)',
+                                          }}
+                                        />
+                                      </div>
+                                    )}
+                                    <div>
+                                      <label
+                                        className="mb-1 block text-[10.5px] font-bold"
+                                        style={{ color: 'var(--text-secondary)' }}
+                                      >
+                                        Catatan Transaksi (opsional)
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={draftNote}
+                                        onChange={(e) => setDraftNote(e.target.value)}
+                                        placeholder="Contoh: Parkir motor, Tol berangkat kantor"
+                                        className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+                                        style={{
+                                          backgroundColor: 'var(--bg-canvas)',
+                                          borderColor: 'var(--border-subtle)',
+                                          color: 'var(--text-primary)',
+                                        }}
+                                      />
+                                    </div>
+                                    <div className="flex justify-end gap-2 pt-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingTxKey(null)}
+                                        className="rounded-xl px-3 py-1.5 text-[11px] font-semibold"
+                                        style={{ color: 'var(--text-muted)' }}
+                                      >
+                                        Batal
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={saveInlineEditor}
+                                        className="pressable rounded-xl px-3 py-1.5 text-[11px] font-bold"
+                                        style={{
+                                          backgroundColor: 'var(--fab-bg)',
+                                          color: 'var(--fab-fg)',
+                                        }}
+                                      >
+                                        Simpan
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
                               </div>
-                            )}
-                            {typeof tx.balanceAfter === 'number' && (
-                              <div className="num-tabular text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                                Saldo {formatRupiah(tx.balanceAfter)}
-                              </div>
-                            )}
-                          </div>
-                          {tx.amount > 0 && !tx.isTopUp && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                onRecordExpense(
-                                  tx.amount,
-                                  tx.location
-                                    ? `${activeCard.brand} · ${tx.location}`
-                                    : `Tap ${activeCard.brand}`
-                                );
-                              }}
-                              className="pressable rounded-lg border px-2 py-1 text-[10.5px] font-bold"
-                              style={{
-                                borderColor: 'var(--border-strong)',
-                                backgroundColor: 'var(--bg-surface)',
-                                color: 'var(--text-primary)',
-                              }}
-                            >
-                              + Catat
-                            </button>
-                          )}
+                            );
+                          })}
                         </div>
                       </div>
                     ))}

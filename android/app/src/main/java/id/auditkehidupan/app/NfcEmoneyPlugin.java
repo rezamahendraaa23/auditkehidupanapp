@@ -16,9 +16,12 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
@@ -313,7 +316,7 @@ public class NfcEmoneyPlugin extends Plugin {
         } catch (Exception ignored) {
         }
 
-        JSArray chipHistory = new JSArray();
+        List<ParsedTx> parsedList = new ArrayList<>();
         Set<String> seen = new HashSet<>();
 
         // Format baru Mandiri e-Money: 00 D1 <i> 00 00 (24-byte / 48-hex-char records)
@@ -355,20 +358,24 @@ public class NfcEmoneyPlugin extends Plugin {
                     String dedupKey = dateText + "_" + amount;
                     if (!seen.add(dedupKey)) continue;
 
-                    JSObject tx = new JSObject();
-                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
-                    tx.put("amount", amount);
-                    tx.put("isTopUp", isTopUp);
-                    tx.put("dateText", dateText);
-                    if (!location.isEmpty()) tx.put("location", location);
-                    chipHistory.put(tx);
+                    parsedList.add(new ParsedTx(
+                        isTopUp ? "Top Up" : "Pembayaran",
+                        amount,
+                        isTopUp,
+                        dt.getTime(),
+                        dateText,
+                        formatWibDateHeader(dt),
+                        formatWibTime(dt),
+                        location,
+                        termHex
+                    ));
                 }
             }
         } catch (Exception ignored) {
         }
 
         // Format lama Mandiri e-Money fallback: 00 B2 <i> 00 00
-        if (chipHistory.length() == 0) {
+        if (parsedList.isEmpty()) {
             for (int i = 0; i <= 9; i++) {
                 try {
                     byte[] cmdOld = new byte[]{0x00, (byte) 0xB2, (byte) i, 0x00, 0x00};
@@ -393,20 +400,29 @@ public class NfcEmoneyPlugin extends Plugin {
                     Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"));
                     cal.set(2000 + yy, mm - 1, dd, hh, mi, ss);
                     cal.set(Calendar.MILLISECOND, 0);
-                    String dateText = formatWibDate(cal.getTime());
+                    Date dt = cal.getTime();
+                    String dateText = formatWibDate(dt);
                     String dedupKey = dateText + "_" + amount;
                     if (!seen.add(dedupKey)) continue;
 
-                    JSObject tx = new JSObject();
-                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
-                    tx.put("amount", amount);
-                    tx.put("isTopUp", isTopUp);
-                    tx.put("dateText", dateText);
-                    chipHistory.put(tx);
+                    String termHex = bytesToHex(resp, 14, 4);
+                    parsedList.add(new ParsedTx(
+                        isTopUp ? "Top Up" : "Pembayaran",
+                        amount,
+                        isTopUp,
+                        dt.getTime(),
+                        dateText,
+                        formatWibDateHeader(dt),
+                        formatWibTime(dt),
+                        "",
+                        termHex
+                    ));
                 } catch (Exception ignored) {
                 }
             }
         }
+
+        JSArray chipHistory = buildSortedHistoryWithRunningBalance(parsedList, balance);
 
         JSObject ret = new JSObject();
         ret.put("ok", true);
@@ -464,7 +480,7 @@ public class NfcEmoneyPlugin extends Plugin {
             }
         }
 
-        JSArray chipHistory = new JSArray();
+        List<ParsedTx> parsedList = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         try {
             // Prepare history read & iterate EF 84 and EF 85 (60-byte records)
@@ -490,28 +506,36 @@ public class NfcEmoneyPlugin extends Plugin {
                         | ((resp[39] & 0xFFL) << 16)
                         | ((resp[40] & 0xFFL) << 8)
                         | (resp[41] & 0xFFL);
-                    String dateText = timeSecs > 0L
-                        ? formatWibDate(new Date(timeSecs * 1000L))
-                        : "Riwayat Chip";
+                    Date dt = timeSecs > 0L ? new Date(timeSecs * 1000L) : null;
+                    String dateText = dt != null ? formatWibDate(dt) : "Riwayat Chip";
+                    String dateHeader = dt != null ? formatWibDateHeader(dt) : "Riwayat Chip";
+                    String timeText = dt != null ? formatWibTime(dt) : "";
 
                     byte[] locSlice = new byte[8];
                     System.arraycopy(resp, 30, locSlice, 0, 8);
+                    String termHex = bytesToHex(locSlice);
                     String location = cleanAscii(locSlice);
 
                     String dedupKey = dateText + "_" + amount;
                     if (!seen.add(dedupKey)) continue;
 
-                    JSObject tx = new JSObject();
-                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
-                    tx.put("amount", amount);
-                    tx.put("isTopUp", isTopUp);
-                    tx.put("dateText", dateText);
-                    if (location.length() >= 2) tx.put("location", location);
-                    chipHistory.put(tx);
+                    parsedList.add(new ParsedTx(
+                        isTopUp ? "Top Up" : "Pembayaran",
+                        amount,
+                        isTopUp,
+                        dt != null ? dt.getTime() : 0L,
+                        dateText,
+                        dateHeader,
+                        timeText,
+                        location.length() >= 2 ? location : "",
+                        termHex
+                    ));
                 }
             }
         } catch (Exception ignored) {
         }
+
+        JSArray chipHistory = buildSortedHistoryWithRunningBalance(parsedList, balance);
 
         JSObject ret = new JSObject();
         ret.put("ok", true);
@@ -610,7 +634,7 @@ public class NfcEmoneyPlugin extends Plugin {
             | ((balResp[2] & 0xFFL) << 16)
             | ((balResp[3] & 0xFFL) << 24);
 
-        JSArray chipHistory = new JSArray();
+        List<ParsedTx> parsedList = new ArrayList<>();
         try {
             byte[] logStart = iso.transceive(hexToBytes("90BB0000070100000000000000"));
             StringBuilder sb = new StringBuilder();
@@ -644,16 +668,23 @@ public class NfcEmoneyPlugin extends Plugin {
                     if (amount <= 0L) continue;
 
                     boolean isTopUp = "EC".equalsIgnoreCase(typeHex) || "ED".equalsIgnoreCase(typeHex);
-                    JSObject tx = new JSObject();
-                    tx.put("type", isTopUp ? "Top Up" : "Pembayaran");
-                    tx.put("amount", amount);
-                    tx.put("isTopUp", isTopUp);
-                    tx.put("dateText", formatWibDate(dt));
-                    chipHistory.put(tx);
+                    parsedList.add(new ParsedTx(
+                        isTopUp ? "Top Up" : "Pembayaran",
+                        amount,
+                        isTopUp,
+                        dt.getTime(),
+                        formatWibDate(dt),
+                        formatWibDateHeader(dt),
+                        formatWibTime(dt),
+                        "",
+                        rec.substring(0, 16)
+                    ));
                 }
             }
         } catch (Exception ignored) {
         }
+
+        JSArray chipHistory = buildSortedHistoryWithRunningBalance(parsedList, balance);
 
         JSObject ret = new JSObject();
         ret.put("ok", true);
@@ -750,8 +781,82 @@ public class NfcEmoneyPlugin extends Plugin {
             && (resp[resp.length - 1] & 0xFF) == sw2;
     }
 
+    private static class ParsedTx {
+        final String type;
+        final long amount;
+        final boolean isTopUp;
+        final long timestampMs;
+        final String dateText;
+        final String dateHeader;
+        final String timeText;
+        final String location;
+        final String terminalId;
+
+        ParsedTx(
+            String type,
+            long amount,
+            boolean isTopUp,
+            long timestampMs,
+            String dateText,
+            String dateHeader,
+            String timeText,
+            String location,
+            String terminalId
+        ) {
+            this.type = type;
+            this.amount = amount;
+            this.isTopUp = isTopUp;
+            this.timestampMs = timestampMs;
+            this.dateText = dateText;
+            this.dateHeader = dateHeader;
+            this.timeText = timeText;
+            this.location = location;
+            this.terminalId = terminalId;
+        }
+    }
+
+    private static JSArray buildSortedHistoryWithRunningBalance(List<ParsedTx> list, long currentBalance) {
+        Collections.sort(list, (a, b) -> Long.compare(b.timestampMs, a.timestampMs));
+        JSArray arr = new JSArray();
+        long runningBal = currentBalance;
+        for (ParsedTx item : list) {
+            JSObject tx = new JSObject();
+            tx.put("type", item.type);
+            tx.put("amount", item.amount);
+            tx.put("isTopUp", item.isTopUp);
+            tx.put("dateText", item.dateText);
+            tx.put("dateHeader", item.dateHeader);
+            tx.put("timeText", item.timeText);
+            if (runningBal >= 0L) {
+                tx.put("balanceAfter", runningBal);
+            }
+            if (item.location != null && !item.location.isEmpty()) {
+                tx.put("location", item.location);
+            }
+            if (item.terminalId != null && !item.terminalId.isEmpty()) {
+                tx.put("terminalId", item.terminalId);
+            }
+            arr.put(tx);
+            // Step backward to compute balance after the previous (older) transaction
+            runningBal = item.isTopUp ? (runningBal - item.amount) : (runningBal + item.amount);
+        }
+        return arr;
+    }
+
     private static String formatWibDate(Date dt) {
         SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy, HH:mm", new Locale("id", "ID"));
+        sdf.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
+        return sdf.format(dt);
+    }
+
+    private static String formatWibDateHeader(Date dt) {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd MMMM yyyy", new Locale("id", "ID"));
+        sdf.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
+        return sdf.format(dt);
+    }
+
+    private static String formatWibTime(Date dt) {
+        SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", new Locale("id", "ID"));
         sdf.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
         return sdf.format(dt);
     }
