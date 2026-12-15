@@ -104,6 +104,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {dropdownOpen && (
                 <div
                   role="listbox"
+                  data-pull-ignore="true"
                   aria-label="Pilih periode gajian"
                   className="animate-pop absolute right-0 top-[calc(100%+10px)] z-40 w-[272px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[20px] border p-1.5 shadow-2xl"
                   style={{

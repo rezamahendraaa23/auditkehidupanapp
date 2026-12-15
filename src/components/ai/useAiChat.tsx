@@ -6,6 +6,7 @@ import {
   normalizeAiTransactions,
   type AiChatTurn,
   type AiTransactionDraft,
+  type AiVisuals,
 } from '../../engine/financeAi';
 import { readLocalGeminiApiKey, sanitizeGeminiApiKey } from '../../engine/receiptScanner';
 import type { VoiceClip } from '../../engine/voiceRecorder';
@@ -30,7 +31,15 @@ export interface ChatMessage {
   error?: boolean;
   drafts?: AiTransactionDraft[];
   draftState?: DraftState;
-  retry?: { text?: string; audio?: VoiceClip };
+  visuals?: AiVisuals;
+  retry?: SendPayload;
+}
+
+export interface SendPayload {
+  text?: string;
+  audio?: VoiceClip;
+  /** The text came from live speech recognition, so show it as said */
+  spoken?: boolean;
 }
 
 interface ChatSnapshot {
@@ -40,6 +49,7 @@ interface ChatSnapshot {
 
 let snapshot: ChatSnapshot = { messages: [], busy: false };
 let controller: AbortController | null = null;
+let lastActivityAt = 0;
 const listeners = new Set<() => void>();
 
 function setSnapshot(patch: Partial<ChatSnapshot>) {
@@ -91,7 +101,7 @@ export function useAiChat() {
 
   /** Asks Gemini. `replaceId` re-asks a failed answer in place. */
   const send = async (
-    payload: { text?: string; audio?: VoiceClip },
+    payload: SendPayload,
     replaceId?: string
   ): Promise<SendResult | null> => {
     const text = payload.text?.trim();
@@ -99,36 +109,48 @@ export function useAiChat() {
 
     const userId = newId();
     const modelId = newId();
-    const base = replaceId ? snapshot.messages.filter((m) => m.id !== replaceId) : snapshot.messages;
-    const prior = replaceId ? base.slice(0, -1) : base;
+    // A retry drops the failed answer and the question right before it, then asks again
+    const failedAt = replaceId ? snapshot.messages.findIndex((m) => m.id === replaceId) : -1;
+    const prior =
+      failedAt >= 0
+        ? snapshot.messages.filter((_, i) => i !== failedAt && i !== failedAt - 1)
+        : snapshot.messages;
     const userMsg: ChatMessage = payload.audio
       ? { id: userId, role: 'user', text: 'Pesan suara', voice: true }
-      : { id: userId, role: 'user', text: text ?? '' };
+      : { id: userId, role: 'user', text: text ?? '', voice: payload.spoken };
     setSnapshot({
       busy: true,
       messages: [...prior, userMsg, { id: modelId, role: 'model', text: '', thinking: true }],
     });
 
+    lastActivityAt = Date.now();
     const ctl = new AbortController();
     controller = ctl;
-    const res = await askFinanceAi({
-      apiKey,
-      context: buildFinanceContext({
-        state,
-        todayIso,
-        periods: store.periods,
-        selectedSummary: store.selectedSummary,
-        activeBills: store.activeBills,
-        goalsProgress: store.goalsProgress,
-      }),
-      defaultExpenseCategoryId: state.settings.defaultExpenseCategoryId,
-      history: historyFor(prior),
-      text,
-      audio: payload.audio ? { base64: payload.audio.base64, mimeType: payload.audio.mimeType } : undefined,
-      signal: ctl.signal,
-    });
+    let res: Awaited<ReturnType<typeof askFinanceAi>>;
+    try {
+      res = await askFinanceAi({
+        apiKey,
+        context: buildFinanceContext({
+          state,
+          todayIso,
+          periods: store.periods,
+          selectedSummary: store.selectedSummary,
+          activeBills: store.activeBills,
+          goalsProgress: store.goalsProgress,
+        }),
+        defaultExpenseCategoryId: state.settings.defaultExpenseCategoryId,
+        history: historyFor(prior),
+        text,
+        audio: payload.audio ? { base64: payload.audio.base64, mimeType: payload.audio.mimeType } : undefined,
+        signal: ctl.signal,
+      });
+    } catch {
+      // Never leave the chat stuck "thinking"
+      res = { ok: false, transcript: '', reply: '', rawTransactions: [], error: 'Kala lagi kesandung. Coba lagi ya.' };
+    }
     if (ctl.signal.aborted) return null;
     controller = null;
+    lastActivityAt = Date.now();
 
     if (!res.ok) {
       setSnapshot({ busy: false });
@@ -152,6 +174,7 @@ export function useAiChat() {
             text: res.reply || (drafts.length ? 'Ini yang aku tangkap:' : 'Hmm, aku belum paham. Coba ulangi ya.'),
             drafts: drafts.length ? drafts : undefined,
             draftState: drafts.length ? 'pending' : undefined,
+            visuals: drafts.length ? undefined : res.visuals,
           };
         }
         return m;
@@ -202,7 +225,12 @@ export function useAiChat() {
     setSnapshot({ messages: [], busy: false });
   };
 
-  return { messages, busy, apiKey, send, saveDrafts, removeDraft, takeDraft, newChat };
+  /** A chat left alone this long starts over, so old context does not leak in */
+  const resetIfIdle = (ms: number) => {
+    if (snapshot.messages.length && !snapshot.busy && Date.now() - lastActivityAt > ms) newChat();
+  };
+
+  return { messages, busy, apiKey, send, saveDrafts, removeDraft, takeDraft, newChat, resetIfIdle };
 }
 
 /** Bold (**x**) inside one line of model text */

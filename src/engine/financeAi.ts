@@ -7,6 +7,7 @@ import type {
 import type { BillPeriodStatus, GoalProgress } from './analytics';
 import { addDaysIso, formatFullDateId, formatRupiah, parseIsoDate } from './date';
 import { sanitizeGeminiApiKey } from './receiptScanner';
+import { discoverGeminiModels, forgetGeminiModels } from './geminiModels';
 import { findCategoryByKeyword } from './voiceParser';
 
 /**
@@ -15,16 +16,17 @@ import { findCategoryByKeyword } from './voiceParser';
  * transcribed and turned into transactions to confirm, in a single request.
  */
 
-// Tried in order. A model that is missing (404), out of free quota (429) or overloaded
-// (503) hands over to the next one: each model has its own free-tier quota.
-export const AI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'] as const;
+// Models come from Google's live list (see geminiModels). A model that is missing (404),
+// out of free quota (429) or overloaded (503) hands over to the next one: each model has
+// its own free-tier quota.
+const ASK_TIMEOUT_MS = 30_000;
 
-export const AI_MODEL_LABELS: Record<(typeof AI_MODELS)[number], string> = {
-  'gemini-2.5-flash': 'Gemini 2.5 Flash',
-  'gemini-flash-latest': 'Gemini Flash terbaru',
-  'gemini-2.0-flash': 'Gemini 2.0 Flash',
-};
-const ASK_TIMEOUT_MS = 45_000;
+/** Keep thinking short so answers come fast and fit in the output budget */
+export function thinkingConfigFor(model: string): Record<string, unknown> | null {
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 512 };
+  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: 'low' };
+  return null;
+}
 
 export interface AiChatTurn {
   role: 'user' | 'model';
@@ -40,11 +42,19 @@ export interface AiTransactionDraft {
   date: string;
 }
 
+/** Optional pictures of an answer, drawn by the app instead of plain text */
+export interface AiVisuals {
+  highlights?: Array<{ label: string; value: string; tone: 'good' | 'bad' | 'neutral' }>;
+  breakdown?: { title: string; items: Array<{ label: string; amount: number }> };
+  table?: { title: string; columns: string[]; rows: string[][] };
+}
+
 export interface AiAnswer {
   ok: boolean;
   /** What the user said, when the message was a voice note */
   transcript: string;
   reply: string;
+  visuals?: AiVisuals;
   /** Unchecked model output: pass through normalizeAiTransactions before use */
   rawTransactions: unknown[];
   model?: string;
@@ -155,13 +165,15 @@ export function buildFinanceContext(input: FinanceContextInput): string {
   const since = addDaysIso(todayIso, -120);
   const recent = state.transactions
     .filter((t) => !t.deletedAt && t.date >= since)
-    .sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)))
+    .sort((a, b) =>
+      a.date === b.date ? String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) : b.date.localeCompare(a.date)
+    )
     .slice(0, 500);
   lines.push('');
   lines.push(`## Transaksi 120 hari terakhir, terbaru dulu (${recent.length}): tanggal | jenis | kategori | nominal | catatan`);
   for (const t of recent) {
     const cat = catById.get(t.categoryId)?.name ?? (t.type === 'saving' ? 'Tabungan' : 'Lainnya');
-    lines.push(`${t.date} | ${t.type} | ${cat} | ${t.amount} | ${t.note.replace(/\s+/g, ' ').slice(0, 60)}`);
+    lines.push(`${t.date} | ${t.type} | ${cat} | ${t.amount} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 60)}`);
   }
 
   return lines.join('\n');
@@ -187,7 +199,13 @@ Tugasmu dua:
 Kalau pengguna hanya bertanya, "transactions" kosong.
 
 Kalau pesan berupa suara, tulis ucapannya apa adanya di "transcript". Kalau teks, "transcript" kosong.
-Format "reply": teks biasa dengan paragraf pendek; boleh daftar "- " dan **tebal**. Jangan pakai tabel atau judul.
+Format "reply": 1-3 kalimat santai dan lucu, boleh **tebal**. Jangan pakai tabel atau judul di dalam reply; angka-angka rinci taruh di visual di bawah, bukan diulang panjang di reply.
+
+VISUAL (opsional, aplikasi menggambarnya jadi kartu yang menarik). Pakai kalau membantu, terutama untuk rekap, perbandingan, dan analisis:
+- "highlights": 2-4 angka kunci. label pendek ("Total keluar", "vs minggu lalu", "Aman per hari"), value sudah diformat ("Rp234.000", "-12%", "9 hari"), tone "good" (kabar baik), "bad" (perlu waspada), atau "neutral".
+- "breakdown": rincian nominal per bagian, misal pengeluaran per kategori. title singkat; items berisi label (pakai nama kategori persis) dan amount (angka bulat Rupiah). Urutkan dari terbesar, maksimal 8.
+- "table": untuk perbandingan atau daftar berkolom, misal periode ini vs periode lalu, atau daftar tagihan. Maksimal 4 kolom dan 10 baris, isi sel teks pendek, nominal diformat "Rp...".
+Untuk mencatat transaksi atau jawaban sederhana, jangan isi visual.
 
 DATA KEUANGAN PENGGUNA:
 ${context}`;
@@ -212,6 +230,42 @@ const RESPONSE_SCHEMA = {
         },
         required: ['type', 'amount', 'categoryId', 'note', 'date'],
       },
+    },
+    highlights: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          label: { type: 'STRING' },
+          value: { type: 'STRING' },
+          tone: { type: 'STRING', enum: ['good', 'bad', 'neutral'] },
+        },
+        required: ['label', 'value', 'tone'],
+      },
+    },
+    breakdown: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: { label: { type: 'STRING' }, amount: { type: 'INTEGER' } },
+            required: ['label', 'amount'],
+          },
+        },
+      },
+      required: ['title', 'items'],
+    },
+    table: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        columns: { type: 'ARRAY', items: { type: 'STRING' } },
+        rows: { type: 'ARRAY', items: { type: 'ARRAY', items: { type: 'STRING' } } },
+      },
+      required: ['title', 'columns', 'rows'],
     },
   },
   required: ['transcript', 'reply', 'transactions'],
@@ -312,29 +366,28 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
   ];
 
   let lastError = '';
-  for (const model of AI_MODELS) {
+  let timedOut = false;
+  const models = await discoverGeminiModels(key);
+
+  const call = async (model: string, withThinking: boolean) => {
     const generationConfig: Record<string, unknown> = {
-      temperature: 0.7,
-      maxOutputTokens: 2048,
+      // Gemini 3 is tuned for 1.0; lower values can make it loop
+      temperature: /^gemini-[3-9]/.test(model) ? 1.0 : 0.7,
+      // Thinking counts towards this, so leave room for the JSON answer
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
       responseSchema: RESPONSE_SCHEMA,
     };
-    // A small thinking budget keeps answers quick; only 2.5 accepts the setting
-    if (model === 'gemini-2.5-flash') generationConfig.thinkingConfig = { thinkingBudget: 512 };
+    const thinking = withThinking ? thinkingConfigFor(model) : null;
+    if (thinking) generationConfig.thinkingConfig = thinking;
 
     // A stuck request gives up instead of leaving the chat "thinking" forever
     const attempt = new AbortController();
     const onOuterAbort = () => attempt.abort();
     params.signal?.addEventListener('abort', onOuterAbort);
     const timer = setTimeout(() => attempt.abort(), ASK_TIMEOUT_MS);
-    const cleanup = () => {
-      clearTimeout(timer);
-      params.signal?.removeEventListener('abort', onOuterAbort);
-    };
-
-    let res: Response;
     try {
-      res = await fetch(
+      return await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
         {
           method: 'POST',
@@ -350,23 +403,46 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
         }
       );
     } catch {
-      cleanup();
-      if (params.signal?.aborted) return fail('Dibatalkan.');
-      if (attempt.signal.aborted) {
-        return fail('Gemini tidak merespons dalam 45 detik. Cek koneksi internet lalu coba lagi.');
-      }
+      return attempt.signal.aborted ? ('timeout' as const) : ('network' as const);
+    } finally {
+      clearTimeout(timer);
+      params.signal?.removeEventListener('abort', onOuterAbort);
+    }
+  };
+
+  for (const model of models) {
+    if (params.signal?.aborted) return fail('Dibatalkan.');
+    let res = await call(model, true);
+    if (params.signal?.aborted) return fail('Dibatalkan.');
+
+    // An older or newer model may not know the thinking setting: ask once without it
+    if (res instanceof Response && res.status === 400 && thinkingConfigFor(model)) {
+      const detail = await readGoogleError(res.clone());
+      if (/thinking/i.test(detail)) res = await call(model, false);
+    }
+
+    if (res === 'timeout') {
+      // One slow model may just be overloaded; a second timeout means the connection
+      if (timedOut) return fail('Gemini tidak merespons. Cek koneksi internet lalu coba lagi.');
+      timedOut = true;
+      lastError = 'Gemini tidak merespons. Cek koneksi internet lalu coba lagi.';
+      continue;
+    }
+    if (res === 'network') {
       lastError = 'Gagal menghubungi server Gemini. Cek koneksi internet.';
       continue;
     }
-    cleanup();
 
     if (!res.ok) {
       const detail = await readGoogleError(res);
-      if (res.status === 404 || res.status === 429 || res.status === 503) {
+      if (res.status === 404) forgetGeminiModels();
+      if (res.status === 404 || res.status === 429 || res.status >= 500) {
         lastError =
           res.status === 429
             ? 'Kuota gratis Gemini lagi penuh. Tunggu sebentar lalu coba lagi.'
-            : detail || `Model ${model} tidak tersedia.`;
+            : res.status >= 500
+              ? 'Server Gemini lagi sibuk. Coba lagi sebentar ya.'
+              : detail || `Model ${model} tidak tersedia.`;
         continue;
       }
       if (res.status === 400 || res.status === 401 || res.status === 403) {
@@ -384,11 +460,12 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
       .join('');
     const parsed = parseAiJson(raw);
     if (!parsed) {
-      return fail(
-        json?.candidates?.[0]?.finishReason === 'SAFETY'
-          ? 'Gemini menolak menjawab pertanyaan ini.'
-          : 'Jawaban AI tidak terbaca. Coba ulangi.'
-      );
+      if (json?.candidates?.[0]?.finishReason === 'SAFETY') {
+        return fail('Gemini menolak menjawab pertanyaan ini.');
+      }
+      // Cut off (MAX_TOKENS) or garbled: another model may manage
+      lastError = 'Jawaban AI tidak terbaca. Coba ulangi.';
+      continue;
     }
     return {
       ok: true,
@@ -396,6 +473,7 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
       transcript: parsed.transcript,
       reply: parsed.reply,
       rawTransactions: parsed.transactions,
+      visuals: parsed.visuals,
     };
   }
 
@@ -405,17 +483,62 @@ export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer
 /** Raw JSON from the model, with transactions still unchecked */
 export function parseAiJson(
   raw: string
-): { transcript: string; reply: string; transactions: unknown[] } | null {
+): { transcript: string; reply: string; transactions: unknown[]; visuals?: AiVisuals } | null {
   const trimmed = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   if (!trimmed) return null;
   try {
-    const obj = JSON.parse(trimmed) as { transcript?: unknown; reply?: unknown; transactions?: unknown };
+    const obj = JSON.parse(trimmed) as Record<string, unknown>;
     return {
       transcript: typeof obj.transcript === 'string' ? obj.transcript.trim() : '',
       reply: typeof obj.reply === 'string' ? obj.reply.trim() : '',
       transactions: Array.isArray(obj.transactions) ? obj.transactions : [],
+      visuals: sanitizeVisuals(obj),
     };
   } catch {
     return null;
   }
+}
+
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+/** Keeps only well-formed, size-limited visuals; anything odd is dropped, not shown broken */
+export function sanitizeVisuals(obj: Record<string, unknown>): AiVisuals | undefined {
+  const out: AiVisuals = {};
+
+  if (Array.isArray(obj.highlights)) {
+    const items = (obj.highlights as Array<Record<string, unknown>>)
+      .filter((h) => h && typeof h === 'object')
+      .map((h) => ({
+        label: str(h.label, 28),
+        value: str(h.value, 20),
+        tone: (h.tone === 'good' || h.tone === 'bad' ? h.tone : 'neutral') as 'good' | 'bad' | 'neutral',
+      }))
+      .filter((h) => h.label && h.value)
+      .slice(0, 4);
+    if (items.length) out.highlights = items;
+  }
+
+  const b = obj.breakdown as Record<string, unknown> | undefined;
+  if (b && typeof b === 'object' && Array.isArray(b.items)) {
+    const items = (b.items as Array<Record<string, unknown>>)
+      .filter((i) => i && typeof i === 'object')
+      .map((i) => ({ label: str(i.label, 30), amount: Math.round(Number(i.amount)) }))
+      .filter((i) => i.label && Number.isFinite(i.amount) && i.amount > 0)
+      .sort((x, y) => y.amount - x.amount)
+      .slice(0, 8);
+    if (items.length) out.breakdown = { title: str(b.title, 40), items };
+  }
+
+  const t = obj.table as Record<string, unknown> | undefined;
+  if (t && typeof t === 'object' && Array.isArray(t.columns) && Array.isArray(t.rows)) {
+    const columns = (t.columns as unknown[]).map((c) => str(c, 20)).slice(0, 4);
+    const rows = (t.rows as unknown[])
+      .filter(Array.isArray)
+      .map((r) => columns.map((_, ci) => str((r as unknown[])[ci], 24)))
+      .filter((r) => r.some(Boolean))
+      .slice(0, 10);
+    if (columns.length >= 2 && rows.length) out.table = { title: str(t.title, 40), columns, rows };
+  }
+
+  return out.highlights || out.breakdown || out.table ? out : undefined;
 }

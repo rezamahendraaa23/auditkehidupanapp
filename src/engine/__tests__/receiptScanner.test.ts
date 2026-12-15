@@ -35,9 +35,11 @@ describe('Gemini receipt scanner helpers and connection test', () => {
       });
     vi.stubGlobal('fetch', fetchMock);
 
-    const res = await testGeminiApiConnection('demo-gemini-key-123456');
+    const res = await testGeminiApiConnection('demo-gemini-key-123456', {
+      models: ['gemini-old-flash', 'gemini-new-flash'],
+    });
     expect(res.ok).toBe(true);
-    expect(res.model).toBe('gemini-2.0-flash');
+    expect(res.model).toBe('gemini-new-flash');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -73,7 +75,7 @@ describe('Gemini receipt scanner helpers and connection test', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const res = await testGeminiApiConnection('bad-key-123');
+    const res = await testGeminiApiConnection('bad-key-123', { models: ['gemini-flash-latest'] });
     expect(res.ok).toBe(false);
     expect(res.message).toContain('API key not valid');
   });

@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleOAuthPlugin.class);
         registerPlugin(NfcEmoneyPlugin.class);
         registerPlugin(AppSplashPlugin.class);
+        registerPlugin(SpeechListenerPlugin.class);
         super.onCreate(savedInstanceState);
         holdSplashUntilAppReady(splash);
 

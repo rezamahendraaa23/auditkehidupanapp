@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.6.9';
+export const APP_VERSION = '1.7.0';
 export const GITHUB_REPO = 'rezamahendraaa23/auditkehidupanapp';
 export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases`;

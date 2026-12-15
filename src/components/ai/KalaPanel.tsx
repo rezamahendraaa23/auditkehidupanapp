@@ -3,15 +3,21 @@ import { ModalPortal } from '../common/ModalPortal';
 import { lockPageScroll } from '../common/scrollLock';
 import { AppIcon } from '../icons/Icons';
 import { KalaBuddy, type KalaMood } from './KalaBuddy';
-import { DraftCard, ModelText, useAiChat } from './useAiChat';
+import { AiVisuals, VoiceWave } from './AiVisuals';
+import { DraftCard, ModelText, useAiChat, type SendPayload } from './useAiChat';
 import type { AiTransactionDraft } from '../../engine/financeAi';
 import {
   startVoiceRecording,
   supportsVoiceRecording,
   type VoiceRecording,
 } from '../../engine/voiceRecorder';
+import { liveSpeechAvailable, startLiveSpeech, type LiveSpeechSession } from '../../engine/speechListener';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'result' | 'typing' | 'nokey' | 'quiet' | 'micError';
+
+type Capture =
+  | { kind: 'live'; session: LiveSpeechSession }
+  | { kind: 'rec'; promise: Promise<VoiceRecording> };
 
 interface KalaPanelProps {
   open: boolean;
@@ -22,11 +28,23 @@ interface KalaPanelProps {
 }
 
 const ENTER_MS = 300;
+/** A chat untouched this long starts over on the next pull */
+const FRESH_AFTER_MS = 15 * 60 * 1000;
+const SWIPE_TO_ASK = 50;
+
+/** The phone's recognizer failed in a way a retry won't fix: record voice notes instead */
+let preferRecorder = false;
+/** A recognizer that was told to stop but never answers is given up after this */
+const STOP_GRACE_MS = 3000;
+
+const MIC_DENIED =
+  'Kala belum boleh pakai mikrofon. Izinkan mikrofon untuk Audit Kehidupan di pengaturan HP, atau ketik aja.';
 
 /**
  * Pull down, let go, talk: a panel drops from the top with the mic already on.
- * A pause sends the voice note; the answer or the transactions to save show right
- * here, without opening the full chat.
+ * On Android the words appear while speaking (native recognizer) and a pause sends
+ * them; elsewhere the voice note itself goes to Gemini. The answer, its cards, or the
+ * transactions to save show right here. Swipe down on Kala to ask a follow-up.
  */
 export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat, onEditDraft }) => {
   const chat = useAiChat();
@@ -35,16 +53,26 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
   const [phase, setPhase] = useState<Phase>('listening');
   const [resultId, setResultId] = useState<string | null>(null);
   const [micMessage, setMicMessage] = useState('');
+  const [liveText, setLiveText] = useState('');
   const [text, setText] = useState('');
   const [celebrate, setCelebrate] = useState(false);
 
   const levelRef = useRef(0);
-  const recRef = useRef<Promise<VoiceRecording> | null>(null);
+  const liveTextRef = useRef('');
+  const busyRetriedRef = useRef(false);
+  /** The user already tapped send: an error now must not start a new recording */
+  const stopAskedRef = useRef(false);
+  const captureRef = useRef<Capture | null>(null);
+  const startingRef = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimer = useRef(0);
-  const dragRef = useRef<{ y: number; id: number } | null>(null);
+  const handleDragRef = useRef<{ y: number; id: number } | null>(null);
+  const swipeRef = useRef<{ y: number; id: number; dy: number } | null>(null);
 
   const result = resultId ? chat.messages.find((m) => m.id === resultId) ?? null : null;
   const userTurn = result ? chat.messages[chat.messages.indexOf(result) - 1] : null;
@@ -71,22 +99,61 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     return lockPageScroll();
   }, [mounted]);
 
-  const cancelRecording = () => {
-    const p = recRef.current;
-    recRef.current = null;
-    levelRef.current = 0;
-    p?.then((r) => r.cancel()).catch(() => {});
+  const micError = (message: string) => {
+    setMicMessage(message);
+    setPhase('micError');
   };
 
-  const finishRecording = async () => {
-    const p = recRef.current;
-    if (!p) return;
-    recRef.current = null;
+  const ask = async (payload: SendPayload) => {
+    setPhase('thinking');
+    const res = await chat.send(payload);
+    if (!res) {
+      setPhase(payload.audio ? 'quiet' : 'typing');
+      return;
+    }
+    setResultId(res.modelId);
+    setPhase('result');
+  };
+
+  const cancelCapture = () => {
+    const c = captureRef.current;
+    captureRef.current = null;
+    levelRef.current = 0;
+    if (!c) return;
+    if (c.kind === 'live') c.session.cancel();
+    else c.promise.then((r) => r.cancel()).catch(() => {});
+  };
+
+  /** Done talking: send what was said */
+  const finishCapture = async () => {
+    const c = captureRef.current;
+    if (!c) return;
+    if (c.kind === 'live') {
+      // The words heard so far come back through onFinal; some recognizers never answer
+      stopAskedRef.current = true;
+      c.session.stop();
+      window.setTimeout(() => {
+        if (captureRef.current !== c) return;
+        captureRef.current = null;
+        levelRef.current = 0;
+        c.session.cancel();
+        const heard = liveTextRef.current.trim();
+        if (heard) void ask({ text: heard, spoken: true });
+        else setPhase('quiet');
+      }, STOP_GRACE_MS);
+      return;
+    }
+    captureRef.current = null;
     levelRef.current = 0;
     let rec: VoiceRecording;
     try {
-      rec = await p;
-    } catch {
+      rec = await c.promise;
+    } catch (err) {
+      micError(
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? MIC_DENIED
+          : 'Mikrofonnya lagi nggak bisa dipakai. Ketik aja dulu ya.'
+      );
       return;
     }
     setPhase('thinking');
@@ -95,64 +162,134 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
       setPhase('quiet');
       return;
     }
-    const res = await chat.send({ audio: clip });
-    if (!res) {
-      setPhase('quiet');
-      return;
-    }
-    setResultId(res.modelId);
-    setPhase('result');
+    await ask({ audio: clip });
   };
 
-  const startListening = () => {
-    if (recRef.current || chat.busy) return;
-    if (!chat.apiKey) {
-      setPhase('nokey');
-      return;
-    }
+  const startRecorderFallback = () => {
     if (!supportsVoiceRecording()) {
       setPhase('typing');
       return;
     }
-    setCelebrate(false);
-    setPhase('listening');
-    const p = startVoiceRecording({
+    const promise = startVoiceRecording({
       stopOnSilence: true,
       onLevel: (l) => {
         levelRef.current = l;
       },
-      onAutoStop: () => void finishRecording(),
+      onAutoStop: () => void finishCapture(),
       onNoSpeech: () => {
-        cancelRecording();
+        cancelCapture();
         setPhase('quiet');
       },
     });
-    recRef.current = p;
-    p.catch((err: unknown) => {
-      if (recRef.current !== p) return;
-      recRef.current = null;
-      const name = err instanceof DOMException ? err.name : '';
-      setMicMessage(
-        name === 'NotAllowedError'
-          ? 'Kala belum boleh pakai mikrofon. Izinkan mikrofon untuk Audit Kehidupan di pengaturan HP, atau ketik aja.'
+    captureRef.current = { kind: 'rec', promise };
+    promise.catch((err: unknown) => {
+      if (captureRef.current?.kind !== 'rec' || captureRef.current.promise !== promise) return;
+      captureRef.current = null;
+      micError(
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? MIC_DENIED
           : 'Mikrofonnya lagi nggak bisa dipakai. Ketik aja dulu ya.'
       );
-      setPhase('micError');
     });
   };
 
-  // Every open starts fresh with the mic on
+  const startListening = async (isBusyRetry = false) => {
+    if (captureRef.current || startingRef.current || chat.busy) return;
+    if (!isBusyRetry) busyRetriedRef.current = false;
+    stopAskedRef.current = false;
+    if (!chat.apiKey) {
+      setPhase('nokey');
+      return;
+    }
+    setCelebrate(false);
+    setLiveText('');
+    liveTextRef.current = '';
+    setPhase('listening');
+    startingRef.current = true;
+
+    if (!preferRecorder && (await liveSpeechAvailable())) {
+      try {
+        const session = await startLiveSpeech({
+          onPartial: (t) => {
+            liveTextRef.current = t;
+            setLiveText(t);
+          },
+          onLevel: (l) => {
+            levelRef.current = l;
+          },
+          onFinal: (t) => {
+            captureRef.current = null;
+            levelRef.current = 0;
+            if (!t) {
+              setPhase('quiet');
+              return;
+            }
+            busyRetriedRef.current = false;
+            setLiveText(t);
+            void ask({ text: t, spoken: true });
+          },
+          onError: (reason) => {
+            captureRef.current = null;
+            levelRef.current = 0;
+            if (stopAskedRef.current) {
+              // Already sent by the user: use what was heard rather than listen again
+              const heard = liveTextRef.current.trim();
+              if (heard) void ask({ text: heard, spoken: true });
+              else setPhase('quiet');
+            } else if (reason === 'no_speech') setPhase('quiet');
+            else if (reason === 'permission') micError(MIC_DENIED);
+            else if (reason === 'network')
+              micError('Pengenal suara HP butuh internet. Cek koneksi, atau ketik aja.');
+            else if (reason === 'busy' && !busyRetriedRef.current) {
+              // Usually the previous recognizer is still shutting down: try once more
+              busyRetriedRef.current = true;
+              window.setTimeout(() => {
+                if (openRef.current && phaseRef.current === 'listening') void startListening(true);
+              }, 300);
+            } else {
+              // Missing language pack or a broken service: record the voice note instead
+              busyRetriedRef.current = false;
+              preferRecorder = true;
+              if (openRef.current && phaseRef.current === 'listening') startRecorderFallback();
+            }
+          },
+        });
+        startingRef.current = false;
+        // Closed or switched to typing while the recognizer was starting
+        if (!openRef.current || phaseRef.current !== 'listening') {
+          session.cancel();
+          return;
+        }
+        captureRef.current = { kind: 'live', session };
+        return;
+      } catch (err) {
+        startingRef.current = false;
+        if (err instanceof Error && err.message === 'permission') {
+          micError(MIC_DENIED);
+          return;
+        }
+        // Recognizer unusable on this phone: record the voice note instead
+      }
+    }
+    startingRef.current = false;
+    if (!openRef.current) return;
+    startRecorderFallback();
+  };
+
+  // Every pull starts with the mic on; an old idle chat starts over
   useEffect(() => {
     if (!open) {
-      cancelRecording();
+      cancelCapture();
       window.clearTimeout(closeTimer.current);
       return;
     }
+    chat.resetIfIdle(FRESH_AFTER_MS);
     setResultId(null);
     setText('');
+    setLiveText('');
     setCelebrate(false);
     if (!chat.apiKey) setPhase('nokey');
-    else startListening();
+    else void startListening();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -161,7 +298,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  useEffect(() => () => cancelRecording(), []);
+  useEffect(() => () => cancelCapture(), []);
 
   useEffect(() => {
     if (phase === 'typing') inputRef.current?.focus();
@@ -169,8 +306,8 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
 
   const tapKala = () => {
     const p = phaseRef.current;
-    if (p === 'listening') void finishRecording();
-    else if (p !== 'thinking' && p !== 'nokey') startListening();
+    if (p === 'listening') void finishCapture();
+    else if (p !== 'thinking' && p !== 'nokey') void startListening();
   };
 
   const submitText = async (e: React.FormEvent) => {
@@ -178,14 +315,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     const t = text.trim();
     if (!t) return;
     setText('');
-    setPhase('thinking');
-    const res = await chat.send({ text: t });
-    if (!res) {
-      setPhase('typing');
-      return;
-    }
-    setResultId(res.modelId);
-    setPhase('result');
+    await ask({ text: t });
   };
 
   const handleSave = () => {
@@ -196,11 +326,46 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     }
   };
 
+  // Swipe down on Kala's row: the panel stretches a little, and letting go asks again
+  const setStretch = (px: number, animate: boolean) => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.style.transition = animate ? `transform ${ENTER_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none';
+    panel.style.transform = `translate3d(0, ${px}px, 0)`;
+  };
+  const swipeHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if ((e.target as HTMLElement).closest('button:not(.kala-tap), a, input')) return;
+      swipeRef.current = { y: e.clientY, id: e.pointerId, dy: 0 };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const s = swipeRef.current;
+      if (!s || s.id !== e.pointerId) return;
+      s.dy = e.clientY - s.y;
+      if (s.dy > 6) setStretch(Math.min(44, s.dy * 0.35), false);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const s = swipeRef.current;
+      swipeRef.current = null;
+      if (!s || s.id !== e.pointerId) return;
+      if (s.dy > 6) setStretch(0, true);
+      const p = phaseRef.current;
+      if (s.dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking' && p !== 'nokey') {
+        void startListening();
+      }
+    },
+    onPointerCancel: () => {
+      swipeRef.current = null;
+      setStretch(0, true);
+    },
+  };
+
   if (!mounted) return null;
 
+  const listening = phase === 'listening';
   const mood: KalaMood = celebrate
     ? 'happy'
-    : phase === 'listening'
+    : listening
       ? 'listening'
       : phase === 'thinking'
         ? 'thinking'
@@ -208,26 +373,29 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
           ? 'sad'
           : 'idle';
 
-  const title =
-    celebrate
-      ? 'Sip, udah kucatat!'
-      : phase === 'listening'
-        ? 'Kala dengerin...'
-        : phase === 'thinking'
-          ? 'Bentar, Kala mikir...'
-          : phase === 'quiet'
-            ? 'Kok sepi?'
-            : phase === 'micError'
-              ? 'Mikrofonnya nggak nyala'
-              : phase === 'nokey'
-                ? 'Kenalan dulu sama Kala'
-                : phase === 'typing'
-                  ? 'Ketik buat Kala'
-                  : 'Kala';
+  const title = celebrate
+    ? 'Sip, udah kucatat!'
+    : listening
+      ? 'Kala dengerin...'
+      : phase === 'thinking'
+        ? 'Bentar, Kala mikir...'
+        : phase === 'quiet'
+          ? 'Kok sepi?'
+          : phase === 'micError'
+            ? 'Mikrofonnya nggak nyala'
+            : phase === 'nokey'
+              ? 'Kenalan dulu sama Kala'
+              : phase === 'typing'
+                ? 'Ketik buat Kala'
+                : 'Kala';
 
-  const subtitle =
-    phase === 'listening'
-      ? 'Bilang aja, misalnya "makan siang 20rb" atau "rekap minggu ini". Diam sebentar = terkirim.'
+  const spoken = phase === 'thinking' ? liveText : phase === 'result' && userTurn ? userTurn.text : '';
+  const subtitle = listening
+    ? liveText
+      ? ''
+      : 'Ngomong aja, misalnya "makan siang 20rb" atau "rekap minggu ini".'
+    : spoken
+      ? `"${spoken}"`
       : phase === 'thinking'
         ? 'Lagi ngecek catatan keuanganmu.'
         : phase === 'quiet'
@@ -236,15 +404,11 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
             ? micMessage
             : phase === 'nokey'
               ? 'Sambungkan Gemini API Key (gratis) dulu biar Kala bisa bantu.'
-              : phase === 'result' && userTurn
-                ? `"${userTurn.text}"`
-                : phase === 'typing'
-                  ? 'Catat pengeluaran atau tanya soal uangmu.'
-                  : phase === 'idle'
-                    ? 'Ketuk aku atau tombol mic buat ngomong.'
-                    : '';
-
-  const listening = phase === 'listening';
+              : phase === 'typing'
+                ? 'Catat pengeluaran atau tanya soal uangmu.'
+                : phase === 'idle'
+                  ? 'Ketuk aku atau tombol mic buat ngomong.'
+                  : '';
 
   return (
     <ModalPortal>
@@ -256,172 +420,202 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
           onClick={onClose}
         />
         <div
-          className="absolute inset-x-0 top-0 mx-auto w-full max-w-[480px] overflow-hidden rounded-b-[28px] border-x border-b"
+          className="absolute inset-x-0 top-0 mx-auto w-full max-w-[480px]"
           style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-strong)',
-            paddingTop: 'calc(var(--safe-top) + 14px)',
             transform: shown ? 'translate3d(0,0,0)' : 'translate3d(0,-105%,0)',
             transition: `transform ${ENTER_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
-            boxShadow: '0 24px 50px rgba(0,0,0,0.45)',
           }}
         >
-          {/* Kala and what is happening */}
-          <div className="flex items-center gap-3 px-4">
-            <KalaBuddy
-              mood={mood}
-              size={68}
-              levelRef={levelRef}
-              followPointer
-              onTap={tapKala}
-              label={listening ? 'Kala, ketuk untuk kirim' : 'Kala, ketuk untuk ngomong'}
-            />
-            <div className="min-w-0 flex-1" aria-live="polite">
-              <h2 id="kala-title" className="font-display text-[17px] font-bold leading-tight">
-                {title}
-              </h2>
-              {subtitle && (
-                <p className="mt-0.5 line-clamp-3 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-                  {subtitle}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup Kala"
-              className="pressable flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full"
-              style={{ backgroundColor: 'var(--bg-surface-2)' }}
-            >
-              <AppIcon name="chevron-up" size={18} />
-            </button>
-          </div>
-
-          {/* Answer, or the transactions to save */}
-          {phase === 'result' && result && !result.thinking && (
-            <div className="mt-3 max-h-[46dvh] space-y-3 overflow-y-auto px-4 text-[14.5px] leading-relaxed">
-              {result.error ? (
-                <div className="rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-fg)' }}>
-                  {result.text}
-                </div>
-              ) : (
-                <ModelText text={result.text} />
-              )}
-              <DraftCard
-                message={result}
-                onSave={handleSave}
-                onEdit={(i) => {
-                  const d = chat.takeDraft(result.id, i);
-                  if (d) onEditDraft(d);
-                }}
-                onRemove={(i) => chat.removeDraft(result.id, i)}
+          <div
+            ref={panelRef}
+            className="overflow-hidden rounded-b-[28px] border-x border-b"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
+              paddingTop: 'calc(var(--safe-top) + 14px)',
+              boxShadow: '0 24px 50px rgba(0,0,0,0.45)',
+            }}
+          >
+            {/* Kala and what is happening; swipe down here to ask again */}
+            <div className="flex items-center gap-3 px-4" style={{ touchAction: 'none' }} {...swipeHandlers}>
+              <KalaBuddy
+                mood={mood}
+                size={68}
+                levelRef={levelRef}
+                followPointer
+                onTap={tapKala}
+                label={listening ? 'Kala, ketuk untuk kirim' : 'Kala, ketuk untuk ngomong'}
               />
-            </div>
-          )}
-
-          {phase === 'typing' && (
-            <form onSubmit={submitText} className="mx-4 mt-3 flex items-center gap-2 rounded-full border py-1 pl-4 pr-1" style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-canvas)' }}>
-              <label htmlFor="kala-input" className="sr-only">
-                Pesan untuk Kala
-              </label>
-              <input
-                ref={inputRef}
-                id="kala-input"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="makan siang 20rb"
-                autoComplete="off"
-                className="min-h-[44px] flex-1 bg-transparent text-[15px] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!text.trim()}
-                aria-label="Kirim ke Kala"
-                className="pressable flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-50"
-                style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-              >
-                <AppIcon name="send" size={16} />
-              </button>
-            </form>
-          )}
-
-          {/* Controls */}
-          <div className="mt-3 flex items-center justify-between px-4 pb-2">
-            <button
-              type="button"
-              onClick={() => {
-                cancelRecording();
-                setPhase(phase === 'typing' ? 'idle' : 'typing');
-              }}
-              disabled={phase === 'thinking' || phase === 'nokey'}
-              aria-label={phase === 'typing' ? 'Tutup ketikan' : 'Ketik aja'}
-              className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-40"
-              style={{ backgroundColor: 'var(--bg-surface-2)' }}
-            >
-              <AppIcon name={phase === 'typing' ? 'close' : 'edit'} size={14} />
-              {phase === 'typing' ? 'Batal' : 'Ketik'}
-            </button>
-
-            {phase === 'nokey' ? (
+              <div className="min-w-0 flex-1" aria-live="polite">
+                <h2 id="kala-title" className="font-display text-[17px] font-bold leading-tight">
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p className="mt-0.5 line-clamp-3 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                    {subtitle}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={onOpenChat}
-                className="pressable flex h-12 items-center gap-2 rounded-full px-5 text-sm font-bold"
-                style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                onClick={onClose}
+                aria-label="Tutup Kala"
+                className="pressable flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full"
+                style={{ backgroundColor: 'var(--bg-surface-2)' }}
               >
-                Sambungkan
+                <AppIcon name="chevron-up" size={18} />
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={listening ? () => void finishRecording() : startListening}
-                disabled={phase === 'thinking'}
-                aria-label={listening ? 'Selesai ngomong, kirim' : 'Ngomong ke Kala'}
-                className="pressable flex h-14 w-14 items-center justify-center rounded-full disabled:opacity-50"
-                style={{
-                  backgroundColor: listening ? 'var(--danger-fg)' : 'var(--fab-bg)',
-                  color: listening ? '#fff' : 'var(--fab-fg)',
-                  boxShadow: listening ? '0 0 0 6px color-mix(in srgb, var(--danger-fg) 22%, transparent)' : undefined,
-                }}
-              >
-                <AppIcon name={listening ? 'send' : 'mic'} size={22} />
-              </button>
+            </div>
+
+            {/* While talking: the words so far, over a wave that moves with the voice */}
+            {listening && (
+              <div className="mt-3 px-4">
+                {liveText && (
+                  <p className="mb-2 font-display text-[19px] font-semibold leading-snug" aria-live="polite">
+                    {liveText}
+                    <span className="ai-caret" aria-hidden="true" />
+                  </p>
+                )}
+                <VoiceWave levelRef={levelRef} />
+              </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                cancelRecording();
-                onOpenChat();
-              }}
-              aria-label="Buka chat lengkap"
-              className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold"
-              style={{ backgroundColor: 'var(--bg-surface-2)' }}
-            >
-              <AppIcon name="layers" size={14} />
-              Chat
-            </button>
-          </div>
+            {/* Answer, its cards, or the transactions to save */}
+            {phase === 'result' && result && !result.thinking && (
+              <div className="mt-3 max-h-[52dvh] space-y-3 overflow-y-auto overscroll-contain px-4 text-[14.5px] leading-relaxed">
+                {result.error ? (
+                  <div className="rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-fg)' }}>
+                    {result.text}
+                  </div>
+                ) : (
+                  <ModelText text={result.text} />
+                )}
+                <AiVisuals visuals={result.visuals} />
+                <DraftCard
+                  message={result}
+                  onSave={handleSave}
+                  onEdit={(i) => {
+                    const d = chat.takeDraft(result.id, i);
+                    if (d) onEditDraft(d);
+                  }}
+                  onRemove={(i) => chat.removeDraft(result.id, i)}
+                />
+                {!celebrate && (
+                  <p className="pb-1 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Mau nanya lagi? Swipe ke bawah di Kala atau ketuk dia.
+                  </p>
+                )}
+              </div>
+            )}
 
-          {/* Swipe up here to put the panel away */}
-          <div
-            className="flex h-6 items-center justify-center"
-            style={{ touchAction: 'none' }}
-            onPointerDown={(e) => {
-              dragRef.current = { y: e.clientY, id: e.pointerId };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerUp={(e) => {
-              const d = dragRef.current;
-              dragRef.current = null;
-              if (d && d.id === e.pointerId && d.y - e.clientY > 24) onClose();
-            }}
-            onPointerCancel={() => {
-              dragRef.current = null;
-            }}
-            aria-hidden="true"
-          >
-            <span className="h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+            {phase === 'typing' && (
+              <form
+                onSubmit={submitText}
+                className="mx-4 mt-3 flex items-center gap-2 rounded-full border py-1 pl-4 pr-1"
+                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-canvas)' }}
+              >
+                <label htmlFor="kala-input" className="sr-only">
+                  Pesan untuk Kala
+                </label>
+                <input
+                  ref={inputRef}
+                  id="kala-input"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="makan siang 20rb"
+                  autoComplete="off"
+                  className="min-h-[44px] flex-1 bg-transparent text-[15px] outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!text.trim()}
+                  aria-label="Kirim ke Kala"
+                  className="pressable flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                >
+                  <AppIcon name="send" size={16} />
+                </button>
+              </form>
+            )}
+
+            {/* Controls */}
+            <div className="mt-3 flex items-center justify-between px-4 pb-2">
+              <button
+                type="button"
+                onClick={() => {
+                  cancelCapture();
+                  setPhase(phase === 'typing' ? 'idle' : 'typing');
+                }}
+                disabled={phase === 'thinking' || phase === 'nokey'}
+                aria-label={phase === 'typing' ? 'Tutup ketikan' : 'Ketik aja'}
+                className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-40"
+                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+              >
+                <AppIcon name={phase === 'typing' ? 'close' : 'edit'} size={14} />
+                {phase === 'typing' ? 'Batal' : 'Ketik'}
+              </button>
+
+              {phase === 'nokey' ? (
+                <button
+                  type="button"
+                  onClick={onOpenChat}
+                  className="pressable flex h-12 items-center gap-2 rounded-full px-5 text-sm font-bold"
+                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                >
+                  Sambungkan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={listening ? () => void finishCapture() : () => void startListening()}
+                  disabled={phase === 'thinking'}
+                  aria-label={listening ? 'Selesai ngomong, kirim' : 'Ngomong ke Kala'}
+                  className="pressable flex h-14 w-14 items-center justify-center rounded-full disabled:opacity-50"
+                  style={{
+                    backgroundColor: listening ? 'var(--danger-fg)' : 'var(--fab-bg)',
+                    color: listening ? '#fff' : 'var(--fab-fg)',
+                    boxShadow: listening ? '0 0 0 6px color-mix(in srgb, var(--danger-fg) 22%, transparent)' : undefined,
+                  }}
+                >
+                  <AppIcon name={listening ? 'send' : 'mic'} size={22} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  cancelCapture();
+                  onOpenChat();
+                }}
+                aria-label="Buka chat lengkap"
+                className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold"
+                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+              >
+                <AppIcon name="layers" size={14} />
+                Chat
+              </button>
+            </div>
+
+            {/* Swipe up here to put the panel away */}
+            <div
+              className="flex h-6 items-center justify-center"
+              style={{ touchAction: 'none' }}
+              onPointerDown={(e) => {
+                handleDragRef.current = { y: e.clientY, id: e.pointerId };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerUp={(e) => {
+                const d = handleDragRef.current;
+                handleDragRef.current = null;
+                if (d && d.id === e.pointerId && d.y - e.clientY > 24) onClose();
+              }}
+              onPointerCancel={() => {
+                handleDragRef.current = null;
+              }}
+              aria-hidden="true"
+            >
+              <span className="h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+            </div>
           </div>
         </div>
       </div>

@@ -44,10 +44,19 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
       pillRef.current?.removeAttribute('data-armed');
     };
 
+    // A drag inside a list that is itself scrolled down is that list scrolling back up
+    const insideScrolledBox = (target: Element) => {
+      for (let el: Element | null = target; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollTop > 0) return true;
+      }
+      return false;
+    };
+
     const blocked = (target: EventTarget | null) =>
       document.body.style.position === 'fixed' ||
       (target instanceof Element &&
-        !!target.closest('[role="dialog"], input, textarea, select, [data-pull-ignore="true"]'));
+        (!!target.closest('[role="dialog"], [role="listbox"], input, textarea, select, [data-pull-ignore="true"]') ||
+          insideScrolledBox(target)));
 
     const onStart = (e: TouchEvent) => {
       s = null;

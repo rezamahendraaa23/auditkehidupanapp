@@ -408,6 +408,31 @@ button {
   100% { transform: scaleX(1); }
 }
 
+/* Blinking caret after the words being spoken */
+.ai-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: currentColor;
+  animation: aiCaret 1s steps(1) infinite;
+}
+@keyframes aiCaret {
+  50% { opacity: 0; }
+}
+
+/* Bars in Kala's breakdown grow in from the left */
+@keyframes aiBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.ai-bar-grow {
+  transform-origin: left;
+  animation: aiBarGrow 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Small ring spinner for the Gemini model check */
 .ai-spinner {
   width: 14px;
@@ -438,6 +463,8 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .ai-dots span,
   .ai-spinner,
+  .ai-bar-grow,
+  .ai-caret,
   .kala .k-float,
   .kala .k-eyes,
   .kala .k-coin,

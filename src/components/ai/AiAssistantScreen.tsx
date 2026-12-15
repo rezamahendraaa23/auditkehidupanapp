@@ -3,7 +3,9 @@ import { ModalPortal } from '../common/ModalPortal';
 import { lockPageScroll } from '../common/scrollLock';
 import { AppIcon } from '../icons/Icons';
 import { useAppStore } from '../../store/useAppStore';
-import { AI_MODEL_LABELS, AI_MODELS, type AiTransactionDraft } from '../../engine/financeAi';
+import type { AiTransactionDraft } from '../../engine/financeAi';
+import { discoverGeminiModels, modelLabel } from '../../engine/geminiModels';
+import { AiVisuals, VoiceWave } from './AiVisuals';
 import {
   sanitizeGeminiApiKey,
   saveLocalGeminiApiKey,
@@ -53,6 +55,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
   const [keyStatus, setKeyStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [showKeySetup, setShowKeySetup] = useState(false);
   const [modelChecks, setModelChecks] = useState<Partial<Record<string, ModelCheckState>>>({});
+  const [checkModels, setCheckModels] = useState<string[]>([]);
+  const [findingModels, setFindingModels] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
   const recRef = useRef<{ promise: Promise<VoiceRecording>; startedAt: number } | null>(null);
@@ -209,8 +213,14 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
     setKeyBusy(true);
     setKeyStatus(null);
     setModelChecks({});
+    setCheckModels([]);
+    setFindingModels(true);
+    // Ask Google which Flash models this key has now, then check them one by one
+    const models = await discoverGeminiModels(clean, { fresh: true });
+    setFindingModels(false);
+    setCheckModels(models);
     const res = await testGeminiApiConnection(clean, {
-      models: AI_MODELS,
+      models,
       onProgress: (model, st) => setModelChecks((prev) => ({ ...prev, [model]: st })),
     });
     if (!res.ok) {
@@ -228,6 +238,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
       setShowKeySetup(false);
       setKeyStatus(null);
       setModelChecks({});
+      setCheckModels([]);
     }, 900);
   };
 
@@ -325,13 +336,18 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   className="min-h-[48px] w-full rounded-xl border px-3 text-sm"
                   style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
                 />
-                {Object.keys(modelChecks).length > 0 && (
+                {findingModels && (
+                  <p className="flex items-center gap-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="ai-spinner" aria-hidden="true" /> Mencari model Gemini terbaru...
+                  </p>
+                )}
+                {checkModels.length > 0 && (
                   <ul
                     className="space-y-1.5 rounded-xl border px-3 py-2.5"
                     style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
                     aria-label="Pengecekan model Gemini"
                   >
-                    {AI_MODELS.map((model) => {
+                    {checkModels.map((model) => {
                       const st = modelChecks[model];
                       const text =
                         st === 'checking'
@@ -362,7 +378,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'currentColor' }} />
                             )}
                           </span>
-                          <span className="flex-1 font-semibold">{AI_MODEL_LABELS[model]}</span>
+                          <span className="flex-1 font-semibold">{modelLabel(model)}</span>
                           <span className="text-[11.5px] font-semibold" style={{ color }}>
                             {text}
                           </span>
@@ -475,6 +491,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                           )}
                         </div>
 
+                        {!m.thinking && !m.error && <AiVisuals visuals={m.visuals} />}
                         <DraftCard
                           message={m}
                           onSave={() => chat.saveDrafts(m.id)}
@@ -515,7 +532,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   <div key="rec" className="flex min-h-[44px] flex-1 items-center gap-2.5">
                     <KalaBuddy mood="listening" size={34} levelRef={levelRef} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold">Mendengarkan...</div>
+                      <VoiceWave levelRef={levelRef} bars={18} className="!h-5 justify-start" />
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                         {latched ? 'Ketuk tombol merah untuk kirim' : 'Lepas untuk kirim'}
                       </div>

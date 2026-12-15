@@ -2,14 +2,7 @@ import {
   looksLikeSharedFeeItem,
   type ParsedReceiptDraft,
 } from './splitBill';
-
-export const GEMINI_VISION_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-] as const;
-
-export const GEMINI_VISION_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+import { discoverGeminiModels, forgetGeminiModels } from './geminiModels';
 
 const LOCAL_GEMINI_KEY_STORAGE = 'ak_local_gemini_api_key_v1';
 const CONNECTION_TEST_TIMEOUT_MS = 10_000;
@@ -101,7 +94,6 @@ export async function testGeminiApiConnection(
   apiKey: string,
   options: GeminiConnectionTestOptions = {}
 ): Promise<GeminiConnectionTestResult> {
-  const models = options.models ?? GEMINI_VISION_MODELS;
   const progress = options.onProgress ?? (() => {});
   const cleanKey = sanitizeGeminiApiKey(apiKey);
   if (!cleanKey) {
@@ -118,6 +110,8 @@ export async function testGeminiApiConnection(
     };
   }
 
+  // Ask Google which models this key can use now; old names get retired
+  const models = options.models ?? (await discoverGeminiModels(cleanKey, { fresh: true }));
   const started = Date.now();
   let lastErrorMsg = '';
   let found: { model: string; latencyMs: number } | null = null;
@@ -320,7 +314,8 @@ export async function scanReceiptScreenshotWithGemini(
     });
 
     let res: Response | null = null;
-    for (const model of GEMINI_VISION_MODELS) {
+    // Retired (404), out of quota (429) or busy (503): the next model has its own quota
+    for (const model of await discoverGeminiModels(cleanKey)) {
       res = await fetch(buildGeminiModelEndpoint(model, cleanKey), {
         method: 'POST',
         headers: {
@@ -328,7 +323,8 @@ export async function scanReceiptScreenshotWithGemini(
         },
         body: payloadBody,
       });
-      if (res.status !== 404) {
+      if (res.status === 404) forgetGeminiModels();
+      if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
         break;
       }
     }
