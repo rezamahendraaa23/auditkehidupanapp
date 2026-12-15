@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NfcEmoneyPlugin.class);
         registerPlugin(AppSplashPlugin.class);
         registerPlugin(SpeechListenerPlugin.class);
+        registerPlugin(PaymentNotificationsPlugin.class);
         super.onCreate(savedInstanceState);
         holdSplashUntilAppReady(splash);
 
@@ -50,6 +51,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         dispatchNfcIntentIfPresent(getIntent());
+        dispatchSuggestionIfPresent(getIntent());
     }
 
     /**
@@ -104,6 +106,17 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         dispatchNfcIntentIfPresent(intent);
+        dispatchSuggestionIfPresent(intent);
+    }
+
+    /** Opened by tapping RÉKA's "Catat?" notification: tell the web app which one */
+    private void dispatchSuggestionIfPresent(Intent intent) {
+        if (intent == null) return;
+        String id = intent.getStringExtra(PaymentNotificationService.EXTRA_SUGGESTION_ID);
+        if (id == null) return;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        intent.removeExtra(PaymentNotificationService.EXTRA_SUGGESTION_ID);
+        PaymentNotificationsPlugin.handleLaunch(id);
     }
 
     private void dispatchNfcIntentIfPresent(Intent intent) {

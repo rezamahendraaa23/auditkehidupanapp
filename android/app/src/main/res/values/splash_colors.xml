@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Matches the status bar, the WebView background and #splash in index.html -->
-    <color name="splash_background">#09090B</color>
+    <color name="splash_background">#0A0A0C</color>
 </resources>

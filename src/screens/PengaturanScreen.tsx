@@ -29,6 +29,7 @@ import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
 import { NumberField } from '../components/common/NumberField';
 import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import { RekaWordmark } from '../components/brand/RekaBrand';
+import { RekaSettingsCard } from '../components/ai/RekaSettingsCard';
 
 type SettingsTab = 'umum' | 'siklus' | 'cadangan' | 'libur';
 
@@ -721,6 +722,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           Kembali
         </button>
       </div>
+
+      <RekaSettingsCard />
 
       {/* 4-Category Segmented Navigation Hub (eliminates endless vertical scrolling) */}
       <div

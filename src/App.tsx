@@ -29,7 +29,9 @@ import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
 import { dismissSplash } from './splash';
 import { AiAssistantScreen } from './components/ai/AiAssistantScreen';
-import { RekaPanel } from './components/ai/RekaPanel';
+import { RekaPanel, type RekaOffer } from './components/ai/RekaPanel';
+import { usePaymentSuggestions } from './components/ai/usePaymentSuggestions';
+import { useWakeEnabled, useWakeWord } from './components/ai/rekaSettings';
 import { RekaBuddy } from './components/ai/RekaBuddy';
 import { usePullToOpen } from './components/common/usePullToOpen';
 
@@ -93,7 +95,15 @@ const AppShell: React.FC = () => {
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
   // Réka: the quick drop-down panel, and the full chat behind "Chat"
   const [rekaOpen, setRekaOpen] = useState(false);
+  const [rekaOffer, setRekaOffer] = useState<RekaOffer | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const payments = usePaymentSuggestions(state.categories, state.settings.defaultExpenseCategoryId);
+  const openPaymentOffer = (firstId?: string | null) => {
+    const offer = payments.offerFor(firstId);
+    if (!offer) return;
+    setRekaOffer(offer);
+    setRekaOpen(true);
+  };
   const pull = usePullToOpen(
     !loading &&
       !loadError &&
@@ -104,6 +114,40 @@ const AppShell: React.FC = () => {
       !quickAddOpen &&
       !nfcOpen,
     () => setRekaOpen(true)
+  );
+
+  // An offer belongs to one opening of the panel: every way of closing it drops the offer,
+  // so saved drafts never come back on the next pull-down
+  useEffect(() => {
+    if (!rekaOpen) setRekaOffer(null);
+  }, [rekaOpen]);
+
+  // Opened by tapping RÉKA's "Catat?" notification: show that payment, ready to save.
+  // Once the queue has loaded the tap is used up, even if nothing in it was a payment.
+  useEffect(() => {
+    if (!payments.launchId || !payments.loaded || loading || !state.settings.onboardingCompleted) return;
+    if (payments.suggestions.length) openPaymentOffer(payments.launchId);
+    payments.clearLaunch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payments.launchId, payments.loaded, payments.suggestions, loading, state.settings.onboardingCompleted]);
+
+  // "Halo Réka" while the app sits idle on a main tab
+  const wakeEnabled = useWakeEnabled();
+  useWakeWord(
+    wakeEnabled &&
+      !loading &&
+      !loadError &&
+      state.settings.onboardingCompleted &&
+      activeTab !== 'pengaturan' &&
+      !rekaOpen &&
+      !aiOpen &&
+      !quickAddOpen &&
+      !nfcOpen,
+    () => setRekaOpen(true),
+    (reason) => {
+      if (reason === 'permission') showToast('Izinkan mikrofon supaya Réka bisa dipanggil.', 'danger');
+      else if (reason === 'other') showToast('Réka nggak bisa dengerin panggilan "Halo Réka" di HP ini.', 'danger');
+    }
   );
 
   useEffect(() => {
@@ -512,6 +556,33 @@ const AppShell: React.FC = () => {
         />
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
+        {payments.suggestions.length > 0 && activeTab === 'ringkasan' && !rekaOpen && (
+          <div className="px-4 pb-3">
+            <button
+              type="button"
+              onClick={() => openPaymentOffer()}
+              className="pressable flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left"
+              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+            >
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold"
+                style={{ backgroundColor: 'var(--warn-bg)', color: 'var(--warn-fg)' }}
+              >
+                {payments.suggestions.length}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-bold">Pembayaran belum dicatat</span>
+                <span className="block truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Dari notifikasi {payments.suggestions.map((x) => x.app).filter((a, i, arr) => arr.indexOf(a) === i).join(', ')}
+                </span>
+              </span>
+              <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+                Cek
+              </span>
+            </button>
+          </div>
+        )}
+
         {availableUpdate && availableUpdate.downloadUrl && activeTab === 'ringkasan' && (
           <div className="px-4 pb-3">
             <section
@@ -742,7 +813,11 @@ const AppShell: React.FC = () => {
 
         <RekaPanel
           open={rekaOpen}
-          onClose={() => setRekaOpen(false)}
+          offer={rekaOffer}
+          onClose={() => {
+            setRekaOpen(false);
+            setRekaOffer(null);
+          }}
           onOpenChat={() => {
             setRekaOpen(false);
             setAiOpen(true);

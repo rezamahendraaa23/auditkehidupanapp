@@ -11,6 +11,7 @@ import {
 import { readLocalGeminiApiKey, sanitizeGeminiApiKey } from '../../engine/receiptScanner';
 import { readGroqApiKey } from '../../engine/groqAi';
 import { parseQuickExpenses, quickExpenseReply } from '../../engine/quickExpense';
+import { removePendingPayments } from '../../engine/paymentBridge';
 import type { VoiceClip } from '../../engine/voiceRecorder';
 import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { AppIcon } from '../icons/Icons';
@@ -35,6 +36,8 @@ export interface ChatMessage {
   draftState?: DraftState;
   visuals?: AiVisuals;
   retry?: SendPayload;
+  /** Payment-notification ids behind each draft, same order as drafts */
+  sourceIds?: string[];
 }
 
 export interface SendPayload {
@@ -113,28 +116,33 @@ export function useAiChat() {
     const text = payload.text?.trim();
     if (snapshot.busy || (!text && !payload.audio)) return null;
 
-    // Plain spending like "makan siang 20rb sama parkir 5rb": noted instantly, no AI wait
-    if (text && !payload.audio && !replaceId) {
-      const quick = parseQuickExpenses(
-        text,
-        state.categories.filter((c) => !c.deletedAt),
-        state.savingsGoals.filter((g) => !g.deletedAt),
-        state.settings.defaultExpenseCategoryId,
-        todayIso
-      );
-      if (quick?.length) {
-        const modelId = newId();
-        lastActivityAt = Date.now();
-        setSnapshot({
-          messages: [
-            ...snapshot.messages,
-            { id: newId(), role: 'user', text, voice: payload.spoken },
-            { id: modelId, role: 'model', text: quickExpenseReply(quick), drafts: quick, draftState: 'pending' },
-          ],
-        });
-        return { ok: true, modelId };
-      }
-    }
+    // Spending is read by the AI (smarter categories, Réka's voice). The on-phone reader
+    // is the fallback: no key yet, offline, or the AI failing.
+    const quick =
+      text && !payload.audio && !replaceId
+        ? parseQuickExpenses(
+            text,
+            state.categories.filter((c) => !c.deletedAt),
+            state.savingsGoals.filter((g) => !g.deletedAt),
+            state.settings.defaultExpenseCategoryId,
+            todayIso
+          )
+        : null;
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const noteQuickly = (prior: ChatMessage[], intro: string): SendResult => {
+      const modelId = newId();
+      lastActivityAt = Date.now();
+      setSnapshot({
+        busy: false,
+        messages: [
+          ...prior,
+          { id: newId(), role: 'user', text: text ?? '', voice: payload.spoken },
+          { id: modelId, role: 'model', text: intro, drafts: quick ?? [], draftState: 'pending' },
+        ],
+      });
+      return { ok: true, modelId };
+    };
+    if (quick?.length && (!apiKey || offline)) return noteQuickly(snapshot.messages, quickExpenseReply(quick));
     if (!apiKey) return null;
 
     const userId = newId();
@@ -183,6 +191,14 @@ export function useAiChat() {
     controller = null;
     lastActivityAt = Date.now();
 
+    if (!res.ok && quick?.length) {
+      // The AI could not answer, but the sentence is plain spending: note it anyway.
+      // Built from the live chat so anything saved meanwhile keeps its state.
+      return noteQuickly(
+        snapshot.messages.filter((m) => m.id !== userId && m.id !== modelId),
+        `${quickExpenseReply(quick)} (Aku catat cepat dulu, Réka lagi susah dihubungi.)`
+      );
+    }
     if (!res.ok) {
       setSnapshot({ busy: false });
       updateMessages((prev) =>
@@ -230,24 +246,47 @@ export function useAiChat() {
       });
     }
     updateMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, draftState: 'saved' } : m)));
+    // Recorded: the payment notifications behind them are done
+    if (msg.sourceIds?.length) void removePendingPayments(msg.sourceIds);
     showToast(msg.drafts.length === 1 ? 'Transaksi tersimpan' : `${msg.drafts.length} transaksi tersimpan`, 'success');
     return true;
   };
 
-  const removeDraft = (msgId: string, index: number) => {
+  /** Drops one draft; returns the payment-notification id behind it, if any */
+  const removeDraft = (msgId: string, index: number): string | null => {
+    const source = snapshot.messages.find((m) => m.id === msgId)?.sourceIds?.[index] ?? null;
     updateMessages((prev) =>
       prev.map((m) => {
         if (m.id !== msgId || !m.drafts) return m;
         const drafts = m.drafts.filter((_, i) => i !== index);
-        return drafts.length ? { ...m, drafts } : { ...m, drafts: undefined, draftState: 'dismissed' };
+        const sourceIds = m.sourceIds?.filter((_, i) => i !== index);
+        return drafts.length
+          ? { ...m, drafts, sourceIds }
+          : { ...m, drafts: undefined, sourceIds: undefined, draftState: 'dismissed' };
       })
     );
+    if (source) void removePendingPayments([source]);
+    return source;
   };
 
+  /** Takes a draft out to edit it in Quick Add */
   const takeDraft = (msgId: string, index: number): AiTransactionDraft | null => {
     const draft = snapshot.messages.find((m) => m.id === msgId)?.drafts?.[index] ?? null;
     if (draft) removeDraft(msgId, index);
     return draft;
+  };
+
+  /** Shows ready-made drafts (from payment notifications) as Réka's message */
+  const offerDrafts = (intro: string, drafts: AiTransactionDraft[], sourceIds: string[]): string => {
+    const modelId = newId();
+    lastActivityAt = Date.now();
+    setSnapshot({
+      messages: [
+        ...snapshot.messages,
+        { id: modelId, role: 'model', text: intro, drafts, draftState: 'pending', sourceIds },
+      ],
+    });
+    return modelId;
   };
 
   const newChat = () => {
@@ -261,7 +300,7 @@ export function useAiChat() {
     if (snapshot.messages.length && !snapshot.busy && Date.now() - lastActivityAt > ms) newChat();
   };
 
-  return { messages, busy, apiKey, geminiKey, groqKey, send, saveDrafts, removeDraft, takeDraft, newChat, resetIfIdle };
+  return { messages, busy, apiKey, geminiKey, groqKey, send, saveDrafts, removeDraft, takeDraft, offerDrafts, newChat, resetIfIdle };
 }
 
 /** Bold (**x**) inside one line of model text */

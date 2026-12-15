@@ -26,6 +26,15 @@ interface RekaPanelProps {
   /** Continue in the full chat screen (also where the Gemini key is set up) */
   onOpenChat: () => void;
   onEditDraft: (draft: AiTransactionDraft) => void;
+  /** Open with ready-made drafts (payment notifications) instead of listening */
+  offer?: RekaOffer | null;
+}
+
+export interface RekaOffer {
+  intro: string;
+  drafts: AiTransactionDraft[];
+  /** Payment-notification id behind each draft */
+  ids: string[];
 }
 
 const ENTER_MS = 300;
@@ -47,7 +56,7 @@ const MIC_DENIED =
  * them; elsewhere the voice note itself goes to Gemini. The answer, its cards, or the
  * transactions to save show right here. Swipe down on Réka to ask a follow-up.
  */
-export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat, onEditDraft }) => {
+export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat, onEditDraft, offer }) => {
   const chat = useAiChat();
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
@@ -291,8 +300,15 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
     setText('');
     setLiveText('');
     setCelebrate(false);
-    // Noting spending works without any AI key; only questions need one
-    void startListening();
+    if (offer?.drafts.length) {
+      // Opened from payment notifications: show them ready to save, no listening
+      shownOfferRef.current = offer;
+      setResultId(chat.offerDrafts(offer.intro, offer.drafts, offer.ids));
+      setPhase('result');
+    } else {
+      // Noting spending works without any AI key; only questions need one
+      void startListening();
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -302,6 +318,17 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
   }, [open]);
 
   useEffect(() => () => cancelCapture(), []);
+
+  // A payment notification tapped while the panel is already open
+  const shownOfferRef = useRef<RekaOffer | null>(null);
+  useEffect(() => {
+    if (!open || !offer?.drafts.length || offer === shownOfferRef.current) return;
+    shownOfferRef.current = offer;
+    cancelCapture();
+    setResultId(chat.offerDrafts(offer.intro, offer.drafts, offer.ids));
+    setPhase('result');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer]);
 
   useEffect(() => {
     if (phase === 'typing') inputRef.current?.focus();
@@ -330,16 +357,82 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
     }
   };
 
-  // Swipe down on Réka's row: the panel stretches a little, and letting go asks again
+  // Swipe down anywhere on the panel: it stretches a little, and letting go listens again
   const setStretch = (px: number, animate: boolean) => {
     const panel = panelRef.current;
     if (!panel) return;
     panel.style.transition = animate ? `transform ${ENTER_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none';
     panel.style.transform = `translate3d(0, ${px}px, 0)`;
   };
-  const swipeHandlers = {
+  const finishSwipe = (dy: number) => {
+    if (dy > 6) setStretch(0, true);
+    const p = phaseRef.current;
+    if (dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking') void startListeningRef.current();
+  };
+  const startListeningRef = useRef(startListening);
+  startListeningRef.current = startListening;
+
+  // Touch events, so the answer area keeps scrolling normally: a drag that starts inside
+  // an area scrolled down is that area scrolling back up, not a new question
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!mounted || !panel) return;
+    let start: { x: number; y: number; dy: number; down: boolean | null } | null = null;
+    const scrolledAbove = (target: EventTarget | null) => {
+      for (let el = target as HTMLElement | null; el && el !== panel; el = el.parentElement) {
+        if (el.scrollTop > 0) return true;
+      }
+      return false;
+    };
+    const onStart = (e: TouchEvent) => {
+      start = null;
+      if (e.touches.length !== 1) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select') || scrolledAbove(t)) return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, down: null };
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!start) return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (start.down === null) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        start.down = dy > 0 && Math.abs(dy) > Math.abs(dx);
+        if (!start.down) {
+          start = null;
+          return;
+        }
+      }
+      start.dy = dy;
+      if (dy > 6) setStretch(Math.min(44, dy * 0.35), false);
+    };
+    const onEnd = () => {
+      if (!start) return;
+      const dy = start.down ? start.dy : 0;
+      start = null;
+      finishSwipe(dy);
+    };
+    const onCancel = () => {
+      start = null;
+      setStretch(0, true);
+    };
+    panel.addEventListener('touchstart', onStart, { passive: true });
+    panel.addEventListener('touchmove', onMove, { passive: true });
+    panel.addEventListener('touchend', onEnd, { passive: true });
+    panel.addEventListener('touchcancel', onCancel, { passive: true });
+    return () => {
+      panel.removeEventListener('touchstart', onStart);
+      panel.removeEventListener('touchmove', onMove);
+      panel.removeEventListener('touchend', onEnd);
+      panel.removeEventListener('touchcancel', onCancel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted]);
+
+  // The same with a mouse (browser preview)
+  const mouseSwipe = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if ((e.target as HTMLElement).closest('button:not(.reka-tap), a, input')) return;
+      if (e.pointerType !== 'mouse' || (e.target as HTMLElement).closest('button, a, input, textarea')) return;
       swipeRef.current = { y: e.clientY, id: e.pointerId, dy: 0 };
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -351,16 +444,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
     onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
       const s = swipeRef.current;
       swipeRef.current = null;
-      if (!s || s.id !== e.pointerId) return;
-      if (s.dy > 6) setStretch(0, true);
-      const p = phaseRef.current;
-      if (s.dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking') {
-        void startListening();
-      }
-    },
-    onPointerCancel: () => {
-      swipeRef.current = null;
-      setStretch(0, true);
+      if (s && s.id === e.pointerId) finishSwipe(s.dy);
     },
   };
 
@@ -432,6 +516,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
         >
           <div
             ref={panelRef}
+            {...mouseSwipe}
             className="relative overflow-hidden rounded-b-[28px] border-x border-b"
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -441,7 +526,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
             }}
           >
             {/* Réka and what is happening; swipe down here to ask again */}
-            <div className="flex items-center gap-3 px-4" style={{ touchAction: 'none' }} {...swipeHandlers}>
+            <div className="flex items-center gap-3 px-4">
               <RekaBuddy
                 mood={mood}
                 size={68}
@@ -510,7 +595,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                 />
                 {!celebrate && (
                   <p className="pb-1 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                    Mau nanya lagi? Swipe ke bawah di Réka atau ketuk dia.
+                    Mau nanya lagi? Swipe ke bawah atau ketuk Réka.
                   </p>
                 )}
               </div>
