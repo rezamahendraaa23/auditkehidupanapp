@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(GoogleOAuthPlugin.class);
+        registerPlugin(NfcEmoneyPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Enforce safe system-bar + IME insets on Android 13-16 edge-to-edge screens

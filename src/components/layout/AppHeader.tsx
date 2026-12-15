@@ -9,6 +9,7 @@ interface AppHeaderProps {
   activeTab: NavTab;
   showPeriodSelector?: boolean;
   onOpenSettings: () => void;
+  onOpenNfc?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -16,6 +17,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
   showPeriodSelector = true,
   onOpenSettings,
+  onOpenNfc,
 }) => {
   const {
     state,
@@ -199,6 +201,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               size={17}
             />
           </button>
+
+          {activeTab !== 'pengaturan' && onOpenNfc && (
+            <>
+              <span
+                className="h-5 w-px"
+                style={{ backgroundColor: 'var(--border-subtle)' }}
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                onClick={onOpenNfc}
+                aria-label="Cek saldo kartu NFC"
+                className="pressable flex h-10 w-10 items-center justify-center rounded-full"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <AppIcon name="nfc" size={17} />
+              </button>
+            </>
+          )}
 
           {activeTab !== 'pengaturan' && (
             <>

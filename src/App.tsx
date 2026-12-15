@@ -9,6 +9,7 @@ import {
   QuickAddSheet,
   type QuickAddInitial,
 } from './components/modals/QuickAddSheet';
+import { NfcReaderModal } from './components/modals/NfcReaderModal';
 import { RingkasanScreen } from './screens/RingkasanScreen';
 import { AnggaranScreen, type BudgetSubTab } from './screens/AnggaranScreen';
 import { KalenderScreen } from './screens/KalenderScreen';
@@ -68,6 +69,7 @@ const AppShell: React.FC = () => {
   const [previousTab, setPreviousTab] = useState<NavTab>('ringkasan');
   const [budgetSubTab, setBudgetSubTab] = useState<BudgetSubTab>('kategori');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [nfcOpen, setNfcOpen] = useState(false);
   const [quickAddInitial, setQuickAddInitial] = useState<QuickAddInitial | undefined>(
     undefined
   );
@@ -432,6 +434,7 @@ const AppShell: React.FC = () => {
           activeTab={activeTab}
           showPeriodSelector={activeTab !== 'pengaturan'}
           onOpenSettings={handleOpenSettings}
+          onOpenNfc={() => setNfcOpen(true)}
         />
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
@@ -629,6 +632,19 @@ const AppShell: React.FC = () => {
           open={quickAddOpen}
           initial={quickAddInitial}
           onClose={() => setQuickAddOpen(false)}
+        />
+
+        <NfcReaderModal
+          open={nfcOpen}
+          onClose={() => setNfcOpen(false)}
+          onRecordExpense={(amount, note) => {
+            handleOpenQuickAdd({
+              type: 'expense',
+              amount,
+              categoryId: 'cat_transport',
+              note,
+            });
+          }}
         />
       </div>
     </div>

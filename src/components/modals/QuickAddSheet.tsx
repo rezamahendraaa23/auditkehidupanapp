@@ -11,9 +11,11 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 export interface QuickAddInitial {
   type?: TransactionType;
+  amount?: number;
   categoryId?: string;
   goalId?: string | null;
   date?: string;
+  note?: string;
   editingTransaction?: Transaction | null;
 }
 
@@ -259,9 +261,9 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
 
     const startType = initial?.type ?? 'expense';
     setTxType(startType);
-    setExpr('');
+    setExpr(initial?.amount && initial.amount > 0 ? String(Math.round(initial.amount)) : '');
     setDate(initial?.date ?? todayIso);
-    setNote('');
+    setNote(initial?.note ?? '');
     setGoalId(initial?.goalId ?? null);
 
     if (startType === 'expense') {

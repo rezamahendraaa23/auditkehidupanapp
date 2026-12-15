@@ -35,7 +35,8 @@ interface IconProps {
     | 'send'
     | 'copy'
     | 'grip'
-    | 'chevron-up';
+    | 'chevron-up'
+    | 'nfc';
   size?: number;
   className?: string;
   filled?: boolean;
@@ -387,6 +388,14 @@ export const AppIcon: React.FC<IconProps> = ({
           <circle cx="15" cy="12" r="1.25" fill="currentColor" stroke="none" />
           <circle cx="9" cy="17.5" r="1.25" fill="currentColor" stroke="none" />
           <circle cx="15" cy="17.5" r="1.25" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'nfc':
+      return (
+        <svg {...common} strokeWidth={1.85}>
+          <path d="M7.5 8.5a5 5 0 0 1 0 7" />
+          <path d="M11 6a8.5 8.5 0 0 1 0 12" />
+          <path d="M14.5 3.5a12 12 0 0 1 0 17" />
         </svg>
       );
   }
