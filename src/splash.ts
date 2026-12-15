@@ -1,7 +1,7 @@
-// The splash in index.html stays until the app has its data, and for at least the length of
-// its intro animation so the logo never flashes for a single frame.
-const MIN_VISIBLE_MS = 700;
-const FADE_MS = 280;
+// The splash in index.html stays until the app has its data, and long enough (counted from
+// page start, so a slow load adds nothing) for the glow and the inhale to finish.
+const MIN_VISIBLE_MS = 650;
+const FADE_MS = 380;
 
 let dismissed = false;
 
