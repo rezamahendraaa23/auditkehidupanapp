@@ -105,7 +105,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <div
                   role="listbox"
                   aria-label="Pilih periode gajian"
-                  className="animate-sheet absolute right-0 top-[calc(100%+10px)] z-40 w-[272px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[20px] border p-1.5 shadow-2xl"
+                  className="animate-pop absolute right-0 top-[calc(100%+10px)] z-40 w-[272px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[20px] border p-1.5 shadow-2xl"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-strong)',

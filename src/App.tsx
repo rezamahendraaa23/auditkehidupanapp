@@ -27,6 +27,7 @@ import { ToastHost } from './components/common/ToastHost';
 import { ReleaseNotesList } from './components/common/ReleaseNotesList';
 import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
+import { dismissSplash } from './splash';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
 const SWIPE_TABS: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat'];
@@ -86,6 +87,10 @@ const AppShell: React.FC = () => {
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
+
+  useEffect(() => {
+    if (!loading) dismissSplash();
+  }, [loading]);
 
   const activeMainIdx = Math.max(0, SWIPE_TABS.indexOf(activeTab));
 

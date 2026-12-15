@@ -140,7 +140,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   fontWeight: isActive ? 700 : 600,
                 }}
               >
-                <AppIcon name={tab.icon} size={18} filled={isActive} />
+                <span className={isActive ? 'nav-icon-pop' : 'inline-flex'}>
+                  <AppIcon name={tab.icon} size={18} filled={isActive} />
+                </span>
                 <span className="max-w-full truncate leading-tight">{tab.label}</span>
                 <span
                   aria-hidden="true"

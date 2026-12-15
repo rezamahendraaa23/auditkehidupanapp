@@ -22,7 +22,7 @@ export const ToastHost: React.FC = () => {
     >
       <div
         key={toast.id}
-        className="animate-sheet pointer-events-auto w-full max-w-[360px] overflow-hidden rounded-2xl border shadow-xl"
+        className="animate-toast pointer-events-auto w-full max-w-[360px] overflow-hidden rounded-2xl border shadow-xl"
         style={{ backgroundColor: tone.bg, borderColor: 'var(--border-strong)', color: tone.fg }}
       >
         <div className="flex items-center gap-2 py-1.5 pl-4 pr-1.5">

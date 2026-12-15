@@ -256,6 +256,36 @@ button {
   from { opacity: 0.25; transform: translate3d(-38px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+/* Dropdown menus grow out of the button that opened them */
+@keyframes popIn {
+  from { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.92); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.animate-pop {
+  transform-origin: top right;
+  animation: popIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Toasts sit at the top, so they drop down instead of rising */
+@keyframes toastDrop {
+  from { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.animate-toast {
+  animation: toastDrop 240ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+/* The icon of the tab that just became active gives one small hop */
+@keyframes navIconPop {
+  0% { transform: scale(1); }
+  40% { transform: translate3d(0, -1.5px, 0) scale(1.16); }
+  100% { transform: scale(1); }
+}
+.nav-icon-pop {
+  display: inline-flex;
+  animation: navIconPop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 /* Undo toast: a bar that runs down while the action is still available */
 @keyframes toastCountdown {
   from { transform: scaleX(1); }
@@ -298,7 +328,10 @@ button {
   .animate-sheet,
   .animate-fade,
   .animate-tab-right,
-  .animate-tab-left {
+  .animate-tab-left,
+  .animate-pop,
+  .animate-toast,
+  .nav-icon-pop {
     animation: none !important;
   }
   .pressable,
