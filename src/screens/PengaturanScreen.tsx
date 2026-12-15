@@ -24,7 +24,6 @@ import { useAppStore } from '../store/useAppStore';
 import type { Category, PaydayHolidayPolicy } from '../types/finance';
 import { AppIcon, BrandMark } from '../components/icons/Icons';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
-import { ClaspAutoInstallerPanel } from '../components/common/ClaspAutoInstallerPanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
 import { NumberField } from '../components/common/NumberField';
@@ -86,7 +85,6 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     text: string;
   } | null>(null);
   const [showAppsScriptGuide, setShowAppsScriptGuide] = useState(false);
-  const [showClaspInstaller, setShowClaspInstaller] = useState(false);
 
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
@@ -2053,7 +2051,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             )}
           </section>
 
-          {/* Primary 1-Click Template Copy Setup (Fastest, 0 copy-paste) */}
+          {/* Single Process: Setup Google Sheet & Dashboard via Laptop */}
           <section
             className="overflow-hidden rounded-[22px] border"
             style={{
@@ -2069,10 +2067,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             >
               <div>
                 <div className="font-display text-sm font-bold">
-                  Pasang Google Sheet &amp; Dashboard (1-Klik Template)
+                  Cara Setup Google Sheet &amp; Dashboard (Via Laptop)
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Duplikasi langsung Sheet + Code.gs + Dashboard tanpa copy-paste kode
+                  1 proses mudah: salin link template, setup awal di laptop, lalu tempel URL &amp; SYNC_KEY di atas
                 </div>
               </div>
               <span
@@ -2091,57 +2089,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <AppsScriptGuidePanel
-                  compact
                   onNotice={(msg) => showToast(msg, 'success')}
-                />
-              </div>
-            )}
-          </section>
-
-          {/* Optional Advanced Clasp API Installer (For Developer / Auto-Update Push) */}
-          <section
-            className="overflow-hidden rounded-[22px] border"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowClaspInstaller((v) => !v)}
-              aria-expanded={showClaspInstaller}
-              className="flex min-h-[52px] w-full items-center justify-between gap-2 px-4 py-3 text-left"
-            >
-              <div>
-                <div className="font-display text-sm font-bold">
-                  Mode Lanjutan: Auto-Deploy via API (Ala Clasp)
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Opsional: login OAuth Google Cloud untuk 1-klik push update script
-                </div>
-              </div>
-              <span
-                className="transition-transform duration-200"
-                style={{
-                  transform: showClaspInstaller ? 'rotate(180deg)' : 'rotate(0deg)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <AppIcon name="chevron-down" size={16} />
-              </span>
-            </button>
-            {showClaspInstaller && (
-              <div
-                className="border-t p-3.5"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <ClaspAutoInstallerPanel
-                  onWebAppDeployed={(webAppUrl) => {
-                    setEndpointUrl(webAppUrl);
-                    writeLocalSecretsMirror({ syncEndpointUrl: webAppUrl });
-                    updateSettings({ syncEndpointUrl: webAppUrl }, false);
-                  }}
-                  onNotice={(msg, tone) => showToast(msg, tone ?? 'success')}
                 />
               </div>
             )}

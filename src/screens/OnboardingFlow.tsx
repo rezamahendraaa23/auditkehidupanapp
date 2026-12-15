@@ -1063,7 +1063,7 @@ export const OnboardingFlow: React.FC = () => {
                       Cadangkan ke Google Sheets + Dashboard Web
                     </div>
                     <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Unduh paket Google Apps Script, ikuti panduan 5 langkah, dan cadangkan otomatis tanpa data ganda.
+                      Salin link template untuk setup awal di laptop, lalu tempel URL &amp; SYNC_KEY agar cadangan otomatis tanpa data ganda.
                     </div>
                   </div>
                 </button>
