@@ -44,6 +44,14 @@ public class SpeechListenerPlugin extends Plugin {
     private SpeechRecognizer recognizer;
     /** Some recognizers answer a manual stop with ERROR_CLIENT instead of results */
     private boolean stopRequested = false;
+    /**
+     * When the last recognizer (ours or the wake one) was torn down. A new one started right
+     * after that often fails with BUSY or CLIENT, so the next start waits a moment.
+     */
+    private long lastRecognizerEndAt = 0;
+    private static final long RESTART_GAP_MS = 350;
+    /** A start waiting out that gap; dropped on cancel or shutdown */
+    private Runnable pendingStart;
 
     private SpeechRecognizer wakeRecognizer;
     private volatile boolean wakeWanted = false;
@@ -86,6 +94,30 @@ public class SpeechListenerPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             destroyWakeRecognizer();
             destroyRecognizer();
+            long wait = RESTART_GAP_MS - (android.os.SystemClock.uptimeMillis() - lastRecognizerEndAt);
+            clearPendingStart();
+            if (wait > 0) {
+                pendingStart = () -> {
+                    pendingStart = null;
+                    beginListening(call, language);
+                };
+                wakeHandler.postDelayed(pendingStart, wait);
+            } else beginListening(call, language);
+        });
+    }
+
+    private void clearPendingStart() {
+        if (pendingStart != null) {
+            wakeHandler.removeCallbacks(pendingStart);
+            pendingStart = null;
+        }
+    }
+
+    private void beginListening(PluginCall call, String language) {
+        {
+            // A wake round may have started during the wait: only one recognizer at a time
+            destroyWakeRecognizer();
+            destroyRecognizer();
             stopRequested = false;
             if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
                 call.reject("Pengenal suara tidak tersedia di HP ini.", "Unavailable");
@@ -93,7 +125,7 @@ public class SpeechListenerPlugin extends Plugin {
             }
             try {
                 recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-                recognizer.setRecognitionListener(new Listener());
+                recognizer.setRecognitionListener(new Listener(recognizer));
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
@@ -110,7 +142,7 @@ public class SpeechListenerPlugin extends Plugin {
                 destroyRecognizer();
                 call.reject("Gagal memulai pengenal suara.", "StartFailed");
             }
-        });
+        }
     }
 
     /** Stop listening now; the words heard so far come back as "final". */
@@ -127,6 +159,7 @@ public class SpeechListenerPlugin extends Plugin {
     @PluginMethod
     public void cancel(PluginCall call) {
         getActivity().runOnUiThread(() -> {
+            clearPendingStart();
             destroyRecognizer();
             call.resolve();
         });
@@ -135,6 +168,7 @@ public class SpeechListenerPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         wakeWanted = false;
+        clearPendingStart();
         destroyWakeRecognizer();
         destroyRecognizer();
         super.handleOnDestroy();
@@ -210,7 +244,7 @@ public class SpeechListenerPlugin extends Plugin {
         }
         try {
             wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-            wakeRecognizer.setRecognitionListener(new WakeListener());
+            wakeRecognizer.setRecognitionListener(new WakeListener(wakeRecognizer));
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID");
@@ -258,6 +292,7 @@ public class SpeechListenerPlugin extends Plugin {
                 // Already gone
             }
             wakeRecognizer = null;
+            lastRecognizerEndAt = android.os.SystemClock.uptimeMillis();
         }
     }
 
@@ -281,6 +316,12 @@ public class SpeechListenerPlugin extends Plugin {
     }
 
     private class WakeListener implements RecognitionListener {
+        /** A torn-down wake round can still call back late; it must not touch the next one */
+        private final SpeechRecognizer owner;
+
+        WakeListener(SpeechRecognizer owner) {
+            this.owner = owner;
+        }
         @Override public void onReadyForSpeech(Bundle params) {}
         @Override public void onBeginningOfSpeech() {}
         @Override public void onRmsChanged(float rmsdB) {}
@@ -298,11 +339,13 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onPartialResults(Bundle partialResults) {
+            if (owner != wakeRecognizer) return;
             checkAndFire(partialResults);
         }
 
         @Override
         public void onResults(Bundle results) {
+            if (owner != wakeRecognizer) return;
             wakeErrors = 0;
             if (!checkAndFire(results)) {
                 destroyWakeRecognizer();
@@ -312,6 +355,7 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onError(int error) {
+            if (owner != wakeRecognizer) return;
             destroyWakeRecognizer();
             switch (error) {
                 case SpeechRecognizer.ERROR_NO_MATCH:
@@ -341,6 +385,7 @@ public class SpeechListenerPlugin extends Plugin {
                 // Already gone
             }
             recognizer = null;
+            lastRecognizerEndAt = android.os.SystemClock.uptimeMillis();
         }
     }
 
@@ -352,6 +397,16 @@ public class SpeechListenerPlugin extends Plugin {
 
     private class Listener implements RecognitionListener {
         private String lastPartial = "";
+        /** The recognizer this listener belongs to: a torn-down one can still call back late */
+        private final SpeechRecognizer owner;
+
+        Listener(SpeechRecognizer owner) {
+            this.owner = owner;
+        }
+
+        private boolean stale() {
+            return owner != recognizer;
+        }
 
         @Override public void onReadyForSpeech(Bundle params) {}
         @Override public void onBeginningOfSpeech() {}
@@ -361,6 +416,7 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onRmsChanged(float rmsdB) {
+            if (stale()) return;
             JSObject data = new JSObject();
             data.put("level", rmsdB);
             notifyListeners("level", data);
@@ -368,6 +424,7 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onPartialResults(Bundle partialResults) {
+            if (stale()) return;
             String text = firstResult(partialResults);
             if (text.isEmpty()) return;
             lastPartial = text;
@@ -378,6 +435,7 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onResults(Bundle results) {
+            if (stale()) return;
             String text = firstResult(results);
             if (text.isEmpty()) text = lastPartial;
             JSObject data = new JSObject();
@@ -388,6 +446,7 @@ public class SpeechListenerPlugin extends Plugin {
 
         @Override
         public void onError(int error) {
+            if (stale()) return;
             // Stopped by hand after some words: treat what was heard as the result
             boolean quietEnd = error == SpeechRecognizer.ERROR_NO_MATCH
                 || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -409,6 +468,9 @@ public class SpeechListenerPlugin extends Plugin {
                     reason = "network";
                     break;
                 case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                case SpeechRecognizer.ERROR_CLIENT:
+                    // CLIENT here (not after a stop) is the service still releasing the
+                    // previous session: worth another try, not a broken recognizer
                     reason = "busy";
                     break;
                 default:

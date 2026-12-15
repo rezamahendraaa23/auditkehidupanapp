@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { AppIcon } from '../icons/Icons';
+import { Switch } from '../common/Switch';
 import { setWakeEnabled, useWakeEnabled } from './rekaSettings';
 import {
   getPaymentAccess,
@@ -36,51 +37,41 @@ export const RekaSettingsCard: React.FC = () => {
     };
   }, [refresh, supported]);
 
-  const row = 'flex items-center gap-3 py-3';
   const sub = { color: 'var(--text-muted)' } as const;
 
   return (
     <section
       aria-labelledby="reka-settings-title"
-      className="rounded-[20px] border px-4 py-1"
+      className="rounded-[22px] border px-4 pb-1 pt-3.5"
       style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
     >
-      <h2 id="reka-settings-title" className="pt-3 font-display text-sm font-bold">
-        Réka
+      <h2 id="reka-settings-title" className="font-display text-sm font-bold">
+        Asisten Réka
       </h2>
 
-      <div className={row}>
+      <div className="flex min-h-[60px] items-center gap-3 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-[13.5px] font-semibold">Panggil dengan "Halo Réka"</div>
-          <p className="text-[11.5px]" style={sub}>
+          <p className="text-[11.5px] leading-snug" style={sub}>
             {wakeSupported
               ? 'Mikrofon mendengarkan selama aplikasi terbuka di layar utama. Berhenti sendiri saat aplikasi ditutup.'
               : 'Butuh pengenal suara Google di HP ini.'}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={wake}
+        <Switch
+          checked={wake}
           disabled={!wakeSupported}
-          onClick={() => setWakeEnabled(!wake)}
-          aria-label='Panggil dengan "Halo Réka"'
-          className="relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40"
-          style={{ backgroundColor: wake ? 'var(--safe-fg)' : 'var(--bg-surface-3)' }}
-        >
-          <span
-            className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform"
-            style={{ left: 2, transform: wake ? 'translateX(20px)' : 'none' }}
-          />
-        </button>
+          onChange={setWakeEnabled}
+          label='Panggil dengan "Halo Réka"'
+        />
       </div>
 
       <div className="border-t" style={{ borderColor: 'var(--border-subtle)' }} />
 
       <div className="py-3">
         <div className="text-[13.5px] font-semibold">Catat dari notifikasi pembayaran</div>
-        <p className="text-[11.5px]" style={sub}>
-          Bayar pakai QRIS, e-wallet, atau bank, lalu Réka menawarkan untuk mencatatnya. Dibaca di HP ini saja; notifikasi chat tidak dibaca.
+        <p className="text-[11.5px] leading-snug" style={sub}>
+          Bayar pakai QRIS, e-wallet, atau bank, lalu Réka menawarkan untuk mencatatnya. Dibaca di HP ini saja, notifikasi chat tidak dibaca.
         </p>
         {!supported ? (
           <p className="mt-2 text-[11.5px] font-semibold" style={sub}>
@@ -91,7 +82,7 @@ export const RekaSettingsCard: React.FC = () => {
             <button
               type="button"
               onClick={() => void openPaymentAccessSettings()}
-              className="pressable flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12.5px] font-bold"
+              className="pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12.5px] font-bold"
               style={{ borderColor: 'var(--border-strong)' }}
             >
               <span className="flex items-center gap-2">
@@ -129,7 +120,7 @@ export const RekaSettingsCard: React.FC = () => {
                 await refresh();
               }}
               disabled={access.postEnabled}
-              className="pressable flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12.5px] font-bold disabled:opacity-100"
+              className="pressable flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12.5px] font-bold disabled:opacity-100"
               style={{ borderColor: 'var(--border-strong)' }}
             >
               <span className="flex items-center gap-2">

@@ -44,6 +44,8 @@ const SWIPE_TO_ASK = 50;
 
 /** The phone's recognizer failed in a way a retry won't fix: record voice notes instead */
 let preferRecorder = false;
+/** Quick live-speech restarts before giving up on this pull */
+const LIVE_RETRIES = 3;
 /** A recognizer that was told to stop but never answers is given up after this */
 const STOP_GRACE_MS = 3000;
 
@@ -69,7 +71,8 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
 
   const levelRef = useRef(0);
   const liveTextRef = useRef('');
-  const busyRetriedRef = useRef(false);
+  /** Quick restarts after the recognizer said it was busy or failed while starting */
+  const liveRetriesRef = useRef(0);
   /** The user already tapped send: an error now must not start a new recording */
   const stopAskedRef = useRef(false);
   const captureRef = useRef<Capture | null>(null);
@@ -211,7 +214,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
 
   const startListening = async (isBusyRetry = false) => {
     if (captureRef.current || startingRef.current || chat.busy) return;
-    if (!isBusyRetry) busyRetriedRef.current = false;
+    if (!isBusyRetry) liveRetriesRef.current = 0;
     stopAskedRef.current = false;
     setCelebrate(false);
     setLiveText('');
@@ -232,11 +235,11 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
           onFinal: (t) => {
             captureRef.current = null;
             levelRef.current = 0;
+            liveRetriesRef.current = 0;
             if (!t) {
               setPhase('quiet');
               return;
             }
-            busyRetriedRef.current = false;
             setLiveText(t);
             void ask({ text: t, spoken: true });
           },
@@ -252,15 +255,18 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
             else if (reason === 'permission') micError(MIC_DENIED);
             else if (reason === 'network')
               micError('Pengenal suara HP butuh internet. Cek koneksi, atau ketik aja.');
-            else if (reason === 'busy' && !busyRetriedRef.current) {
-              // Usually the previous recognizer is still shutting down: try once more
-              busyRetriedRef.current = true;
+            else if (liveRetriesRef.current < (reason === 'busy' ? LIVE_RETRIES : 1)) {
+              // Usually the previous session is still being released (very common right
+              // after an answer, when you swipe to ask again): wait a little and try again
+              liveRetriesRef.current += 1;
+              const wait = 400 * liveRetriesRef.current;
               window.setTimeout(() => {
                 if (openRef.current && phaseRef.current === 'listening') void startListening(true);
-              }, 300);
+              }, wait);
             } else {
-              // Missing language pack or a broken service: record the voice note instead
-              busyRetriedRef.current = false;
+              liveRetriesRef.current = 0;
+              // Missing language pack or a broken service: record the voice note instead,
+              // until the panel closes (the next pull tries live words again)
               preferRecorder = true;
               if (openRef.current && phaseRef.current === 'listening') startRecorderFallback();
             }
@@ -293,6 +299,8 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
     if (!open) {
       cancelCapture();
       window.clearTimeout(closeTimer.current);
+      // A recognizer that failed once gets another chance on the next pull
+      preferRecorder = false;
       return;
     }
     chat.resetIfIdle(FRESH_AFTER_MS);

@@ -22,7 +22,7 @@ import { maskApiKeyPreview } from '../engine/receiptScanner';
 import { readLocalSecretsMirror, writeLocalSecretsMirror } from '../storage/db';
 import { useAppStore } from '../store/useAppStore';
 import type { Category, PaydayHolidayPolicy } from '../types/finance';
-import { AppIcon, BrandMark } from '../components/icons/Icons';
+import { AppIcon } from '../components/icons/Icons';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
@@ -30,8 +30,9 @@ import { NumberField } from '../components/common/NumberField';
 import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import { RekaWordmark } from '../components/brand/RekaBrand';
 import { RekaSettingsCard } from '../components/ai/RekaSettingsCard';
+import { Switch } from '../components/common/Switch';
 
-type SettingsTab = 'umum' | 'siklus' | 'cadangan' | 'libur';
+type SettingsTab = 'umum' | 'reka' | 'siklus' | 'cadangan' | 'libur';
 
 interface PengaturanScreenProps {
   onBack: () => void;
@@ -40,13 +41,45 @@ interface PengaturanScreenProps {
 const SETTINGS_TABS: Array<{
   id: SettingsTab;
   label: string;
-  icon: 'settings' | 'wallet-budget' | 'sync' | 'calendar';
+  icon: 'settings' | 'mic' | 'wallet-budget' | 'sync' | 'calendar';
 }> = [
   { id: 'umum', label: 'Umum', icon: 'settings' },
+  { id: 'reka', label: 'Réka', icon: 'mic' },
   { id: 'siklus', label: 'Siklus', icon: 'wallet-budget' },
   { id: 'cadangan', label: 'Cadangan', icon: 'sync' },
   { id: 'libur', label: 'Libur', icon: 'calendar' },
 ];
+
+const CARD_CLASS = 'rounded-[22px] border p-4';
+const CARD_STYLE: React.CSSProperties = {
+  backgroundColor: 'var(--bg-surface)',
+  borderColor: 'var(--border-subtle)',
+};
+
+/** One settings line: label and short helper on the left, the control on the right */
+const SettingRow: React.FC<{
+  title: string;
+  hint?: React.ReactNode;
+  divided?: boolean;
+  children: React.ReactNode;
+}> = ({ title, hint, divided, children }) => (
+  <div
+    className={`flex min-h-[56px] items-center justify-between gap-3 ${
+      divided ? 'mt-3 border-t pt-3' : 'mt-2'
+    }`}
+    style={divided ? { borderColor: 'var(--border-subtle)' } : undefined}
+  >
+    <div className="min-w-0 flex-1">
+      <div className="text-[13.5px] font-semibold leading-snug">{title}</div>
+      {hint && (
+        <div className="mt-0.5 text-[11.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+          {hint}
+        </div>
+      )}
+    </div>
+    {children}
+  </div>
+);
 
 export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) => {
   const {
@@ -102,6 +135,19 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     ok: boolean;
     text: string;
   } | null>(null);
+
+  // <main> uses overflow-x: hidden, which makes it a scroll box and stops the
+  // tab bar from sticking to the page. "clip" crops the same way without that.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const main = rootRef.current?.closest('main');
+    if (!main) return;
+    const prev = main.style.overflowX;
+    main.style.overflowX = 'clip';
+    return () => {
+      main.style.overflowX = prev;
+    };
+  }, []);
 
   const syncUrlInputRef = useRef<HTMLInputElement>(null);
   const syncKeyInputRef = useRef<HTMLInputElement>(null);
@@ -629,7 +675,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     updateSettings({ holidayApiKey: cleanKey }, false);
     setHolidaySyncFeedback({
       ok: true,
-      text: `API Key tersimpan lokal (${maskApiKeyPreview(cleanKey)}). Klik Perbarui Libur untuk tes & tarik jadwal.`,
+      text: `API key tersimpan di HP (${maskApiKeyPreview(cleanKey)}). Ketuk Perbarui libur untuk tes dan ambil jadwal.`,
     });
     showToast('API Key hari libur disimpan secara lokal.', 'success');
   };
@@ -691,45 +737,26 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
   };
 
   return (
-    <div className="space-y-3.5 px-4 pb-28">
-      {/* Compact Brand Header */}
-      <div
-        className="flex items-center justify-between gap-3 rounded-[20px] border px-3.5 py-3"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-        }}
+    <div ref={rootRef} className="px-4 pb-36">
+      <button
+        type="button"
+        onClick={onBack}
+        className="pressable -ml-2 flex min-h-[44px] items-center gap-1 rounded-xl pl-1 pr-3 text-[13.5px] font-semibold"
+        style={{ color: 'var(--text-secondary)' }}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <BrandMark size={38} />
-          <div className="min-w-0">
-            <RekaWordmark height={17} />
-            <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Versi v{APP_VERSION} · Merancang keuangan, mengendalikan kehidupan.
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="pressable min-h-[40px] shrink-0 rounded-xl border px-3.5 text-xs font-semibold"
-          style={{
-            backgroundColor: 'var(--bg-surface-2)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          Kembali
-        </button>
-      </div>
+        <AppIcon name="chevron-left" size={20} />
+        <span>Kembali</span>
+      </button>
 
-      <RekaSettingsCard />
-
-      {/* 4-Category Segmented Navigation Hub (eliminates endless vertical scrolling) */}
+      {/* Tab bar stays pinned at the top while the panel scrolls under it */}
+      <div
+        className="sticky z-30 -mx-4 px-4 pb-3 pt-1"
+        style={{ top: 'var(--safe-top)', backgroundColor: 'var(--bg-canvas)' }}
+      >
       <div
         role="tablist"
         aria-label="Kategori Pengaturan"
-        className="grid grid-cols-4 gap-1.5 rounded-[20px] border p-1.5"
+        className="grid grid-cols-5 gap-1 rounded-[20px] border p-1"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -747,7 +774,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className="pressable relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[14px] px-1 text-[11px] font-bold transition-colors"
+              className="pressable relative flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-[15px] px-0.5 text-[11px] font-bold leading-none transition-colors"
               style={
                 active
                   ? {
@@ -761,11 +788,11 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               }
             >
               <AppIcon name={tab.icon} size={17} filled={active} />
-              <span>{tab.label}</span>
+              <span className="max-w-full truncate">{tab.label}</span>
               {showSyncDot && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full"
                   style={{
                     backgroundColor:
                       syncState.status === 'synced'
@@ -778,99 +805,90 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           );
         })}
       </div>
+      </div>
 
+      <div className="space-y-3.5">
       {/* TAB 1: UMUM (Tampilan, Privasi, Pembaruan APK, Onboarding & Demo) */}
       {activeTab === 'umum' && (
         <div key="tab-umum" className="tab-panel-enter space-y-3.5">
-          <section
-            className="space-y-3 rounded-[22px] border p-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <h2 className="font-display text-sm font-bold">Tampilan & Privasi</h2>
+          <section className={CARD_CLASS} style={CARD_STYLE}>
+            <h2 className="font-display text-sm font-bold">Tampilan dan privasi</h2>
 
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-semibold">Tema Aplikasi</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {state.settings.theme === 'dark'
-                    ? 'Mode Gelap Obsidian aktif'
-                    : 'Mode Terang Bersih aktif'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="pressable flex min-h-[42px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-surface-2)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <AppIcon
-                  name={state.settings.theme === 'dark' ? 'sun' : 'moon'}
-                  size={15}
-                />
-                <span>
-                  {state.settings.theme === 'dark' ? 'Ganti Terang' : 'Ganti Gelap'}
-                </span>
-              </button>
-            </div>
-
-            <div
-              className="flex items-center justify-between gap-3 border-t pt-3"
-              style={{ borderColor: 'var(--border-subtle)' }}
+            <SettingRow
+              title="Tema"
+              hint={
+                state.settings.theme === 'dark'
+                  ? 'Latar gelap, nyaman di malam hari'
+                  : 'Latar terang, jelas di bawah matahari'
+              }
             >
-              <div>
-                <div className="text-sm font-semibold">Mode Privasi Nominal</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Samarkan seluruh angka Rupiah di layar
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={togglePrivacy}
-                aria-pressed={state.settings.privacyHidden}
-                className="pressable min-h-[42px] rounded-xl border px-3.5 text-xs font-semibold"
+              <div
+                role="group"
+                aria-label="Tema aplikasi"
+                className="grid shrink-0 grid-cols-2 gap-0.5 rounded-xl border p-0.5"
                 style={{
-                  backgroundColor: state.settings.privacyHidden
-                    ? 'var(--fab-bg)'
-                    : 'var(--bg-surface-2)',
+                  backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
-                  color: state.settings.privacyHidden
-                    ? 'var(--fab-fg)'
-                    : 'var(--text-primary)',
                 }}
               >
-                {state.settings.privacyHidden ? 'Aktif' : 'Nonaktif'}
-              </button>
-            </div>
+                {(
+                  [
+                    { id: 'dark', label: 'Gelap', icon: 'moon' },
+                    { id: 'light', label: 'Terang', icon: 'sun' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = state.settings.theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (!selected) toggleTheme();
+                      }}
+                      className="pressable flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold"
+                      style={
+                        selected
+                          ? { backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }
+                          : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
+                      }
+                    >
+                      <AppIcon name={opt.icon} size={14} />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </SettingRow>
+
+            <SettingRow
+              divided
+              title="Sembunyikan nominal"
+              hint="Angka rupiah disamarkan di semua layar"
+            >
+              <Switch
+                checked={state.settings.privacyHidden}
+                onChange={() => togglePrivacy()}
+                label="Sembunyikan nominal"
+              />
+            </SettingRow>
           </section>
 
-          <section
-            className="space-y-3 rounded-[22px] border p-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
+          <section className={`${CARD_CLASS} space-y-3`} style={CARD_STYLE}>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold">
-                  Pembaruan Aplikasi
+                  Pembaruan aplikasi
                 </h2>
-                <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Terpasang <strong>v{APP_VERSION}</strong> · Update langsung via GitHub Releases tanpa menghapus data HP.
+                <p className="mt-0.5 text-[11.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                  Terpasang <strong>v{APP_VERSION}</strong>. Update tidak menghapus data di HP.
                 </p>
               </div>
               <a
                 href={GITHUB_RELEASES_PAGE}
                 target="_blank"
                 rel="noreferrer"
-                className="pressable shrink-0 rounded-xl border px-3 py-1.5 text-[11px] font-semibold"
+                className="pressable flex min-h-[40px] shrink-0 items-center rounded-xl border px-3 text-[11.5px] font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
@@ -894,7 +912,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             >
               <AppIcon name="sync" size={15} />
               <span>
-                {checkingUpdate ? 'Memeriksa pembaruan...' : 'Cek Pembaruan Sekarang'}
+                {checkingUpdate ? 'Memeriksa pembaruan...' : 'Cek pembaruan sekarang'}
               </span>
             </button>
 
@@ -936,7 +954,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       type="button"
                       disabled={apkDownloading}
                       onClick={handleDownloadAndInstallApk}
-                      className="pressable flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl text-xs font-bold disabled:opacity-75"
+                      className="pressable flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl text-xs font-bold disabled:opacity-75"
                       style={{
                         backgroundColor: 'var(--fab-bg)',
                         color: 'var(--fab-fg)',
@@ -949,7 +967,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                             ? `Mengunduh ${apkProgress.percent}%...`
                             : 'Mengunduh APK...'
                           : supportsInAppApkInstall()
-                            ? `Unduh & Pasang Langsung v${updateInfo.latestVersion}${
+                            ? `Unduh dan pasang v${updateInfo.latestVersion}${
                                 updateInfo.apkSizeBytes
                                   ? ` (${(updateInfo.apkSizeBytes / 1024 / 1024).toFixed(1)} MB)`
                                   : ''
@@ -1017,7 +1035,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                             rel="noreferrer"
                             className="mt-1 inline-block font-bold underline"
                           >
-                            Buka unduhan lewat Browser
+                            Buka unduhan lewat browser
                           </a>
                         )}
                       </div>
@@ -1028,22 +1046,13 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             )}
           </section>
 
-          <section
-            className="space-y-3 rounded-[22px] border p-4"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <h2 className="font-display text-sm font-bold">Panduan & Uji Coba</h2>
+          <section className={CARD_CLASS} style={CARD_STYLE}>
+            <h2 className="font-display text-sm font-bold">Panduan dan uji coba</h2>
 
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-semibold">Pengaturan Awal (Onboarding)</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Ubah ulang tanggal gajian, kategori & backup via wizard
-                </div>
-              </div>
+            <SettingRow
+              title="Ulangi pengaturan awal"
+              hint="Atur lagi gajian, kategori, dan cadangan langkah demi langkah"
+            >
               <button
                 type="button"
                 onClick={() =>
@@ -1058,29 +1067,26 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     },
                   })
                 }
-                className="pressable min-h-[42px] shrink-0 rounded-xl border px-3.5 text-xs font-semibold"
+                className="pressable min-h-[44px] shrink-0 rounded-xl border px-3.5 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-primary)',
                 }}
               >
-                Buka Ulang
+                Buka ulang
               </button>
-            </div>
+            </SettingRow>
 
-            <div
-              className="flex items-center justify-between gap-3 border-t pt-3"
-              style={{ borderColor: 'var(--border-subtle)' }}
+            <SettingRow
+              divided
+              title="Data contoh"
+              hint={
+                state.settings.isSampleMode
+                  ? 'Sedang aktif. Hapus kapan saja untuk mulai mencatat data asli.'
+                  : 'Muat 2 periode contoh untuk mencoba grafik dan saran.'
+              }
             >
-              <div>
-                <div className="text-sm font-semibold">Pratinjau Data Contoh</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {state.settings.isSampleMode
-                    ? 'Aktif. Hapus kapan saja untuk mencatat data asli.'
-                    : 'Muat 2 periode simulasi untuk mencoba grafik & saran.'}
-                </div>
-              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -1110,7 +1116,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                         }
                   )
                 }
-                className="pressable min-h-[42px] shrink-0 rounded-xl border px-3.5 text-xs font-semibold"
+                className="pressable min-h-[44px] shrink-0 rounded-xl border px-3.5 text-xs font-semibold"
                 style={{
                   backgroundColor: state.settings.isSampleMode
                     ? 'var(--danger-bg)'
@@ -1121,14 +1127,21 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     : 'var(--text-primary)',
                 }}
               >
-                {state.settings.isSampleMode ? 'Hapus Contoh' : 'Muat Contoh'}
+                {state.settings.isSampleMode ? 'Hapus contoh' : 'Muat contoh'}
               </button>
-            </div>
+            </SettingRow>
           </section>
         </div>
       )}
 
-      {/* TAB 2: SIKLUS (Gajian, Target Tabungan, Kategori Bawaan, Catatan Cepat) */}
+      {/* TAB 2: RÉKA (wake word, payment notifications) */}
+      {activeTab === 'reka' && (
+        <div key="tab-reka" className="tab-panel-enter space-y-3.5">
+          <RekaSettingsCard />
+        </div>
+      )}
+
+      {/* TAB 3: SIKLUS (Gajian, Target Tabungan, Kategori Bawaan, Catatan Cepat) */}
       {activeTab === 'siklus' && (
         <div key="tab-siklus" className="tab-panel-enter space-y-3.5">
           <section
@@ -1140,7 +1153,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold">
-                Aturan Gajian & Target Tabungan
+                Gajian dan target tabungan
               </h2>
               {cycleRuleDirty && (
                 <span
@@ -1162,7 +1175,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   className="mb-1.5 block text-xs font-semibold"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Tanggal Gajian
+                  Tanggal gajian
                 </label>
                 <input
                   id="default-payday"
@@ -1189,7 +1202,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   className="mb-1.5 block text-xs font-semibold"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Target Tabungan (%)
+                  Target tabungan (%)
                 </label>
                 <NumberField
                   id="savings-target-pct"
@@ -1212,7 +1225,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="mb-1.5 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Jika Tanggal Gajian Jatuh di Libur / Akhir Pekan
+                Kalau gajian jatuh di hari libur atau akhir pekan
               </label>
               <select
                 id="payday-holiday-policy"
@@ -1228,7 +1241,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 }}
               >
                 <option value="previous_workday">
-                  Mundur ke hari kerja sebelumnya (Bawaan)
+                  Mundur ke hari kerja sebelumnya (bawaan)
                 </option>
                 <option value="next_workday">Maju ke hari kerja berikutnya</option>
                 <option value="exact">Tetap di tanggal tersebut (tanpa geser)</option>
@@ -1240,20 +1253,20 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="mb-1.5 text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Dasar Hitung Target Persen Tabungan
+                Persen tabungan dihitung dari
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { id: 'all_income', label: 'Semua Pemasukan' },
-                    { id: 'salary_only', label: 'Khusus Gaji Saja' },
+                    { id: 'all_income', label: 'Semua pemasukan' },
+                    { id: 'salary_only', label: 'Gaji saja' },
                   ] as const
                 ).map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setDraftSavingsBase(opt.id)}
-                    className="pressable min-h-[42px] rounded-xl border px-3 text-xs font-semibold"
+                    className="pressable min-h-[44px] rounded-xl border px-3 text-xs font-semibold"
                     style={
                       draftSavingsBase === opt.id
                         ? {
@@ -1284,7 +1297,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     setDraftHolidayPolicy(state.settings.paydayHolidayPolicy);
                     setDraftSavingsBase(state.settings.savingsTargetBase);
                   }}
-                  className="pressable min-h-[42px] rounded-xl border px-3.5 text-xs font-semibold"
+                  className="pressable min-h-[44px] rounded-xl border px-3.5 text-xs font-semibold"
                   style={{
                     backgroundColor: 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
@@ -1298,13 +1311,13 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 type="button"
                 disabled={!cycleRuleDirty}
                 onClick={handleSaveCycleRules}
-                className="pressable min-h-[42px] flex-1 rounded-xl px-4 text-xs font-bold disabled:opacity-45"
+                className="pressable min-h-[44px] flex-1 rounded-xl px-4 text-xs font-bold disabled:opacity-45"
                 style={{
                   backgroundColor: 'var(--fab-bg)',
                   color: 'var(--fab-fg)',
                 }}
               >
-                {cycleRuleDirty ? 'Simpan Perubahan Aturan' : 'Aturan Tersimpan'}
+                {cycleRuleDirty ? 'Simpan perubahan' : 'Sudah tersimpan'}
               </button>
             </div>
 
@@ -1319,7 +1332,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="text-[11px] font-bold uppercase tracking-wider"
                 style={{ color: 'var(--text-muted)' }}
               >
-                Pratinjau 3 Gajian Terdekat
+                3 gajian berikutnya
               </div>
               <div className="mt-2 space-y-1.5 text-xs">
                 {upcomingPaydays.map((p) => (
@@ -1353,10 +1366,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold">
-                  Kelola Kategori (Urutan, Tambah & ON/OFF)
+                  Kategori
                 </h2>
                 <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Tahan ikon titik di kiri lalu geser atas/bawah untuk atur posisi. Kategori nonaktif tetap menjaga riwayat lama.
+                  Tahan ikon titik di kiri lalu geser untuk ubah urutan. Kategori yang dimatikan tetap menyimpan riwayat.
                 </p>
               </div>
               <button
@@ -1366,7 +1379,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   setDefaultCatKind(catFilterKind);
                   setCatModalOpen(true);
                 }}
-                className="pressable flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-bold"
+                className="pressable flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-bold"
                 style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
               >
                 <AppIcon name="plus" size={14} />
@@ -1378,7 +1391,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               {(
                 [
                   { id: 'expense', label: 'Pengeluaran' },
-                  { id: 'income', label: 'Sumber Pemasukan' },
+                  { id: 'income', label: 'Pemasukan' },
                 ] as const
               ).map((k) => {
                 const active = catFilterKind === k.id;
@@ -1393,7 +1406,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       setPendingCategoryOrderIds(null);
                       setCatFilterKind(k.id);
                     }}
-                    className="pressable min-h-[36px] rounded-xl border text-xs font-semibold"
+                    className="pressable min-h-[40px] rounded-xl border text-xs font-semibold"
                     style={
                       active
                         ? {
@@ -1500,7 +1513,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                           setDefaultCatKind(cat.kind);
                           setCatModalOpen(true);
                         }}
-                        className="pressable min-h-[34px] rounded-lg border px-2.5 text-[11px] font-semibold"
+                        className="pressable min-h-[40px] rounded-lg border px-2.5 text-[11px] font-semibold"
                         style={{
                           backgroundColor: 'var(--bg-surface-2)',
                           borderColor: 'var(--border-subtle)',
@@ -1525,7 +1538,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                             },
                           })
                         }
-                        className="pressable min-h-[34px] rounded-lg px-2.5 text-[11px] font-bold disabled:opacity-50"
+                        className="pressable min-h-[40px] rounded-lg px-2.5 text-[11px] font-bold disabled:opacity-50"
                         style={{
                           backgroundColor: 'var(--safe-bg)',
                           color: 'var(--safe-fg)',
@@ -1574,7 +1587,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                         setDefaultCatKind(cat.kind);
                         setCatModalOpen(true);
                       }}
-                      className="pressable min-h-[34px] rounded-lg border px-2.5 text-[11px] font-semibold"
+                      className="pressable min-h-[40px] rounded-lg border px-2.5 text-[11px] font-semibold"
                       style={{
                         backgroundColor: 'var(--bg-surface-2)',
                         borderColor: 'var(--border-subtle)',
@@ -1586,7 +1599,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     <button
                       type="button"
                       onClick={() => toggleCategoryActive(cat.id)}
-                      className="pressable min-h-[34px] rounded-lg px-2.5 text-[11px] font-bold"
+                      className="pressable min-h-[40px] rounded-lg px-2.5 text-[11px] font-bold"
                       style={{
                         backgroundColor: 'var(--bg-surface-2)',
                         color: 'var(--text-secondary)',
@@ -1628,7 +1641,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     color: 'var(--fab-fg)',
                   }}
                 >
-                  Simpan Urutan Kategori
+                  Simpan urutan
                 </button>
               </div>
             )}
@@ -1643,7 +1656,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-bold">
-                Input Cepat & Catatan Favorit
+                Input cepat
               </h2>
               {quickInputDirty && (
                 <span
@@ -1664,7 +1677,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="mb-1.5 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Kategori Bawaan saat Tambah Pengeluaran
+                Kategori awal saat catat pengeluaran
               </label>
               <select
                 id="default-expense-cat"
@@ -1690,7 +1703,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="mb-2 text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Chip Catatan Cepat
+                Catatan cepat
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {draftQuickNotes.map((qn) => (
@@ -1726,7 +1739,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   value={newQuickNote}
                   onChange={(e) => setNewQuickNote(e.target.value)}
                   placeholder="Tambah chip (misal: Tol, Laundry)"
-                  className="min-h-[42px] flex-1 rounded-xl border px-3 text-xs"
+                  className="min-h-[44px] flex-1 rounded-xl border px-3 text-xs"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -1735,7 +1748,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 />
                 <button
                   type="submit"
-                  className="pressable min-h-[42px] rounded-xl border px-4 text-xs font-bold"
+                  className="pressable min-h-[44px] rounded-xl border px-4 text-xs font-bold"
                   style={{
                     backgroundColor: 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
@@ -1755,7 +1768,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     setDraftDefaultCatId(state.settings.defaultExpenseCategoryId);
                     setDraftQuickNotes(state.settings.quickNotes);
                   }}
-                  className="pressable min-h-[42px] rounded-xl border px-3.5 text-xs font-semibold"
+                  className="pressable min-h-[44px] rounded-xl border px-3.5 text-xs font-semibold"
                   style={{
                     backgroundColor: 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
@@ -1769,20 +1782,20 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 type="button"
                 disabled={!quickInputDirty}
                 onClick={handleSaveQuickInputSettings}
-                className="pressable min-h-[42px] flex-1 rounded-xl px-4 text-xs font-bold disabled:opacity-45"
+                className="pressable min-h-[44px] flex-1 rounded-xl px-4 text-xs font-bold disabled:opacity-45"
                 style={{
                   backgroundColor: 'var(--fab-bg)',
                   color: 'var(--fab-fg)',
                 }}
               >
-                {quickInputDirty ? 'Simpan Perubahan Input Cepat' : 'Input Cepat Tersimpan'}
+                {quickInputDirty ? 'Simpan perubahan' : 'Sudah tersimpan'}
               </button>
             </div>
           </section>
         </div>
       )}
 
-      {/* TAB 3: CADANGAN (Google Sheet Sync, Paket Apps Script, Ekspor JSON & CSV) */}
+      {/* TAB 4: CADANGAN (Google Sheet Sync, Paket Apps Script, Ekspor JSON & CSV) */}
       {activeTab === 'cadangan' && (
         <div key="tab-cadangan" className="tab-panel-enter space-y-3.5">
           <section
@@ -1795,10 +1808,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold">
-                  Google Sheet (Apps Script)
+                  Google Sheet
                 </h2>
                 <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Anti-duplikat berdasarkan ID unik. Rahasia disimpan lokal di HP saja.
+                  Data dicadangkan ke Google Sheet milikmu. Kunci cuma disimpan di HP ini.
                 </p>
               </div>
               <span
@@ -1838,7 +1851,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   className="mb-1 block text-xs font-semibold"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  URL Web App Google Apps Script
+                  URL web app Apps Script
                 </label>
                 <input
                   ref={syncUrlInputRef}
@@ -1863,7 +1876,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   className="mb-1 block text-xs font-semibold"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Kunci Sinkronisasi (SYNC_KEY dari Dashboard Web)
+                  Kunci sinkron (SYNC_KEY)
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -1899,30 +1912,31 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    checked={state.settings.autoSyncEnabled}
-                    onChange={(e) =>
-                      updateSettings({ autoSyncEnabled: e.target.checked }, false)
-                    }
-                    className="h-4 w-4 accent-emerald-600"
-                  />
-                  <span>Auto-Sync saat online</span>
-                </label>
-                <button
-                  type="submit"
-                  className="pressable min-h-[38px] rounded-xl border px-3 text-xs font-semibold"
-                  style={{
-                    backgroundColor: 'var(--bg-surface-2)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  Simpan
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="pressable min-h-[44px] w-full rounded-xl border px-4 text-xs font-semibold"
+                style={{
+                  backgroundColor: 'var(--bg-surface-2)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Simpan koneksi
+              </button>
+
+              <SettingRow
+                divided
+                title="Cadangkan otomatis"
+                hint="Jalan sendiri setiap HP online"
+              >
+                <Switch
+                  checked={state.settings.autoSyncEnabled}
+                  onChange={(next) =>
+                    updateSettings({ autoSyncEnabled: next }, false)
+                  }
+                  label="Cadangkan otomatis saat online"
+                />
+              </SettingRow>
             </form>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -1942,10 +1956,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 disabled={syncBusy}
                 onClick={() =>
                   setPendingConfirm({
-                    title: 'Tarik & gabung data dari Google Sheet?',
+                    title: 'Ambil dan gabung data dari Google Sheet?',
                     description:
-                      'Transaksi dan kategori dari Google Sheet akan digabungkan ke data di HP berdasarkan ID unik tanpa duplikasi.',
-                    confirmLabel: 'Ya, Gabung Sheet',
+                      'Transaksi dan kategori dari Google Sheet digabung ke data di HP. Data yang sama tidak akan dobel.',
+                    confirmLabel: 'Ya, gabungkan',
                     onConfirm: () => {
                       setPendingConfirm(null);
                       handlePullNow(false);
@@ -1960,7 +1974,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 }}
               >
                 <AppIcon name="download" size={15} />
-                <span>Gabung Sheet</span>
+                <span>Gabung dari Sheet</span>
               </button>
             </div>
 
@@ -1981,7 +1995,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   }
                   target="_blank"
                   rel="noreferrer"
-                  className="pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
+                  className="pressable flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
                   style={{
                     backgroundColor: 'var(--safe-bg)',
                     borderColor: 'var(--border-subtle)',
@@ -1989,13 +2003,13 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   }}
                 >
                   <AppIcon name="summary" size={14} />
-                  <span>Buka Dashboard</span>
+                  <span>Buka dashboard</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   disabled
-                  className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold opacity-50"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold opacity-50"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -2003,7 +2017,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   }}
                 >
                   <AppIcon name="summary" size={14} />
-                  <span>Buka Dashboard</span>
+                  <span>Buka dashboard</span>
                 </button>
               )}
 
@@ -2011,7 +2025,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 type="button"
                 disabled={!endpointUrl.trim()}
                 onClick={handleCopyDashboardLink}
-                className="pressable flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold disabled:opacity-50"
+                className="pressable flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold disabled:opacity-50"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
@@ -2019,7 +2033,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 }}
               >
                 <AppIcon name="check" size={14} />
-                <span>Salin Link</span>
+                <span>Salin link</span>
               </button>
             </div>
 
@@ -2034,7 +2048,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 color: 'var(--text-secondary)',
               }}
             >
-              Pulihkan Penuh dari Sheet (Ganti Data HP)
+              Pulihkan dari Sheet (ganti data di HP)
             </button>
 
             {syncFeedback && (
@@ -2069,10 +2083,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             >
               <div>
                 <div className="font-display text-sm font-bold">
-                  Cara Setup Google Sheet &amp; Dashboard (Via Laptop)
+                  Cara menyiapkan Google Sheet (lewat laptop)
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  1 proses mudah: salin link template, setup awal di laptop, lalu tempel URL &amp; SYNC_KEY di atas
+                  Salin template, siapkan di laptop, lalu tempel URL dan SYNC_KEY di atas.
                 </div>
               </div>
               <span
@@ -2107,17 +2121,17 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           >
             <div>
               <h2 className="font-display text-sm font-bold">
-                File Lokal (100% Offline)
+                File di HP (tanpa internet)
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Cadangkan seluruh data ke JSON atau ekspor laporan CSV periode aktif.
+                Simpan semua data ke file JSON, atau ekspor laporan CSV periode ini.
               </p>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="pressable min-h-[42px] rounded-xl border px-2 text-xs font-semibold"
+                className="pressable min-h-[44px] rounded-xl border px-2 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
@@ -2140,19 +2154,19 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     },
                   })
                 }
-                className="pressable min-h-[42px] rounded-xl border px-2 text-xs font-semibold"
+                className="pressable min-h-[44px] rounded-xl border px-2 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-primary)',
                 }}
               >
-                Impor (Gabung)
+                Impor (gabung)
               </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="pressable min-h-[42px] rounded-xl border px-2 text-xs font-semibold"
+                className="pressable min-h-[44px] rounded-xl border px-2 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface-2)',
                   borderColor: 'var(--border-subtle)',
@@ -2165,7 +2179,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             <button
               type="button"
               onClick={() => setConfirmImportReplaceOpen(true)}
-              className="pressable flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
+              className="pressable flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-strong)',
@@ -2173,7 +2187,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               }}
             >
               <AppIcon name="upload" size={14} />
-              <span>Impor Migrasi JSON (Ganti Penuh Data HP)</span>
+              <span>Impor JSON, ganti semua data di HP</span>
             </button>
             <input
               ref={fileInputRef}
@@ -2193,10 +2207,9 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
         </div>
       )}
 
-      {/* TAB 4: LIBUR (Update SKB 3 Menteri apiindonesia.id + Daftar Libur Nasional) */}
+      {/* TAB 5: LIBUR (apiindonesia.id sync + holiday list) */}
       {activeTab === 'libur' && (
         <div key="tab-libur" className="tab-panel-enter space-y-3.5">
-          {/* Official SKB 3 Menteri Online Sync Card */}
           <section
             className="space-y-2.5 rounded-[22px] border p-4"
             style={{
@@ -2207,23 +2220,23 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold">
-                  Update Otomatis SKB 3 Menteri (apiindonesia.id)
+                  Perbarui libur nasional otomatis
                 </h2>
                 <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Perbarui jadwal libur nasional dan cuti bersama bila ada revisi pemerintah. API Key hanya disimpan lokal di HP.
+                  Ambil jadwal libur nasional dan cuti bersama terbaru dari apiindonesia.id. API key cuma disimpan di HP ini.
                 </p>
               </div>
               <a
                 href="https://docs.apiindonesia.id/#hari-libur"
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-semibold"
+                className="pressable flex min-h-[40px] shrink-0 items-center rounded-xl border px-3 text-[11.5px] font-semibold"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                Docs API
+                Panduan API
               </a>
             </div>
 
@@ -2233,7 +2246,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 className="flex items-center justify-between gap-2 text-[11px] font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                <span>API Key apiindonesia.id (Header x-api-key)</span>
+                <span>API key apiindonesia.id</span>
                 {(state.settings.holidayApiKey || holidayApiKey) && (
                   <span style={{ color: 'var(--safe-fg)' }}>
                     Aktif ({maskApiKeyPreview(state.settings.holidayApiKey || holidayApiKey)})
@@ -2252,7 +2265,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   onChange={(e) => setHolidayApiKey(e.target.value)}
                   onInput={(e) => setHolidayApiKey((e.target as HTMLInputElement).value)}
                   placeholder="aip_live_..."
-                  className="min-h-[42px] flex-1 rounded-xl border px-3 text-xs"
+                  className="min-h-[44px] flex-1 rounded-xl border px-3 text-xs"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -2265,7 +2278,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                   aria-label={
                     showHolidayKey ? 'Sembunyikan API Key libur' : 'Lihat API Key libur'
                   }
-                  className="pressable flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border"
+                  className="pressable flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border"
                   style={{
                     backgroundColor: 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
@@ -2275,7 +2288,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 </button>
                 <button
                   type="submit"
-                  className="pressable min-h-[42px] shrink-0 rounded-xl border px-3 text-xs font-semibold"
+                  className="pressable min-h-[44px] shrink-0 rounded-xl border px-3 text-xs font-semibold"
                   style={{
                     backgroundColor: 'var(--bg-surface-2)',
                     borderColor: 'var(--border-subtle)',
@@ -2287,30 +2300,32 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               </div>
             </form>
 
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                <input
-                  type="checkbox"
+            <SettingRow
+              divided
+              title="Ikutkan cuti bersama"
+              hint="Cuti bersama ikut dihitung sebagai hari libur"
+            >
+              <div className="flex shrink-0 items-center gap-1">
+                {holidayPrefDirty && (
+                  <button
+                    type="button"
+                    onClick={handleSaveHolidayPrefs}
+                    className="pressable min-h-[40px] shrink-0 rounded-xl px-3 text-[11.5px] font-bold"
+                    style={{
+                      backgroundColor: 'var(--fab-bg)',
+                      color: 'var(--fab-fg)',
+                    }}
+                  >
+                    Simpan
+                  </button>
+                )}
+                <Switch
                   checked={draftIncludeJointLeave}
-                  onChange={(e) => setDraftIncludeJointLeave(e.target.checked)}
-                  className="h-4 w-4 accent-emerald-600"
+                  onChange={setDraftIncludeJointLeave}
+                  label="Ikutkan cuti bersama"
                 />
-                <span>Sertakan Cuti Bersama (SKB 3 Menteri)</span>
-              </label>
-              {holidayPrefDirty && (
-                <button
-                  type="button"
-                  onClick={handleSaveHolidayPrefs}
-                  className="pressable shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
-                  style={{
-                    backgroundColor: 'var(--fab-bg)',
-                    color: 'var(--fab-fg)',
-                  }}
-                >
-                  Simpan
-                </button>
-              )}
-            </div>
+              </div>
+            </SettingRow>
 
             <button
               type="button"
@@ -2323,7 +2338,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               <span>
                 {holidaySyncBusy
                   ? `Mengambil jadwal ${holidayYearFilter}...`
-                  : `Perbarui Libur ${holidayYearFilter} dari apiindonesia.id`}
+                  : `Perbarui libur ${holidayYearFilter}`}
               </span>
             </button>
 
@@ -2363,7 +2378,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold">
-                  Daftar Libur {holidayYearFilter}
+                  Daftar libur {holidayYearFilter}
                 </h2>
                 <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   {visibleHolidays.length} tanggal tersimpan · dipakai untuk gajian tgl{' '}
@@ -2377,7 +2392,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 id="holiday-year"
                 value={holidayYearFilter}
                 onChange={(e) => setHolidayYearFilter(e.target.value)}
-                className="min-h-[38px] rounded-xl border px-2.5 text-xs font-semibold"
+                className="min-h-[44px] rounded-xl border px-2.5 text-xs font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -2400,7 +2415,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 aria-label="Tanggal hari libur baru"
                 value={newHolidayDate}
                 onChange={(e) => setNewHolidayDate(e.target.value)}
-                className="col-span-5 min-h-[42px] rounded-xl border px-2 text-xs"
+                className="col-span-5 min-h-[44px] rounded-xl border px-2 text-xs"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -2412,8 +2427,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 aria-label="Nama hari libur atau cuti bersama"
                 value={newHolidayName}
                 onChange={(e) => setNewHolidayName(e.target.value)}
-                placeholder="Cuti / libur kustom"
-                className="col-span-5 min-h-[42px] rounded-xl border px-2.5 text-xs"
+                placeholder="Nama libur atau cuti"
+                className="col-span-5 min-h-[44px] rounded-xl border px-2.5 text-xs"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -2422,7 +2437,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               />
               <button
                 type="submit"
-                className="pressable col-span-2 flex min-h-[42px] items-center justify-center rounded-xl text-xs font-bold"
+                className="pressable col-span-2 flex min-h-[44px] items-center justify-center rounded-xl text-xs font-bold"
                 style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
                 aria-label="Tambah tanggal libur"
               >
@@ -2462,7 +2477,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                       })
                     }
                     aria-label={`Hapus hari libur ${h.name}`}
-                    className="pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <AppIcon name="trash" size={14} />
@@ -2473,6 +2488,18 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
           </section>
         </div>
       )}
+      </div>
+
+      <footer
+        className="mt-8 flex flex-col items-center gap-1.5 text-center"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <div className="flex items-center gap-2 opacity-80">
+          <RekaWordmark height={13} />
+          <span className="text-[11.5px] font-semibold">v{APP_VERSION}</span>
+        </div>
+        <p className="text-[11px]">Merancang keuangan, mengendalikan kehidupan.</p>
+      </footer>
 
       <CategoryEditorModal
         open={catModalOpen}
