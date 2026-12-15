@@ -18,7 +18,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Native in-app APK downloader & Android installer launcher for Audit Kehidupan.
+ * Native in-app APK downloader & Android installer launcher for REKA.
  * Streams live download progress directly to the app UI and triggers Android's
  * native package installer without bouncing out to an external browser.
  */
@@ -52,7 +52,7 @@ public class ApkUpdaterPlugin extends Plugin {
                 getActivity().startActivity(permIntent);
                 JSObject res = new JSObject();
                 res.put("status", "permission_required");
-                res.put("message", "Aktifkan izin 'Izinkan dari sumber ini' untuk Audit Kehidupan, lalu ketuk Unduh & Pasang sekali lagi.");
+                res.put("message", "Aktifkan izin 'Izinkan dari sumber ini' untuk R\u00C9KA, lalu ketuk Unduh & Pasang sekali lagi.");
                 call.resolve(res);
                 return;
             }

@@ -76,7 +76,7 @@ public class NfcEmoneyPlugin extends Plugin {
 
     /**
      * Called from MainActivity.onCreate / onNewIntent when user taps a card
-     * outside the app and picks Audit Kehidupan from Android's NFC chooser.
+     * outside the app and picks REKA from Android's NFC chooser.
      */
     public static void handleExternalTag(Tag tag) {
         if (tag == null) return;

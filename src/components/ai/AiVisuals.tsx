@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import type { AiVisuals as AiVisualsData } from '../../engine/financeAi';
 import { formatRupiah } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
@@ -11,7 +11,7 @@ const TONE_COLOR = {
 
 const NUMERIC = /^[-+]?\s*(rp\s?)?[\d.,]+\s*(%|rb|jt|k)?$/i;
 
-/** Kala's answer as cards: key numbers, a bar breakdown, and a small table */
+/** Réka's answer as cards: key numbers, a bar breakdown, and a small table */
 export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) => {
   const { state } = useAppStore();
   if (!visuals) return null;
@@ -127,62 +127,6 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
           </div>
         </div>
       )}
-    </div>
-  );
-};
-
-/**
- * Bars that move with the voice. Reads the live level every frame and writes heights
- * straight to the bars, so talking never re-renders React.
- */
-export const VoiceWave: React.FC<{ levelRef: React.MutableRefObject<number>; bars?: number; className?: string }> = ({
-  levelRef,
-  bars = 28,
-  className = '',
-}) => {
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    const els = Array.from(wrap.children) as HTMLElement[];
-    const history = new Array(els.length).fill(0);
-    let raf = 0;
-    let t = 0;
-    const tick = () => {
-      t += 1;
-      // A new sample enters in the middle every other frame and spreads outwards
-      if (t % 2 === 0) {
-        const mid = Math.floor(history.length / 2);
-        for (let i = 0; i < mid; i++) history[i] = history[i + 1];
-        for (let i = history.length - 1; i > mid; i--) history[i] = history[i - 1];
-        const lvl = levelRef.current;
-        history[mid] = lvl * (0.75 + Math.random() * 0.5);
-      }
-      for (let i = 0; i < els.length; i++) {
-        const idle = 0.12 + 0.06 * Math.sin(t / 9 + i * 0.7);
-        const h = Math.min(1, Math.max(idle, history[i]));
-        els[i].style.transform = `scaleY(${h.toFixed(3)})`;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [levelRef]);
-
-  return (
-    <div ref={wrapRef} className={`flex h-9 items-center justify-center gap-[3px] ${className}`} aria-hidden="true">
-      {Array.from({ length: bars }, (_, i) => (
-        <span
-          key={i}
-          className="block h-full w-[3px] rounded-full"
-          style={{
-            background: 'linear-gradient(180deg, #B7BEFF, #D9609C)',
-            transform: 'scaleY(0.12)',
-            willChange: 'transform',
-          }}
-        />
-      ))}
     </div>
   );
 };

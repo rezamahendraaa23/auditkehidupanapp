@@ -15,7 +15,7 @@ import { GoalEditorModal } from '../modals/GoalEditorModal';
 import { FlowBreakdownSheet } from '../modals/FlowBreakdownSheet';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { AiAssistantScreen } from '../ai/AiAssistantScreen';
-import { KalaPanel } from '../ai/KalaPanel';
+import { RekaPanel } from '../ai/RekaPanel';
 
 // jsdom has no matchMedia / layout; the app only reads them
 if (!window.matchMedia) {
@@ -57,7 +57,7 @@ const sheets: Array<[string, Renderer]> = [
       <ConfirmDialog open={open} title="Hapus?" description="Yakin" confirmLabel="Ya" onConfirm={() => {}} onCancel={() => {}} />
     ),
   ],
-  ['KalaPanel', (open) => <KalaPanel open={open} onClose={() => {}} onOpenChat={() => {}} onEditDraft={() => {}} />],
+  ['RekaPanel', (open) => <RekaPanel open={open} onClose={() => {}} onOpenChat={() => {}} onEditDraft={() => {}} />],
   ['AiAssistantScreen', (open) => <AiAssistantScreen open={open} onClose={() => {}} onEditDraft={() => {}} />],
 ];
 

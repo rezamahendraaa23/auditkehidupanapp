@@ -22,7 +22,7 @@ import java.util.Map;
 /**
  * Native RFC 8252 loopback OAuth 2.0 helper for Google Apps Script / Sheets API.
  * Opens the real Android browser (Chrome) instead of an embedded WebView, catches
- * the redirect on an ephemeral 127.0.0.1 port, and brings Audit Kehidupan back to front.
+ * the redirect on an ephemeral 127.0.0.1 port, and brings REKA back to front.
  */
 @CapacitorPlugin(name = "GoogleOAuth")
 public class GoogleOAuthPlugin extends Plugin {
@@ -114,7 +114,7 @@ public class GoogleOAuthPlugin extends Plugin {
                     }
                 }
 
-                // Bring Audit Kehidupan back to foreground smoothly
+                // Bring REKA back to foreground smoothly
                 Intent resumeIntent = new Intent(getContext(), MainActivity.class);
                 resumeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 getContext().startActivity(resumeIntent);
@@ -204,7 +204,7 @@ public class GoogleOAuthPlugin extends Plugin {
     private static String buildResultHtml(boolean ok, String error) {
         String title = ok ? "Login Google Berhasil" : "Login Google Dibatalkan";
         String desc = ok
-            ? "Silakan kembali ke aplikasi Audit Kehidupan. Tab ini boleh ditutup."
+            ? "Silakan kembali ke aplikasi R\u00C9KA. Tab ini boleh ditutup."
             : "Otorisasi dibatalkan (" + (error != null ? error : "unknown") + "). Kembali ke aplikasi untuk mencoba lagi.";
         String accent = ok ? "#157A4C" : "#B82535";
         return "<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\">"
@@ -217,7 +217,7 @@ public class GoogleOAuthPlugin extends Plugin {
             + ".badge{display:inline-block;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;"
             + "background:" + accent + ";color:#fff;margin-bottom:14px;}"
             + "h1{font-size:18px;margin:0 0 8px;}p{font-size:13px;color:#A1A1AA;line-height:1.5;margin:0;}</style>"
-            + "</head><body><div class=\"card\"><div class=\"badge\">Audit Kehidupan</div>"
+            + "</head><body><div class=\"card\"><div class=\"badge\">R\u00C9KA</div>"
             + "<h1>" + title + "</h1><p>" + desc + "</p></div></body></html>";
     }
 }

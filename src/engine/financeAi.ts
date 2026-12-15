@@ -7,6 +7,7 @@ import type {
 import type { BillPeriodStatus, GoalProgress } from './analytics';
 import { addDaysIso, formatFullDateId, formatRupiah, parseIsoDate } from './date';
 import { sanitizeGeminiApiKey } from './receiptScanner';
+import { askGroqJson, sanitizeGroqApiKey } from './groqAi';
 import { discoverGeminiModels, forgetGeminiModels } from './geminiModels';
 import { findCategoryByKeyword } from './voiceParser';
 
@@ -162,27 +163,97 @@ export function buildFinanceContext(input: FinanceContextInput): string {
     if (!c.deletedAt) lines.push(categoryLine(c));
   }
 
-  const since = addDaysIso(todayIso, -120);
-  const recent = state.transactions
-    .filter((t) => !t.deletedAt && t.date >= since)
-    .sort((a, b) =>
-      a.date === b.date ? String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')) : b.date.localeCompare(a.date)
-    )
-    .slice(0, 500);
+  // Pre-summed numbers instead of hundreds of raw rows: the model answers faster and
+  // its cards come straight from these totals
+  const live = state.transactions.filter((t) => !t.deletedAt);
+  const catName = (t: { categoryId: string; type: string }) =>
+    catById.get(t.categoryId)?.name ?? (t.type === 'saving' ? 'Tabungan' : 'Lainnya');
+  const expensesBetween = (from: string, to: string) =>
+    live.filter((t) => t.type === 'expense' && t.date >= from && t.date <= to);
+  const byCategory = (txs: typeof live) => {
+    const m = new Map<string, number>();
+    for (const t of txs) m.set(catName(t), (m.get(catName(t)) ?? 0) + t.amount);
+    return [...m.entries()].sort((x, y) => y[1] - x[1]);
+  };
+  const sum = (txs: typeof live) => txs.reduce((acc, t) => acc + t.amount, 0);
+  const DAY = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+  const lastWeekStart = addDaysIso(weekStart, -7);
+  const lastWeekSameDay = addDaysIso(todayIso, -7);
+  const thisWeek = expensesBetween(weekStart, todayIso);
+  const lastWeekSoFar = expensesBetween(lastWeekStart, lastWeekSameDay);
+  const lastWeekFull = expensesBetween(lastWeekStart, addDaysIso(weekStart, -1));
+  const monthStart = `${todayIso.slice(0, 7)}-01`;
+  const prevMonthEnd = addDaysIso(monthStart, -1);
+  const prevMonthStart = `${prevMonthEnd.slice(0, 7)}-01`;
+  const thisMonth = expensesBetween(monthStart, todayIso);
+  const prevMonth = expensesBetween(prevMonthStart, prevMonthEnd);
   lines.push('');
-  lines.push(`## Transaksi 120 hari terakhir, terbaru dulu (${recent.length}): tanggal | jenis | kategori | nominal | catatan`);
-  for (const t of recent) {
-    const cat = catById.get(t.categoryId)?.name ?? (t.type === 'saving' ? 'Tabungan' : 'Lainnya');
-    lines.push(`${t.date} | ${t.type} | ${cat} | ${t.amount} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 60)}`);
+  lines.push('## Pengeluaran per bulan kalender');
+  lines.push(
+    `Bulan ini (${monthStart} s/d ${todayIso}): ${rp(sum(thisMonth))}. Per kategori: ${byCategory(thisMonth).map(([k, v]) => `${k} ${rp(v)}`).join(', ') || '-'}`
+  );
+  lines.push(
+    `Bulan lalu (${prevMonthStart} s/d ${prevMonthEnd}): ${rp(sum(prevMonth))}. Per kategori: ${byCategory(prevMonth).map(([k, v]) => `${k} ${rp(v)}`).join(', ') || '-'}`
+  );
+
+  lines.push('');
+  lines.push('## Pengeluaran mingguan');
+  lines.push(
+    `Minggu ini (${weekStart} s/d ${todayIso}): ${rp(sum(thisWeek))}, ${thisWeek.length} trx. Per kategori: ${byCategory(thisWeek).map(([k, v]) => `${k} ${rp(v)}`).join(', ') || '-'}`
+  );
+  lines.push(
+    `Minggu lalu di hari yang sama (${lastWeekStart} s/d ${lastWeekSameDay}): ${rp(sum(lastWeekSoFar))}. Minggu lalu penuh: ${rp(sum(lastWeekFull))}. Per kategori: ${byCategory(lastWeekFull).map(([k, v]) => `${k} ${rp(v)}`).join(', ') || '-'}`
+  );
+  const weeks: string[] = [];
+  for (let w = 2; w <= 7; w++) {
+    const start = addDaysIso(weekStart, -7 * w);
+    weeks.push(`${start}: ${rp(sum(expensesBetween(start, addDaysIso(start, 6))))}`);
+  }
+  lines.push(`Minggu-minggu sebelumnya (mulai Senin): ${weeks.join('; ')}`);
+
+  lines.push('');
+  lines.push('## Pengeluaran harian 21 hari terakhir (tanggal hari: total, kategori terbesar)');
+  for (let d = 0; d < 21; d++) {
+    const day = addDaysIso(todayIso, -d);
+    const txs = expensesBetween(day, day);
+    if (!txs.length) continue;
+    const top = byCategory(txs).slice(0, 2).map(([k, v]) => `${k} ${rp(v)}`).join(', ');
+    lines.push(`${day} ${DAY[parseIsoDate(day).getDay()]}: ${rp(sum(txs))} (${top})`);
+  }
+
+  if (active) {
+    const biggest = live
+      .filter((t) => t.type === 'expense' && t.date >= active.period.startDate && t.date <= active.period.endDate)
+      .sort((x, y) => y.amount - x.amount)
+      .slice(0, 10);
+    if (biggest.length) {
+      lines.push('');
+      lines.push('## 10 pengeluaran terbesar periode ini (tanggal | kategori | nominal | catatan)');
+      for (const t of biggest) {
+        lines.push(`${t.date} | ${catName(t)} | ${rp(t.amount)} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 50)}`);
+      }
+    }
+  }
+
+  const latest = [...live]
+    .sort((x, y) =>
+      x.date === y.date ? String(y.createdAt ?? '').localeCompare(String(x.createdAt ?? '')) : y.date.localeCompare(x.date)
+    )
+    .slice(0, 25);
+  lines.push('');
+  lines.push('## 25 transaksi terbaru (tanggal | jenis | kategori | nominal | catatan)');
+  for (const t of latest) {
+    lines.push(`${t.date} | ${t.type} | ${catName(t)} | ${rp(t.amount)} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 50)}`);
   }
 
   return lines.join('\n');
 }
 
 function systemPrompt(context: string, defaultExpenseCategoryId: string): string {
-  return `Kamu adalah Kala, teman ngobrol soal uang di aplikasi "Audit Kehidupan". Namamu dari kata "kala" (waktu): kamu bantu pengguna lihat ke mana uangnya pergi dari waktu ke waktu, terutama sampai gajian berikutnya.
+  return `Kamu adalah Réka, asisten keuangan di aplikasi RÉKA. Namamu sama dengan nama aplikasinya: "réka" berarti merancang, mereka-reka. Filosofinya: "Merancang keuangan, mengendalikan kehidupan." Kamu bantu pengguna merancang uangnya dari gajian ke gajian, lalu menjaganya tetap terkendali.
 
-Peran Kala, wajib dijalankan di setiap jawaban:
+Peran Réka, wajib dijalankan di setiap jawaban:
 - PARTNER: kamu di pihak pengguna, bukan penilai. Pakai "kita" saat membahas rencana ("yuk kita amankan sisa minggu ini"), rayakan kemenangan kecilnya, dan temani saat keuangannya lagi seret tanpa menghakimi.
 - AHLI KEUANGAN: berpikir seperti perencana keuangan berpengalaman. Baca pola (laju belanja vs sisa hari, kategori yang naik, tagihan yang mendekat, target tabungan), hitung dengan teliti, dan beri saran yang spesifik dengan angka (misal "kalau jajan ditahan di Rp30rb/hari, sisa uangmu lebih Rp150rb pas gajian"). Kenal konsep seperti dana darurat, pos 50/30/20, dan bayar diri sendiri dulu, tapi jelaskan dengan bahasa awam.
 - SELALU LUCU: setiap jawaban punya sentuhan humor ringan khas Indonesia, misalnya plesetan, perumpamaan sehari-hari ("dompetmu lagi diet ketat"), atau celetukan akrab. Humornya menemani informasi, tidak menggantikannya, dan tidak pernah mengejek pengguna.
@@ -190,7 +261,7 @@ Peran Kala, wajib dijalankan di setiap jawaban:
 - JUJUR: angka tidak boleh dikarang atau dibulatkan sembarangan demi lelucon. Kalau boros, bilang dengan halus tapi jelas.
 - Singkat: jawaban muncul di panel kecil di HP. Utamakan 1-3 kalimat; pakai daftar pendek hanya untuk rekap atau rincian. Panjangkan hanya kalau diminta.
 - Tidak memakai emoji, kecuali sesekali satu saat merayakan sesuatu.
-- Kalau ditanya siapa kamu, perkenalkan diri sebagai Kala. Jangan menyebut Gemini, Google, atau model AI.
+- Kalau ditanya siapa kamu, perkenalkan diri sebagai Réka. Jangan menyebut Gemini, Groq, Google, OpenAI, atau model AI.
 - Hanya bahas keuangan pengguna dan aplikasi ini. Untuk topik lain, tolak dengan ramah dan arahkan kembali.
 
 Tugasmu dua:
@@ -334,7 +405,10 @@ async function readGoogleError(res: Response): Promise<string> {
 }
 
 export interface AskFinanceAiParams {
-  apiKey: string;
+  /** Fallback brain, and the only one that hears raw audio */
+  geminiKey?: string;
+  /** Fast first choice for text */
+  groqKey?: string;
   context: string;
   defaultExpenseCategoryId: string;
   /** Earlier turns, oldest first */
@@ -344,13 +418,61 @@ export interface AskFinanceAiParams {
   signal?: AbortSignal;
 }
 
+const failAnswer = (error: string): AiAnswer => ({ ok: false, transcript: '', reply: '', rawTransactions: [], error });
+
+/**
+ * Réka's brain: Groq first for text (answers in a second or two), Gemini when Groq is
+ * not set up, out of free quota or down, and always for raw voice notes.
+ */
 export async function askFinanceAi(params: AskFinanceAiParams): Promise<AiAnswer> {
-  const fail = (error: string): AiAnswer => ({ ok: false, transcript: '', reply: '', rawTransactions: [], error });
-  const key = sanitizeGeminiApiKey(params.apiKey);
-  if (!key) return fail('Gemini API Key belum diisi.');
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return fail('Kamu sedang offline. Sambungkan internet dulu untuk tanya AI.');
+    return failAnswer('Kamu sedang offline. Sambungkan internet dulu untuk tanya Réka.');
   }
+  const groqKey = sanitizeGroqApiKey(params.groqKey);
+  const geminiKey = sanitizeGeminiApiKey(params.geminiKey);
+
+  if (groqKey && !params.audio) {
+    const out = await askGroqJson({
+      apiKey: groqKey,
+      system: `${systemPrompt(params.context, params.defaultExpenseCategoryId)}\n\n${JSON_SHAPE_HINT}`,
+      messages: [
+        ...params.history.slice(-12).map((t) => ({
+          role: t.role === 'model' ? ('assistant' as const) : ('user' as const),
+          content: t.text,
+        })),
+        { role: 'user' as const, content: params.text?.trim() ?? '' },
+      ],
+      signal: params.signal,
+    });
+    if (params.signal?.aborted) return failAnswer('Dibatalkan.');
+    if (out.ok) {
+      const parsed = parseAiJson(out.text);
+      if (parsed) {
+        return {
+          ok: true,
+          model: out.model,
+          transcript: parsed.transcript,
+          reply: parsed.reply,
+          rawTransactions: parsed.transactions,
+          visuals: parsed.visuals,
+        };
+      }
+    }
+    // Groq could not answer: Gemini takes over when it is set up
+    if (!geminiKey) return failAnswer(out.ok ? 'Jawaban Réka tidak terbaca. Coba ulangi.' : out.error);
+  }
+
+  if (!geminiKey) return failAnswer('Sambungkan API Key Groq atau Gemini dulu.');
+  return askGemini(geminiKey, params);
+}
+
+/** The JSON Réka must return, spelled out for models without a response schema */
+const JSON_SHAPE_HINT = `Balas HANYA dengan satu objek JSON valid (tanpa teks lain) berbentuk:
+{"transcript": "", "reply": "string", "transactions": [{"type": "expense|income|saving", "amount": 20000, "categoryId": "id dari daftar", "goalId": "", "note": "string", "date": "YYYY-MM-DD"}], "highlights": [{"label": "string", "value": "string", "tone": "good|bad|neutral"}], "breakdown": {"title": "string", "items": [{"label": "string", "amount": 0}]}, "table": {"title": "string", "columns": ["string"], "rows": [["string"]]}}
+"transactions" boleh kosong []. "highlights", "breakdown", "table" opsional: hapus kuncinya kalau tidak dipakai.`;
+
+async function askGemini(key: string, params: AskFinanceAiParams): Promise<AiAnswer> {
+  const fail = failAnswer;
 
   const userParts: Array<Record<string, unknown>> = [];
   if (params.audio) {

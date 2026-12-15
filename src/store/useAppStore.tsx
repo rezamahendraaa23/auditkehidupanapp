@@ -1062,7 +1062,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(
         input.loadSampleAfter
           ? 'Pengaturan tersimpan dengan data contoh sementara.'
-          : 'Audit Kehidupan siap digunakan!',
+          : 'RÉKA siap digunakan!',
         'success'
       );
     },

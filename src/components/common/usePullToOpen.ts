@@ -86,7 +86,7 @@ export function usePullToOpen(enabled: boolean, onOpen: () => void) {
         if (armed) pillRef.current?.setAttribute('data-armed', 'true');
         else pillRef.current?.removeAttribute('data-armed');
       }
-      setLabel(armed ? 'Lepas, ngobrol sama Kala' : 'Tarik buat panggil Kala');
+      setLabel(armed ? 'Lepas, ngobrol sama Réka' : 'Tarik buat panggil Réka');
     };
 
     const onEnd = () => {

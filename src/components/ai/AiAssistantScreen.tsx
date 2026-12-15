@@ -5,7 +5,9 @@ import { AppIcon } from '../icons/Icons';
 import { useAppStore } from '../../store/useAppStore';
 import type { AiTransactionDraft } from '../../engine/financeAi';
 import { discoverGeminiModels, modelLabel } from '../../engine/geminiModels';
-import { AiVisuals, VoiceWave } from './AiVisuals';
+import { GROQ_MODELS, saveGroqApiKey, testGroqKey } from '../../engine/groqAi';
+import { AiVisuals } from './AiVisuals';
+import { RekaDots, RekaWaitLine } from './RekaThinking';
 import {
   sanitizeGeminiApiKey,
   saveLocalGeminiApiKey,
@@ -18,7 +20,7 @@ import {
   type VoiceClip,
   type VoiceRecording,
 } from '../../engine/voiceRecorder';
-import { KalaBuddy, type KalaMood } from './KalaBuddy';
+import { RekaBuddy, type RekaMood } from './RekaBuddy';
 import { DraftCard, ModelText, useAiChat } from './useAiChat';
 
 const SUGGESTIONS = [
@@ -38,7 +40,7 @@ interface AiAssistantScreenProps {
   onEditDraft: (draft: AiTransactionDraft) => void;
 }
 
-/** Full Kala chat: the whole conversation, the key setup, typing and hold-to-talk */
+/** Full Réka chat: the whole conversation, the key setup, typing and hold-to-talk */
 export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onClose, onEditDraft }) => {
   const { updateSettings } = useAppStore();
   const chat = useAiChat();
@@ -54,6 +56,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyStatus, setKeyStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [showKeySetup, setShowKeySetup] = useState(false);
+  /** Which brain the key form is for; Groq is the fast default */
+  const [provider, setProvider] = useState<'groq' | 'gemini'>('groq');
   const [modelChecks, setModelChecks] = useState<Partial<Record<string, ModelCheckState>>>({});
   const [checkModels, setCheckModels] = useState<string[]>([]);
   const [findingModels, setFindingModels] = useState(false);
@@ -164,6 +168,10 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
       setShowKeySetup(true);
       return;
     }
+    if (!chat.geminiKey) {
+      setNotice('Pesan suara di sini butuh key Gemini. Tarik layar ke bawah buat ngomong lewat panel, atau ketik aja.');
+      return;
+    }
     if (!supportsVoiceRecording()) {
       setNotice('Perekam suara tidak didukung di sini. Ketik saja pesannya.');
       return;
@@ -187,7 +195,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
       const name = err instanceof DOMException ? err.name : '';
       setNotice(
         name === 'NotAllowedError'
-          ? 'Izin mikrofon ditolak. Izinkan mikrofon untuk Audit Kehidupan di pengaturan HP.'
+          ? 'Izin mikrofon ditolak. Izinkan mikrofon untuk RÉKA di pengaturan HP.'
           : 'Mikrofon tidak bisa dipakai. Ketik saja pesannya.'
       );
     });
@@ -204,7 +212,40 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
     void finishRecording();
   };
 
+  const finishKeySetup = (afterSave: () => void) => {
+    // Leave the finished checklist on screen for a moment before moving on
+    window.setTimeout(() => {
+      afterSave();
+      setKeyBusy(false);
+      setKeyInput('');
+      setShowKeySetup(false);
+      setKeyStatus(null);
+      setModelChecks({});
+      setCheckModels([]);
+    }, 900);
+  };
+
   const handleSaveKey = async () => {
+    if (provider === 'groq') {
+      setKeyBusy(true);
+      setKeyStatus(null);
+      setCheckModels([...GROQ_MODELS]);
+      setModelChecks(Object.fromEntries(GROQ_MODELS.map((m) => [m, 'checking' as const])));
+      const res = await testGroqKey(keyInput);
+      if (!res.ok) {
+        setKeyBusy(false);
+        setModelChecks(Object.fromEntries(GROQ_MODELS.map((m) => [m, 'failed' as const])));
+        setKeyStatus({ ok: false, text: res.message });
+        return;
+      }
+      setModelChecks(
+        Object.fromEntries(GROQ_MODELS.map((m) => [m, res.models?.includes(m) ? ('ok' as const) : ('missing' as const)]))
+      );
+      saveGroqApiKey(keyInput);
+      setKeyStatus({ ok: true, text: `${res.message} Réka siap ngebut!` });
+      finishKeySetup(() => {});
+      return;
+    }
     const clean = sanitizeGeminiApiKey(keyInput);
     if (!clean) {
       setKeyStatus({ ok: false, text: 'Tempel API Key dari Google AI Studio dulu.' });
@@ -229,22 +270,13 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
       return;
     }
     saveLocalGeminiApiKey(clean);
-    setKeyStatus({ ok: true, text: 'Key valid. Kala siap ngobrol!' });
-    // Leave the finished checklist on screen for a moment before moving on
-    window.setTimeout(() => {
-      updateSettings({ geminiApiKey: clean }, false);
-      setKeyBusy(false);
-      setKeyInput('');
-      setShowKeySetup(false);
-      setKeyStatus(null);
-      setModelChecks({});
-      setCheckModels([]);
-    }, 900);
+    setKeyStatus({ ok: true, text: 'Key valid. Réka siap ngobrol!' });
+    finishKeySetup(() => updateSettings({ geminiApiKey: clean }, false));
   };
 
   if (!mounted) return null;
 
-  const mood: KalaMood = recording ? 'listening' : busy ? 'thinking' : 'idle';
+  const mood: RekaMood = recording ? 'listening' : busy ? 'thinking' : 'idle';
   const empty = messages.length === 0;
 
   return (
@@ -268,16 +300,16 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
         >
           {/* Header */}
           <div className="flex items-center gap-3 px-4 pb-2 pt-3">
-            <KalaBuddy mood={mood} size={40} levelRef={levelRef} />
+            <RekaBuddy mood={mood} size={40} levelRef={levelRef} />
             <div className="min-w-0 flex-1">
               <h2 id="ai-title" className="font-display text-lg font-bold leading-tight">
-                Kala
+                Réka
               </h2>
               <p className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                 {recording
-                  ? 'Kala dengerin...'
+                  ? 'Réka dengerin...'
                   : busy
-                    ? 'Kala lagi mikir...'
+                    ? 'Réka lagi mikir...'
                     : 'Partner keuanganmu. Catat lewat suara atau tanya apa aja soal uang.'}
               </p>
             </div>
@@ -296,10 +328,21 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 Baru
               </button>
             )}
+            {!needsKey && (
+              <button
+                type="button"
+                onClick={() => setShowKeySetup(true)}
+                aria-label="Atur API Key Réka"
+                className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+              >
+                <AppIcon name="settings" size={17} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup Kala"
+              aria-label="Tutup Réka"
               className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
               style={{ backgroundColor: 'var(--bg-surface-2)' }}
             >
@@ -312,22 +355,62 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
             {needsKey ? (
               <div className="mx-auto mt-6 max-w-[380px] space-y-3">
                 <div className="flex justify-center">
-                  <KalaBuddy mood="idle" size={88} followPointer />
+                  <RekaBuddy mood="idle" size={88} followPointer />
                 </div>
-                <h3 className="text-center font-display text-lg font-bold">Sambungkan Gemini</h3>
+                <h3 className="text-center font-display text-lg font-bold">Sambungkan otak Réka</h3>
+                <div
+                  role="tablist"
+                  aria-label="Pilih penyedia AI"
+                  className="grid grid-cols-2 gap-1 rounded-xl p-1"
+                  style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                >
+                  {(['groq', 'gemini'] as const).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      role="tab"
+                      aria-selected={provider === p}
+                      disabled={keyBusy}
+                      onClick={() => {
+                        setProvider(p);
+                        setKeyInput('');
+                        setKeyStatus(null);
+                        setModelChecks({});
+                        setCheckModels([]);
+                      }}
+                      className="pressable min-h-[40px] rounded-lg text-[13px] font-bold"
+                      style={{
+                        backgroundColor: provider === p ? 'var(--bg-surface)' : 'transparent',
+                        color: provider === p ? 'var(--text-primary)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {p === 'groq' ? 'Groq · paling cepat' : 'Gemini'}
+                    </button>
+                  ))}
+                </div>
                 <p className="text-center text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                  Gratis dari Google. Buka <strong>aistudio.google.com/apikey</strong>, buat API key, lalu
-                  tempel di sini. Key ini juga dipakai untuk scan struk Split Bill.
+                  {provider === 'groq' ? (
+                    <>
+                      Gratis, tanpa kartu kredit, jawabannya ngebut. Buka <strong>console.groq.com/keys</strong>,
+                      buat API key, lalu tempel di sini.
+                    </>
+                  ) : (
+                    <>
+                      Gratis dari Google. Buka <strong>aistudio.google.com/apikey</strong>, buat API key, lalu
+                      tempel di sini. Gemini juga dipakai buat scan struk Split Bill dan jadi cadangan kalau
+                      Groq lagi penuh.
+                    </>
+                  )}
                 </p>
                 <label htmlFor="ai-key" className="sr-only">
-                  Gemini API Key
+                  {provider === 'groq' ? 'Groq API Key' : 'Gemini API Key'}
                 </label>
                 <input
                   id="ai-key"
                   type="password"
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="AIza..."
+                  placeholder={provider === 'groq' ? 'gsk_...' : 'AIza...'}
                   value={keyInput}
                   onChange={(e) => {
                     setKeyInput(e.target.value);
@@ -378,7 +461,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'currentColor' }} />
                             )}
                           </span>
-                          <span className="flex-1 font-semibold">{modelLabel(model)}</span>
+                          <span className="flex-1 font-semibold">{model.startsWith('openai/gpt-oss-') ? `GPT OSS ${model.slice('openai/gpt-oss-'.length).toUpperCase()}` : modelLabel(model)}</span>
                           <span className="text-[11.5px] font-semibold" style={{ color }}>
                             {text}
                           </span>
@@ -407,6 +490,19 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 >
                   {keyBusy ? 'Mengecek key...' : 'Simpan & sambungkan'}
                 </button>
+                {provider === 'groq' && chat.groqKey && !keyBusy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveGroqApiKey('');
+                      setKeyStatus({ ok: true, text: 'Key Groq dihapus dari HP ini.' });
+                    }}
+                    className="pressable min-h-[44px] w-full rounded-xl text-sm font-bold"
+                    style={{ color: 'var(--danger-fg)' }}
+                  >
+                    Hapus key Groq
+                  </button>
+                )}
                 {apiKey && (
                   <button
                     type="button"
@@ -418,13 +514,13 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   </button>
                 )}
                 <p className="text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Kala ditenagai Google Gemini. Saat kamu bertanya, ringkasan data keuanganmu dikirim ke Gemini untuk dijawab.
+                  Saat kamu bertanya, ringkasan data keuanganmu dikirim ke {provider === 'groq' ? 'Groq' : 'Google Gemini'} untuk dijawab. Nyatet pengeluaran biasa diproses di HP, tanpa dikirim. Key cuma disimpan di HP ini.
                 </p>
               </div>
             ) : empty ? (
               <div className="flex min-h-full flex-col items-center justify-center pb-6 text-center">
-                <KalaBuddy mood={mood} size={120} levelRef={levelRef} followPointer onTap={() => {}} label="Kala, ketuk buat nyapa" />
-                <h3 className="mt-6 font-display text-xl font-bold">Hai, aku Kala!</h3>
+                <RekaBuddy mood={mood} size={120} levelRef={levelRef} followPointer onTap={() => {}} label="Réka, ketuk buat nyapa" />
+                <h3 className="mt-6 font-display text-xl font-bold">Hai, aku Réka!</h3>
                 <p className="mt-1 max-w-[300px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                   Partner keuanganmu. Tahan mic lalu bilang <strong>"makan siang 20rb"</strong>, atau tanya
                   apa aja soal uangmu.
@@ -470,11 +566,14 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                           }}
                         >
                           {m.thinking ? (
-                            <span className="ai-dots inline-flex py-1" style={{ color: 'var(--text-muted)' }} aria-label="Kala sedang menjawab">
-                              <span />
-                              <span />
-                              <span />
-                            </span>
+                            <>
+                              <span className="ai-dots inline-flex py-1" style={{ color: 'var(--text-muted)' }} aria-label="Réka sedang menjawab">
+                                <span />
+                                <span />
+                                <span />
+                              </span>
+                              <RekaWaitLine />
+                            </>
                           ) : (
                             <ModelText text={m.text} />
                           )}
@@ -530,9 +629,9 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
               >
                 {recording ? (
                   <div key="rec" className="flex min-h-[44px] flex-1 items-center gap-2.5">
-                    <KalaBuddy mood="listening" size={34} levelRef={levelRef} />
+                    <RekaBuddy mood="listening" size={34} levelRef={levelRef} />
                     <div className="min-w-0 flex-1">
-                      <VoiceWave levelRef={levelRef} bars={18} className="!h-5 justify-start" />
+                      <div className="flex justify-start"><RekaDots mode="listening" levelRef={levelRef} size={7} /></div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                         {latched ? 'Ketuk tombol merah untuk kirim' : 'Lepas untuk kirim'}
                       </div>
@@ -550,7 +649,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 ) : (
                   <React.Fragment key="type">
                     <label htmlFor="ai-input" className="sr-only">
-                      Pesan untuk Kala
+                      Pesan untuk Réka
                     </label>
                     <textarea
                       id="ai-input"

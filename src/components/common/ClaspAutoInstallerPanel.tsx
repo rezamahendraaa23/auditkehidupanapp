@@ -39,7 +39,7 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
   const [showOAuthGuide, setShowOAuthGuide] = useState(
     () => !claspState.clientId
   );
-  const [sheetTitle, setSheetTitle] = useState('Cadangan Audit Kehidupan');
+  const [sheetTitle, setSheetTitle] = useState('Cadangan RÉKA');
 
   const [authBusy, setAuthBusy] = useState(false);
   const [deployBusy, setDeployBusy] = useState(false);
@@ -124,7 +124,7 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
     setFeedback(null);
     setProgress({ step: 'auth', label: 'Menyiapkan instalasi otomatis...' });
     const res = await installAppsScriptEndToEnd({
-      sheetTitle: sheetTitle.trim() || 'Cadangan Audit Kehidupan',
+      sheetTitle: sheetTitle.trim() || 'Cadangan RÉKA',
       onProgress: (ev) => setProgress(ev),
     });
     setDeployBusy(false);
@@ -434,7 +434,7 @@ export const ClaspAutoInstallerPanel: React.FC<ClaspAutoInstallerPanelProps> = (
                 type="text"
                 value={sheetTitle}
                 onChange={(e) => setSheetTitle(e.target.value)}
-                placeholder="Cadangan Audit Kehidupan"
+                placeholder="Cadangan RÉKA"
                 className="min-h-[40px] w-full rounded-xl border px-3 text-xs"
                 style={{
                   backgroundColor: 'var(--bg-surface)',

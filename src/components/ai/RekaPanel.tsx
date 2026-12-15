@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ModalPortal } from '../common/ModalPortal';
 import { lockPageScroll } from '../common/scrollLock';
 import { AppIcon } from '../icons/Icons';
-import { KalaBuddy, type KalaMood } from './KalaBuddy';
-import { AiVisuals, VoiceWave } from './AiVisuals';
+import { RekaBuddy, type RekaMood } from './RekaBuddy';
+import { AiVisuals } from './AiVisuals';
+import { RekaDots, RekaEdgeGlow, RekaThinking } from './RekaThinking';
 import { DraftCard, ModelText, useAiChat, type SendPayload } from './useAiChat';
 import type { AiTransactionDraft } from '../../engine/financeAi';
 import {
@@ -19,7 +20,7 @@ type Capture =
   | { kind: 'live'; session: LiveSpeechSession }
   | { kind: 'rec'; promise: Promise<VoiceRecording> };
 
-interface KalaPanelProps {
+interface RekaPanelProps {
   open: boolean;
   onClose: () => void;
   /** Continue in the full chat screen (also where the Gemini key is set up) */
@@ -38,15 +39,15 @@ let preferRecorder = false;
 const STOP_GRACE_MS = 3000;
 
 const MIC_DENIED =
-  'Kala belum boleh pakai mikrofon. Izinkan mikrofon untuk Audit Kehidupan di pengaturan HP, atau ketik aja.';
+  'Réka belum boleh pakai mikrofon. Izinkan mikrofon untuk RÉKA di pengaturan HP, atau ketik aja.';
 
 /**
  * Pull down, let go, talk: a panel drops from the top with the mic already on.
  * On Android the words appear while speaking (native recognizer) and a pause sends
  * them; elsewhere the voice note itself goes to Gemini. The answer, its cards, or the
- * transactions to save show right here. Swipe down on Kala to ask a follow-up.
+ * transactions to save show right here. Swipe down on Réka to ask a follow-up.
  */
-export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat, onEditDraft }) => {
+export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat, onEditDraft }) => {
   const chat = useAiChat();
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
@@ -108,7 +109,8 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     setPhase('thinking');
     const res = await chat.send(payload);
     if (!res) {
-      setPhase(payload.audio ? 'quiet' : 'typing');
+      // Not a plain expense and no AI key yet: asking needs one
+      setPhase(!chat.apiKey ? 'nokey' : payload.audio ? 'quiet' : 'typing');
       return;
     }
     setResultId(res.modelId);
@@ -166,6 +168,11 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
   };
 
   const startRecorderFallback = () => {
+    // A recorded voice note can only be understood by Gemini: type instead
+    if (!chat.geminiKey) {
+      setPhase('typing');
+      return;
+    }
     if (!supportsVoiceRecording()) {
       setPhase('typing');
       return;
@@ -197,10 +204,6 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     if (captureRef.current || startingRef.current || chat.busy) return;
     if (!isBusyRetry) busyRetriedRef.current = false;
     stopAskedRef.current = false;
-    if (!chat.apiKey) {
-      setPhase('nokey');
-      return;
-    }
     setCelebrate(false);
     setLiveText('');
     liveTextRef.current = '';
@@ -288,8 +291,8 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     setText('');
     setLiveText('');
     setCelebrate(false);
-    if (!chat.apiKey) setPhase('nokey');
-    else void startListening();
+    // Noting spending works without any AI key; only questions need one
+    void startListening();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -304,10 +307,11 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     if (phase === 'typing') inputRef.current?.focus();
   }, [phase]);
 
-  const tapKala = () => {
+  const tapReka = () => {
     const p = phaseRef.current;
     if (p === 'listening') void finishCapture();
-    else if (p !== 'thinking' && p !== 'nokey') void startListening();
+    else if (p === 'thinking') return;
+    else void startListening();
   };
 
   const submitText = async (e: React.FormEvent) => {
@@ -326,7 +330,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
     }
   };
 
-  // Swipe down on Kala's row: the panel stretches a little, and letting go asks again
+  // Swipe down on Réka's row: the panel stretches a little, and letting go asks again
   const setStretch = (px: number, animate: boolean) => {
     const panel = panelRef.current;
     if (!panel) return;
@@ -335,7 +339,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
   };
   const swipeHandlers = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if ((e.target as HTMLElement).closest('button:not(.kala-tap), a, input')) return;
+      if ((e.target as HTMLElement).closest('button:not(.reka-tap), a, input')) return;
       swipeRef.current = { y: e.clientY, id: e.pointerId, dy: 0 };
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -350,7 +354,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
       if (!s || s.id !== e.pointerId) return;
       if (s.dy > 6) setStretch(0, true);
       const p = phaseRef.current;
-      if (s.dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking' && p !== 'nokey') {
+      if (s.dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking') {
         void startListening();
       }
     },
@@ -363,7 +367,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
   if (!mounted) return null;
 
   const listening = phase === 'listening';
-  const mood: KalaMood = celebrate
+  const mood: RekaMood = celebrate
     ? 'happy'
     : listening
       ? 'listening'
@@ -376,18 +380,18 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
   const title = celebrate
     ? 'Sip, udah kucatat!'
     : listening
-      ? 'Kala dengerin...'
+      ? 'Réka dengerin...'
       : phase === 'thinking'
-        ? 'Bentar, Kala mikir...'
+        ? 'Bentar, Réka mikir...'
         : phase === 'quiet'
           ? 'Kok sepi?'
           : phase === 'micError'
             ? 'Mikrofonnya nggak nyala'
             : phase === 'nokey'
-              ? 'Kenalan dulu sama Kala'
+              ? 'Kenalan dulu sama Réka'
               : phase === 'typing'
-                ? 'Ketik buat Kala'
-                : 'Kala';
+                ? 'Ketik buat Réka'
+                : 'Réka';
 
   const spoken = phase === 'thinking' ? liveText : phase === 'result' && userTurn ? userTurn.text : '';
   const subtitle = listening
@@ -403,7 +407,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
           : phase === 'micError'
             ? micMessage
             : phase === 'nokey'
-              ? 'Sambungkan Gemini API Key (gratis) dulu biar Kala bisa bantu.'
+              ? 'Buat nanya-nanya, sambungkan API Key gratis (Groq atau Gemini) dulu. Nyatet pengeluaran tetap bisa tanpa key.'
               : phase === 'typing'
                 ? 'Catat pengeluaran atau tanya soal uangmu.'
                 : phase === 'idle'
@@ -412,7 +416,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-[55]" role="dialog" aria-modal="true" aria-labelledby="kala-title">
+      <div className="fixed inset-0 z-[55]" role="dialog" aria-modal="true" aria-labelledby="reka-title">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-black/55"
@@ -428,7 +432,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
         >
           <div
             ref={panelRef}
-            className="overflow-hidden rounded-b-[28px] border-x border-b"
+            className="relative overflow-hidden rounded-b-[28px] border-x border-b"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
@@ -436,18 +440,18 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
               boxShadow: '0 24px 50px rgba(0,0,0,0.45)',
             }}
           >
-            {/* Kala and what is happening; swipe down here to ask again */}
+            {/* Réka and what is happening; swipe down here to ask again */}
             <div className="flex items-center gap-3 px-4" style={{ touchAction: 'none' }} {...swipeHandlers}>
-              <KalaBuddy
+              <RekaBuddy
                 mood={mood}
                 size={68}
                 levelRef={levelRef}
                 followPointer
-                onTap={tapKala}
-                label={listening ? 'Kala, ketuk untuk kirim' : 'Kala, ketuk untuk ngomong'}
+                onTap={tapReka}
+                label={listening ? 'Réka, ketuk untuk kirim' : 'Réka, ketuk untuk ngomong'}
               />
               <div className="min-w-0 flex-1" aria-live="polite">
-                <h2 id="kala-title" className="font-display text-[17px] font-bold leading-tight">
+                <h2 id="reka-title" className="font-display text-[17px] font-bold leading-tight">
                   {title}
                 </h2>
                 {subtitle && (
@@ -459,7 +463,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup Kala"
+                aria-label="Tutup Réka"
                 className="pressable flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full"
                 style={{ backgroundColor: 'var(--bg-surface-2)' }}
               >
@@ -476,8 +480,12 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                     <span className="ai-caret" aria-hidden="true" />
                   </p>
                 )}
-                <VoiceWave levelRef={levelRef} />
+                <RekaDots mode="listening" levelRef={levelRef} />
               </div>
+            )}
+
+            {phase === 'thinking' && (
+              <RekaThinking />
             )}
 
             {/* Answer, its cards, or the transactions to save */}
@@ -502,7 +510,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                 />
                 {!celebrate && (
                   <p className="pb-1 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                    Mau nanya lagi? Swipe ke bawah di Kala atau ketuk dia.
+                    Mau nanya lagi? Swipe ke bawah di Réka atau ketuk dia.
                   </p>
                 )}
               </div>
@@ -514,12 +522,12 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                 className="mx-4 mt-3 flex items-center gap-2 rounded-full border py-1 pl-4 pr-1"
                 style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-canvas)' }}
               >
-                <label htmlFor="kala-input" className="sr-only">
-                  Pesan untuk Kala
+                <label htmlFor="reka-input" className="sr-only">
+                  Pesan untuk Réka
                 </label>
                 <input
                   ref={inputRef}
-                  id="kala-input"
+                  id="reka-input"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="makan siang 20rb"
@@ -529,7 +537,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                 <button
                   type="submit"
                   disabled={!text.trim()}
-                  aria-label="Kirim ke Kala"
+                  aria-label="Kirim ke Réka"
                   className="pressable flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-50"
                   style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
                 >
@@ -546,7 +554,7 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                   cancelCapture();
                   setPhase(phase === 'typing' ? 'idle' : 'typing');
                 }}
-                disabled={phase === 'thinking' || phase === 'nokey'}
+                disabled={phase === 'thinking'}
                 aria-label={phase === 'typing' ? 'Tutup ketikan' : 'Ketik aja'}
                 className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-40"
                 style={{ backgroundColor: 'var(--bg-surface-2)' }}
@@ -555,21 +563,11 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                 {phase === 'typing' ? 'Batal' : 'Ketik'}
               </button>
 
-              {phase === 'nokey' ? (
-                <button
-                  type="button"
-                  onClick={onOpenChat}
-                  className="pressable flex h-12 items-center gap-2 rounded-full px-5 text-sm font-bold"
-                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-                >
-                  Sambungkan
-                </button>
-              ) : (
-                <button
+              <button
                   type="button"
                   onClick={listening ? () => void finishCapture() : () => void startListening()}
                   disabled={phase === 'thinking'}
-                  aria-label={listening ? 'Selesai ngomong, kirim' : 'Ngomong ke Kala'}
+                  aria-label={listening ? 'Selesai ngomong, kirim' : 'Ngomong ke Réka'}
                   className="pressable flex h-14 w-14 items-center justify-center rounded-full disabled:opacity-50"
                   style={{
                     backgroundColor: listening ? 'var(--danger-fg)' : 'var(--fab-bg)',
@@ -579,7 +577,6 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                 >
                   <AppIcon name={listening ? 'send' : 'mic'} size={22} />
                 </button>
-              )}
 
               <button
                 type="button"
@@ -587,14 +584,19 @@ export const KalaPanel: React.FC<KalaPanelProps> = ({ open, onClose, onOpenChat,
                   cancelCapture();
                   onOpenChat();
                 }}
-                aria-label="Buka chat lengkap"
+                aria-label={phase === 'nokey' ? 'Sambungkan API Key' : 'Buka chat lengkap'}
                 className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold"
                 style={{ backgroundColor: 'var(--bg-surface-2)' }}
               >
-                <AppIcon name="layers" size={14} />
-                Chat
+                <AppIcon name={phase === 'nokey' ? 'settings' : 'layers'} size={14} />
+                {phase === 'nokey' ? 'Sambungkan' : 'Chat'}
               </button>
             </div>
+
+            <RekaEdgeGlow
+              mode={listening ? 'listening' : phase === 'thinking' ? 'thinking' : 'idle'}
+              levelRef={levelRef}
+            />
 
             {/* Swipe up here to put the panel away */}
             <div

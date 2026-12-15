@@ -3,7 +3,7 @@ import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberI
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
-import { findCategoryByKeyword, parseIndonesianVoiceInput } from '../../engine/voiceParser';
+import { findCategoryByKeyword } from '../../engine/voiceParser';
 import { useAppStore } from '../../store/useAppStore';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { AppIcon } from '../icons/Icons';
@@ -120,12 +120,8 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  // Voice Note (VN) + Smart Text-Shortcut state
-  const [voiceInput, setVoiceInput] = useState('');
-  const [isListening, setIsListening] = useState(false);
-  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  // A quick-note chip picked the category from its keyword
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   // Caret to restore after the thousands dots are re-added; null when nothing is pending
   const pendingCaretRef = useRef<number | null>(null);
@@ -138,116 +134,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     if (document.activeElement === el) el.setSelectionRange(caret, caret);
   });
 
-  const applySmartTranscript = (rawText: string) => {
-    const clean = rawText.trim();
-    if (!clean) return;
-    const parsed = parseIndonesianVoiceInput(
-      clean,
-      state.categories,
-      state.savingsGoals,
-      state.settings.defaultExpenseCategoryId
-    );
-    setTxType(parsed.type);
-    if (parsed.amount > 0) setExpr(String(parsed.amount));
-    if (parsed.type === 'saving') {
-      setCategoryId('sav_tabungan');
-      setGoalId(parsed.goalId);
-    } else {
-      setCategoryId(parsed.categoryId);
-      setGoalId(null);
-    }
-    setVnAutoSelected(true);
-    if (parsed.note) setNote(parsed.note);
-    setErrorMsg(null);
-
-    const matchedCatName =
-      parsed.type === 'saving'
-        ? 'Tabungan'
-        : state.categories.find((c) => c.id === parsed.categoryId)?.name ??
-          'Kategori';
-    setVoiceFeedback(
-      parsed.matchedKeyword
-        ? `Cocok "${parsed.matchedKeyword}" -> ${matchedCatName}${parsed.amount > 0 ? ` (${formatRupiah(parsed.amount)})` : ''}`
-        : `Masuk ke ${matchedCatName}${parsed.amount > 0 ? ` (${formatRupiah(parsed.amount)})` : ''}`
-    );
-  };
-
-  const handleToggleVoice = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
-
-    type SpeechRecCtor = new () => {
-      lang: string;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onresult: (ev: {
-        results: ArrayLike<ArrayLike<{ transcript: string }>>;
-      }) => void;
-      onerror: (ev: { error?: string }) => void;
-      onend: () => void;
-      start: () => void;
-      stop: () => void;
-    };
-
-    const win = window as unknown as {
-      SpeechRecognition?: SpeechRecCtor;
-      webkitSpeechRecognition?: SpeechRecCtor;
-    };
-    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-
-    if (!SpeechRec) {
-      setVoiceFeedback(
-        'Mikrofon VN belum didukung browser ini. Ketik cepat misal "parkir 2rb" lalu tekan OK.'
-      );
-      return;
-    }
-
-    try {
-      const rec = new SpeechRec();
-      rec.lang = 'id-ID';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript ?? '';
-        if (transcript) {
-          setVoiceInput(transcript);
-          applySmartTranscript(transcript);
-        }
-      };
-      rec.onerror = (ev) => {
-        setIsListening(false);
-        setVoiceFeedback(
-          ev.error === 'not-allowed'
-            ? 'Izin mikrofon ditolak. Aktifkan izin mikrofon atau ketik cepat "parkir 2rb".'
-            : 'Suara kurang jelas atau offline. Coba ucapkan lagi atau ketik cepat.'
-        );
-      };
-      rec.onend = () => {
-        setIsListening(false);
-      };
-      recognitionRef.current = rec;
-      setIsListening(true);
-      setVoiceFeedback('Mendengarkan... ucapkan misal "parkir 2rb" atau "kopi 25 ribu"');
-      rec.start();
-    } catch {
-      setIsListening(false);
-      setVoiceFeedback('Gagal memulai mikrofon. Ketik cepat misal "parkir 2rb".');
-    }
-  };
-
   useEffect(() => {
-    if (!open) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
+    if (!open) return;
     setErrorMsg(null);
     setConfirmDeleteOpen(false);
-    setVoiceInput('');
-    setVoiceFeedback(null);
     setVnAutoSelected(false);
     if (editing) {
       setTxType(editing.type);
@@ -822,7 +712,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
           )}
         </div>
 
-        {/* Sticky one-handed bottom thumb dock: Smart Text + Submit + VN Mic */}
+        {/* Sticky one-handed bottom thumb dock */}
         <div
           className="shrink-0 space-y-2 border-t px-4 py-2.5"
           style={{
@@ -830,66 +720,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          {!editing &&
-            (isListening || voiceFeedback || voiceInput.trim()) && (
-            <div className="space-y-1.5">
-              {voiceFeedback && (
-                <div
-                  role="status"
-                  className="rounded-xl px-3 py-1.5 text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: isListening
-                      ? 'var(--danger-bg)'
-                      : 'var(--safe-bg)',
-                    color: isListening ? 'var(--danger-fg)' : 'var(--safe-fg)',
-                  }}
-                >
-                  {voiceFeedback}
-                </div>
-              )}
-              <div
-                className="flex items-center gap-1.5 rounded-xl border px-2.5 py-1"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: isListening
-                    ? 'var(--danger-fg)'
-                    : 'var(--border-subtle)',
-                }}
-              >
-                <input
-                  type="text"
-                  autoFocus={!isListening}
-                  value={voiceInput}
-                  onChange={(e) => setVoiceInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      applySmartTranscript(voiceInput);
-                    }
-                  }}
-                  placeholder='Ketik cepat atau tekan VN: "parkir 2rb", "kopi 25rb"'
-                  aria-label="Input cepat suara atau teks"
-                  className="min-h-[34px] flex-1 bg-transparent text-xs outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                />
-                {voiceInput.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => applySmartTranscript(voiceInput)}
-                    className="pressable shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold"
-                    style={{
-                      backgroundColor: 'var(--fab-bg)',
-                      color: 'var(--fab-fg)',
-                    }}
-                  >
-                    Terapkan
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Dock: just Simpan and VN */}
+          {/* Dock: Simpan (voice notes now go through Réka) */}
           <div className="flex gap-2">
             <button
               type="submit"
@@ -910,20 +741,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                     : 'Simpan ke Tabungan'}
             </button>
 
-            {!editing && (
-              <button
-                type="button"
-                onClick={handleToggleVoice}
-                aria-label={isListening ? 'Hentikan rekam suara' : 'Catat lewat suara VN'}
-                aria-pressed={isListening}
-                className="pressable flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl text-white shadow-sm transition-colors"
-                style={{
-                  backgroundColor: isListening ? '#BE123C' : '#157A4C',
-                }}
-              >
-                <AppIcon name="mic" size={20} />
-              </button>
-            )}
           </div>
         </div>
       </form>

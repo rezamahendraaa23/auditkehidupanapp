@@ -1,7 +1,7 @@
 {
-  "name": "Audit Kehidupan",
-  "short_name": "Audit Kehidupan",
-  "description": "Pencatat keuangan pribadi offline berbasis siklus gajian.",
+  "name": "RÉKA",
+  "short_name": "RÉKA",
+  "description": "Merancang keuangan, mengendalikan kehidupan.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#050507",

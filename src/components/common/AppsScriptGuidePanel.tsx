@@ -50,7 +50,7 @@ const LAPTOP_SETUP_STEPS: SetupStepItem[] = [
       'Pada bagian "Jalankan sebagai" (Execute as), pilih: Saya (Me).',
       'Pada bagian "Yang memiliki akses" (Who has access), pilih: Siapa saja (Anyone).',
       'Klik Terapkan (Deploy) -> Izinkan akses (Authorize access) -> pilih akun Google kamu.',
-      'Jika muncul layar "Google hasn\'t verified this app", klik Lanjutan (Advanced) di kiri bawah -> klik Go to Audit Kehidupan (unsafe) -> klik Izinkan (Allow). Ini normal karena script berjalan di akun pribadimu sendiri.',
+      'Jika muncul layar "Google hasn\'t verified this app", klik Lanjutan (Advanced) di kiri bawah -> klik Go to (nama proyek) (unsafe) -> klik Izinkan (Allow). Ini normal karena script berjalan di akun pribadimu sendiri.',
     ],
   },
   {
@@ -90,11 +90,11 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
   };
 
   const handleShareLink = async () => {
-    const shareText = `Link Template Google Sheet Audit Kehidupan (buka di browser laptop untuk setup awal):\n${MASTER_SHEET_COPY_URL}`;
+    const shareText = `Link Template Google Sheet RÉKA (buka di browser laptop untuk setup awal):\n${MASTER_SHEET_COPY_URL}`;
     try {
       if (Capacitor.isNativePlatform()) {
         await Share.share({
-          title: 'Setup Cadangan Audit Kehidupan',
+          title: 'Setup Cadangan RÉKA',
           text: shareText,
           url: MASTER_SHEET_COPY_URL,
           dialogTitle: 'Kirim link ke laptop (WA / Telegram / Catatan)',
@@ -103,7 +103,7 @@ export const AppsScriptGuidePanel: React.FC<AppsScriptGuidePanelProps> = ({
       }
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
-          title: 'Setup Cadangan Audit Kehidupan',
+          title: 'Setup Cadangan RÉKA',
           text: shareText,
           url: MASTER_SHEET_COPY_URL,
         });

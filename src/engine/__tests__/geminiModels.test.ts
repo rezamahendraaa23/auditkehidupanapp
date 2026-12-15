@@ -37,7 +37,7 @@ describe('picking Gemini models from Google\'s live list', () => {
   });
 });
 
-describe('Kala answer cards', () => {
+describe('Réka answer cards', () => {
   it('keeps well-formed visuals and trims them to size', () => {
     const v = sanitizeVisuals({
       highlights: [

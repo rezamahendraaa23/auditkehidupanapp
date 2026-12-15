@@ -336,76 +336,46 @@ button {
   will-change: transform, opacity;
 }
 .ai-pull-pill[data-armed='true'] .ai-pull-glyph {
-  animation: kalaHop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  transform: scale(1.12);
+  transition: transform 200ms ease;
 }
 
 @keyframes aiOrbSpin {
   to { transform: rotate(360deg); }
 }
 
-/* Kala, the AI buddy: one mouth and one pair of eyes per mood */
-.kala .k-eyes-happy,
-.kala .k-m-talk,
-.kala .k-m-o,
-.kala .k-m-grin,
-.kala .k-m-sad { display: none; }
-.kala[data-mood='listening'] .k-m-smile,
-.kala[data-mood='thinking'] .k-m-smile,
-.kala[data-mood='happy'] .k-m-smile,
-.kala[data-mood='sad'] .k-m-smile { display: none; }
-.kala[data-mood='listening'] .k-m-talk,
-.kala[data-mood='thinking'] .k-m-o,
-.kala[data-mood='sad'] .k-m-sad { display: inline; }
-.kala[data-mood='happy'] .k-eyes { display: none; }
-.kala[data-mood='happy'] .k-eyes-happy,
-.kala[data-mood='happy'] .k-m-grin { display: inline; }
+/* Réka: calm by default. Blinks, looks with the eyes, and reacts to the voice. */
+.reka .k-eyes-happy,
+.reka .k-mouth { display: none; }
+.reka[data-mood='listening'] .k-mouth { display: inline; }
+.reka[data-mood='happy'] .k-eyes { display: none; }
+.reka[data-mood='happy'] .k-eyes-happy { display: inline; }
+.reka .k-eyes { transform-box: fill-box; transform-origin: center; animation: rekaBlink 5s infinite;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.reka[data-mood='thinking'] .k-eyes { transform: translate(3px, -5px) scaleY(0.85); animation: none; }
+.reka[data-mood='sad'] .k-eyes { transform: translateY(4px) scaleY(0.6); animation: none; }
+.reka .k-body { transform-box: fill-box; transform-origin: center; transition: transform 300ms ease; }
+.reka[data-poked='true'] .k-body { animation: rekaTap 340ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.reka:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 50%; }
 
-.kala .k-float { animation: kalaFloat 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.kala .k-squish { transform-box: fill-box; transform-origin: 50% 100%; }
-.kala .k-eyes { transform-box: fill-box; transform-origin: center; animation: kalaBlink 4.6s infinite; }
-.kala .k-pupils { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
-.kala .k-coin { transform-box: fill-box; transform-origin: center; }
-.kala[data-mood='thinking'] .k-pupils { transform: translate(2.5px, -3.5px); }
-.kala[data-mood='thinking'] .k-float { animation: kalaThink 1.6s ease-in-out infinite; }
-.kala[data-mood='thinking'] .k-coin { animation: kalaCoinSpin 1.2s linear infinite; }
-.kala[data-mood='listening'] .k-coin { animation: kalaCoinPulse 0.9s ease-in-out infinite; }
-.kala[data-mood='happy'] .k-float { animation: kalaHop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 2; }
-.kala[data-mood='sad'] .k-float { animation: kalaFloat 4.5s ease-in-out infinite; }
-.kala[data-mood='sad'] .k-pupils { transform: translate(0, 2.5px); }
-.kala[data-poked='true'] .k-squish { animation: kalaSquish 460ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-.kala:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 50%; }
+@keyframes rekaBlink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes rekaTap {
+  40% { transform: scale(0.92); }
+}
 
-@keyframes kalaFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
+/* Siri-like light along the bottom edge of Réka's panel */
+.reka-edge-glow {
+  position: absolute; left: 8%; right: 8%; bottom: 0; height: 3px; border-radius: 3px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, #7CB3FF, #DE5B95, #F2C063, #5FD3A3, #7CB3FF);
+  background-size: 200% 100%;
+  box-shadow: 0 0 18px 2px rgba(222, 91, 149, 0.45);
+  animation: rekaGlowDrift 4s linear infinite;
 }
-@keyframes kalaBlink {
-  0%, 93%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.1); }
-  97% { transform: scaleY(1); }
-}
-@keyframes kalaThink {
-  0%, 100% { transform: rotate(-4deg) translateY(0); }
-  50% { transform: rotate(4deg) translateY(-2px); }
-}
-@keyframes kalaHop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  40% { transform: translateY(-9px) scale(1.04, 0.97); }
-}
-@keyframes kalaSquish {
-  0% { transform: scale(1); }
-  35% { transform: scale(1.14, 0.84); }
-  65% { transform: scale(0.94, 1.08); }
-  100% { transform: scale(1); }
-}
-@keyframes kalaCoinPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.25); }
-}
-@keyframes kalaCoinSpin {
-  0% { transform: scaleX(1); }
-  50% { transform: scaleX(0.15); }
-  100% { transform: scaleX(1); }
+@keyframes rekaGlowDrift {
+  to { background-position: 200% 0; }
 }
 
 /* Blinking caret after the words being spoken */
@@ -423,7 +393,7 @@ button {
   50% { opacity: 0; }
 }
 
-/* Bars in Kala's breakdown grow in from the left */
+/* Bars in Réka's breakdown grow in from the left */
 @keyframes aiBarGrow {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
@@ -465,10 +435,9 @@ button {
   .ai-spinner,
   .ai-bar-grow,
   .ai-caret,
-  .kala .k-float,
-  .kala .k-eyes,
-  .kala .k-coin,
-  .kala .k-squish,
+  .reka .k-eyes,
+  .reka .k-body,
+  .reka-edge-glow,
   .ai-pull-pill[data-armed='true'] .ai-pull-glyph {
     animation: none !important;
   }

@@ -29,8 +29,8 @@ import { checkForAppUpdate, type UpdateCheckResult } from './version';
 import { useTabSlideClass } from './components/common/useTabSlide';
 import { dismissSplash } from './splash';
 import { AiAssistantScreen } from './components/ai/AiAssistantScreen';
-import { KalaPanel } from './components/ai/KalaPanel';
-import { KalaBuddy } from './components/ai/KalaBuddy';
+import { RekaPanel } from './components/ai/RekaPanel';
+import { RekaBuddy } from './components/ai/RekaBuddy';
 import { usePullToOpen } from './components/common/usePullToOpen';
 
 const TAB_ORDER: readonly NavTab[] = ['ringkasan', 'anggaran', 'kalender', 'riwayat', 'pengaturan'];
@@ -91,8 +91,8 @@ const AppShell: React.FC = () => {
   const [bannerDownloading, setBannerDownloading] = useState(false);
   const [bannerProgress, setBannerProgress] = useState<ApkDownloadProgress | null>(null);
   const tabSlideClass = useTabSlideClass(activeTab, TAB_ORDER);
-  // Kala: the quick drop-down panel, and the full chat behind "Chat"
-  const [kalaOpen, setKalaOpen] = useState(false);
+  // Réka: the quick drop-down panel, and the full chat behind "Chat"
+  const [rekaOpen, setRekaOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const pull = usePullToOpen(
     !loading &&
@@ -100,10 +100,10 @@ const AppShell: React.FC = () => {
       state.settings.onboardingCompleted &&
       activeTab !== 'pengaturan' &&
       !aiOpen &&
-      !kalaOpen &&
+      !rekaOpen &&
       !quickAddOpen &&
       !nfcOpen,
-    () => setKalaOpen(true)
+    () => setRekaOpen(true)
   );
 
   useEffect(() => {
@@ -409,8 +409,8 @@ const AppShell: React.FC = () => {
         setQuickAddOpen(false);
       } else if (aiOpen) {
         setAiOpen(false);
-      } else if (kalaOpen) {
-        setKalaOpen(false);
+      } else if (rekaOpen) {
+        setRekaOpen(false);
       } else if (activeTab === 'pengaturan') {
         setActiveTab(previousTab);
       } else if (activeTab !== 'ringkasan') {
@@ -422,7 +422,7 @@ const AppShell: React.FC = () => {
     return () => {
       listener.then((h) => h.remove()).catch(() => {});
     };
-  }, [activeTab, previousTab, quickAddOpen, aiOpen, kalaOpen]);
+  }, [activeTab, previousTab, quickAddOpen, aiOpen, rekaOpen]);
 
   const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
@@ -708,7 +708,7 @@ const AppShell: React.FC = () => {
           onClose={() => setQuickAddOpen(false)}
         />
 
-        {/* Pull down from the top and let go to call Kala */}
+        {/* Pull down from the top and let go to call Réka */}
         <div ref={pull.pillRef} className="ai-pull-pill" aria-hidden="true">
           <div
             className="flex items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-3.5 shadow-xl"
@@ -731,24 +731,24 @@ const AppShell: React.FC = () => {
                 />
               </svg>
               <span className="ai-pull-glyph flex">
-                <KalaBuddy mood="idle" size={24} />
+                <RekaBuddy mood="idle" size={24} />
               </span>
             </span>
             <span ref={pull.labelRef} className="text-xs font-bold">
-              Tarik buat panggil Kala
+              Tarik buat panggil Réka
             </span>
           </div>
         </div>
 
-        <KalaPanel
-          open={kalaOpen}
-          onClose={() => setKalaOpen(false)}
+        <RekaPanel
+          open={rekaOpen}
+          onClose={() => setRekaOpen(false)}
           onOpenChat={() => {
-            setKalaOpen(false);
+            setRekaOpen(false);
             setAiOpen(true);
           }}
           onEditDraft={(d) => {
-            setKalaOpen(false);
+            setRekaOpen(false);
             handleOpenQuickAdd({
               type: d.type,
               amount: d.amount,

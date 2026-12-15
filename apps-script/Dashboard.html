@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Audit Kehidupan | Dashboard Web</title>
+  <title>RÉKA | Dashboard Web</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -440,6 +440,17 @@
     }
     .lock-card { width: 100%; max-width: 460px; }
     .hidden { display: none !important; }
+    .spin {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2.5px solid var(--border-strong);
+      border-top-color: #D9A93B;
+      animation: spin 800ms linear infinite;
+      margin: 0 auto 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
     .rec-item {
       border: 1px solid var(--border);
       background: var(--bg-canvas);
@@ -501,21 +512,25 @@
   <div id="lockView" class="lock-wrap">
     <div class="card lock-card">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-        <img
-          src="data:image/jpeg;base64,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"
-          width="44"
-          height="44"
-          alt="Ikon Audit Kehidupan"
-          style="border-radius:11px;object-fit:cover;box-shadow:0 6px 16px rgba(0,0,0,0.45);border:1px solid var(--border-strong);"
-        />
+        <svg width="44" height="44" viewBox="0 0 64 64" role="img" aria-label="Ikon RÉKA" style="flex-shrink:0;border-radius:11px;border:1px solid var(--border-strong);box-shadow:0 6px 16px rgba(0,0,0,0.35);">
+          <rect width="64" height="64" rx="14" fill="#0A0A0C"/>
+          <g transform="translate(32 33) scale(0.52) translate(-63 -13.5)">
+            <g fill="#F2F0EA"><rect x="46" y="0" width="8" height="48"/><rect x="60" y="0" width="20" height="8"/><rect x="60" y="20" width="16" height="8"/><rect x="60" y="40" width="20" height="8"/></g>
+            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B"/>
+          </g>
+        </svg>
         <div>
-          <h1 style="margin:0;font-family:var(--font-display);font-size:20px;">Audit Kehidupan</h1>
-          <div style="font-size:12px;color:var(--text-muted);">Dashboard Web Google Sheet</div>
+          <h1 style="margin:0;line-height:1;"><svg aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="26" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="miter" style="display:block;">
+            <path d="M4 48V4H26L34 12V18L26 26H8M22 26L36 48"/><path d="M50 0V48 M60 4H80 M60 24H76 M60 44H80"/><path d="M94 0V48M128 0L100 24L128 48"/><path d="M136 48L156 2L176 48"/>
+            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B" stroke="none"/>
+          </svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">RÉKA</span></h1>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Merancang keuangan, mengendalikan kehidupan.</div>
         </div>
       </div>
 
-      <div id="checkingPane" style="padding:18px 0;text-align:center;color:var(--text-secondary);font-size:13px;">
-        Memeriksa status instalasi Spreadsheet...
+      <div id="checkingPane" role="status" aria-live="polite" style="padding:22px 0;text-align:center;color:var(--text-secondary);font-size:13px;">
+        <div class="spin" aria-hidden="true"></div>
+        <span id="checkingText">Memeriksa status instalasi Spreadsheet...</span>
       </div>
 
       <div id="setupPane" class="hidden">
@@ -530,7 +545,7 @@
             <label for="customKeyInput" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">
               SYNC_KEY Kustom (Opsional)
             </label>
-            <input id="customKeyInput" type="text" class="input" style="width:100%;" placeholder="Kosongkan untuk dibuatkan kunci acak otomatis" />
+            <input id="customKeyInput" type="text" class="input" style="width:100%;" placeholder="Kosongkan untuk dibuatkan, contoh K7QM-3VXP-9HDT" />
           </div>
 
           <div>
@@ -551,7 +566,7 @@
         <div class="pill badge-safe" style="align-self:flex-start;">Berhasil Dibangun Otomatis</div>
         <h2 style="margin:0;font-family:var(--font-display);font-size:18px;">Kunci & Tab Sheet Siap Dipakai</h2>
         <p style="margin:0;color:var(--text-secondary);font-size:12.5px;">
-          Salin kedua nilai di bawah ke menu <strong>Pengaturan -> Cadangan</strong> di aplikasi HP Audit Kehidupan. Demi keamanan, SYNC_KEY hanya tampil sekali di sini.
+          Salin kedua nilai di bawah ke menu <strong>Pengaturan -> Cadangan</strong> di aplikasi HP RÉKA. Demi keamanan, SYNC_KEY hanya tampil sekali di sini.
         </p>
 
         <div>
@@ -594,15 +609,18 @@
   <div id="dashView" class="shell hidden">
     <header class="topbar">
       <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        <img
-          src="data:image/jpeg;base64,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"
-          width="42"
-          height="42"
-          alt="Ikon Audit Kehidupan"
-          style="border-radius:11px;object-fit:cover;border:1px solid var(--border-strong);"
-        />
+        <svg width="42" height="42" viewBox="0 0 64 64" role="img" aria-label="Ikon RÉKA" style="flex-shrink:0;border-radius:11px;border:1px solid var(--border-strong);box-shadow:0 6px 16px rgba(0,0,0,0.35);">
+          <rect width="64" height="64" rx="14" fill="#0A0A0C"/>
+          <g transform="translate(32 33) scale(0.52) translate(-63 -13.5)">
+            <g fill="#F2F0EA"><rect x="46" y="0" width="8" height="48"/><rect x="60" y="0" width="20" height="8"/><rect x="60" y="20" width="16" height="8"/><rect x="60" y="40" width="20" height="8"/></g>
+            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B"/>
+          </g>
+        </svg>
         <div>
-          <h1 style="margin:0;font-family:var(--font-display);font-size:24px;line-height:1.15;">Audit Kehidupan</h1>
+          <h1 style="margin:0;line-height:1;"><svg aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="30" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="miter" style="display:block;">
+            <path d="M4 48V4H26L34 12V18L26 26H8M22 26L36 48"/><path d="M50 0V48 M60 4H80 M60 24H76 M60 44H80"/><path d="M94 0V48M128 0L100 24L128 48"/><path d="M136 48L156 2L176 48"/>
+            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B" stroke="none"/>
+          </svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">RÉKA</span></h1>
           <div id="syncInfo" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Memuat data cadangan...</div>
         </div>
       </div>
@@ -638,7 +656,7 @@
           <span class="pill badge-info" style="margin-bottom:8px;">Siap Menerima Cadangan</span>
           <h2 style="margin:0;font-family:var(--font-display);font-size:20px;">Belum ada cadangan transaksi di Google Sheet</h2>
           <p style="color:var(--text-secondary);margin:6px 0 0;max-width:620px;font-size:13px;">
-            Hubungkan aplikasi Android Audit Kehidupan ke Web App ini lalu tekan tombol <strong>Cadangkan</strong>. Ringkasan periode, treemap kategori dominan, dan audit per periode gajian akan tampil otomatis di sini.
+            Hubungkan aplikasi Android RÉKA ke Web App ini lalu tekan tombol <strong>Cadangkan</strong>. Ringkasan periode, treemap kategori dominan, dan audit per periode gajian akan tampil otomatis di sini.
           </p>
         </div>
         <button id="emptyOpenKeysBtn" type="button" class="btn btn-primary">Lihat URL & Kunci</button>
@@ -892,10 +910,11 @@
       </div>
 
       <div style="border-top:1px solid var(--border);padding-top:12px;">
-        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Buat Ulang SYNC_KEY (Rotasi)</div>
+        <div style="font-size:12px;font-weight:700;margin-bottom:2px;">Ganti SYNC_KEY</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:6px;">Isi kunci sendiri (min. 8 karakter), atau kosongkan untuk dibuatkan yang pendek.</div>
         <div style="display:flex;gap:8px;">
-          <input id="rotateKeyInput" type="text" class="input" style="flex:1;" placeholder="Kosongkan untuk acak otomatis" />
-          <button id="rotateKeyBtn" type="button" class="btn btn-primary">Create Key</button>
+          <input id="rotateKeyInput" type="text" class="input" style="flex:1;" placeholder="contoh K7QM-3VXP-9HDT" autocomplete="off" />
+          <button id="rotateKeyBtn" type="button" class="btn btn-primary">Ganti Kunci</button>
         </div>
       </div>
 
@@ -1625,20 +1644,29 @@
       renderDashboard();
     }
 
-    function loadWithKey(key) {
+    // auto: the key came from the app link or this browser session, so the user sees a
+    // loading step instead of an empty key field; the form only appears if the key fails
+    function loadWithKey(key, auto) {
       const btn = document.getElementById('unlockBtn');
       const errEl = document.getElementById('lockError');
       btn.disabled = true;
       btn.textContent = 'Memverifikasi...';
       errEl.textContent = '';
+      if (auto) {
+        document.getElementById('checkingText').textContent = 'Membuka dashboard...';
+        showLockPane('checkingPane');
+      }
 
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false;
           btn.textContent = 'Buka Dashboard';
           if (!res || !res.ok) {
-            errEl.textContent = (res && res.message) || 'Gagal membuka dashboard.';
+            errEl.textContent = auto
+              ? 'Kunci dari aplikasi tidak cocok. Masukkan SYNC_KEY yang benar.'
+              : (res && res.message) || 'Gagal membuka dashboard.';
             sessionStorage.removeItem('ak_sync_key');
+            if (auto) showLockPane('unlockPane');
             return;
           }
           currentKey = key;
@@ -1652,6 +1680,7 @@
           btn.disabled = false;
           btn.textContent = 'Buka Dashboard';
           errEl.textContent = 'Gagal memuat data: ' + (err && err.message ? err.message : String(err));
+          if (auto) showLockPane('unlockPane');
         })
         .getDashboardData(key);
     }
@@ -1662,7 +1691,7 @@
     document.getElementById('unlockForm').addEventListener('submit', function (e) {
       e.preventDefault();
       const val = document.getElementById('keyInput').value.trim();
-      if (val) loadWithKey(val);
+      if (val) loadWithKey(val, false);
     });
 
     document.getElementById('periodSelect').addEventListener('change', function (e) {
@@ -1686,7 +1715,7 @@
     });
 
     document.getElementById('refreshBtn').addEventListener('click', function () {
-      if (currentKey && typeof google !== 'undefined' && google.script) loadWithKey(currentKey);
+      if (currentKey && typeof google !== 'undefined' && google.script) loadWithKey(currentKey, false);
     });
 
     function resetTxPageAndRender() {
@@ -1760,7 +1789,7 @@
       copyTextToClipboard(cachedWebAppUrl, e.target);
     });
     document.getElementById('enterDashAfterSetupBtn').addEventListener('click', function () {
-      if (newlyCreatedKey) loadWithKey(newlyCreatedKey);
+      if (newlyCreatedKey) loadWithKey(newlyCreatedKey, false);
     });
 
     const keysModal = document.getElementById('keysModal');
@@ -1782,7 +1811,7 @@
       const fb = document.getElementById('modalKeyFeedback');
       const nextVal = document.getElementById('rotateKeyInput').value.trim();
       fb.style.color = 'var(--text-secondary)';
-      fb.textContent = 'Membuat kunci baru...';
+      fb.textContent = 'Mengganti kunci...';
       google.script.run
         .withSuccessHandler(function (res) {
           if (!res || !res.ok) {
@@ -1794,7 +1823,7 @@
           sessionStorage.setItem('ak_sync_key', currentKey);
           document.getElementById('rotateKeyInput').value = '';
           fb.style.color = 'var(--safe-fg)';
-          fb.textContent = 'SYNC_KEY baru: ' + res.syncKey + ' (salin & perbarui di HP).';
+          fb.textContent = 'SYNC_KEY baru: ' + res.syncKey + '. Ganti juga di Pengaturan → Cadangan di HP.';
         })
         .withFailureHandler(function (err) {
           fb.style.color = 'var(--danger-fg)';
@@ -1875,12 +1904,12 @@
             showLockPane('setupPane');
             return;
           }
-          showLockPane('unlockPane');
-          if (currentKey) loadWithKey(currentKey);
+          if (currentKey) loadWithKey(currentKey, true);
+          else showLockPane('unlockPane');
         })
         .withFailureHandler(function () {
-          showLockPane('unlockPane');
-          if (currentKey) loadWithKey(currentKey);
+          if (currentKey) loadWithKey(currentKey, true);
+          else showLockPane('unlockPane');
         })
         .getSetupStatus();
       });

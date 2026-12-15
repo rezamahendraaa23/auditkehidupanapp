@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon, BrandMark } from '../icons/Icons';
+import { RekaWordmark } from '../brand/RekaBrand';
 
 interface VirtualPhoneFrameProps {
   children: React.ReactNode;
@@ -89,7 +90,7 @@ export const VirtualPhoneFrame: React.FC<VirtualPhoneFrameProps> = ({
         <div className="flex items-center gap-3">
           <BrandMark size={44} />
           <div>
-            <div className="font-display text-base font-bold">Audit Kehidupan</div>
+            <RekaWordmark height={20} />
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
               Pratinjau Virtual HP
             </div>

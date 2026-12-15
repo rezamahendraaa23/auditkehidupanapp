@@ -28,6 +28,7 @@ import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
 import { NumberField } from '../components/common/NumberField';
 import { ConfirmDialog } from '../components/modals/ConfirmDialog';
+import { RekaWordmark } from '../components/brand/RekaBrand';
 
 type SettingsTab = 'umum' | 'siklus' | 'cadangan' | 'libur';
 
@@ -701,11 +702,9 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
         <div className="flex min-w-0 items-center gap-3">
           <BrandMark size={38} />
           <div className="min-w-0">
-            <div className="truncate font-display text-sm font-bold">
-              Audit Kehidupan
-            </div>
+            <RekaWordmark height={17} />
             <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Versi v{APP_VERSION} · Offline-first di HP
+              Versi v{APP_VERSION} · Merancang keuangan, mengendalikan kehidupan.
             </div>
           </div>
         </div>

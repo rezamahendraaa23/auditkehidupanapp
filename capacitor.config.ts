@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'id.auditkehidupan.app',
-  appName: 'Audit Kehidupan',
+  appName: 'RÉKA',
   webDir: 'dist',
   android: {
     backgroundColor: '#09090B',

@@ -143,7 +143,7 @@ async function createAuditSpreadsheet(
     },
     body: JSON.stringify({
       properties: {
-        title: title.trim() || 'Cadangan Audit Kehidupan',
+        title: title.trim() || 'Cadangan RÉKA',
         locale: 'id_ID',
         timeZone: 'Asia/Jakarta',
       },
@@ -183,7 +183,7 @@ async function createBoundScriptProject(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      title: `${title.trim() || 'Audit Kehidupan'} Backend`,
+      title: `${title.trim() || 'RÉKA'} Backend`,
       parentId: spreadsheetId,
     }),
   });
@@ -261,7 +261,7 @@ async function createOrUpdateWebAppDeployment(params: {
   existingDeploymentId?: string;
 }): Promise<{ deploymentId: string; webAppUrl: string }> {
   const { accessToken, scriptId, versionNumber, existingDeploymentId } = params;
-  const description = `Audit Kehidupan v${APP_VERSION}`;
+  const description = `RÉKA v${APP_VERSION}`;
 
   if (existingDeploymentId) {
     const res = await fetch(
@@ -371,7 +371,7 @@ export async function installAppsScriptEndToEnd(params: {
     const versionNumber = await createScriptVersion(
       token.accessToken,
       project.scriptId,
-      `Audit Kehidupan v${APP_VERSION}`
+      `RÉKA v${APP_VERSION}`
     );
 
     params.onProgress?.({ step: 'deploy', label: 'Mempublikasikan Web App...' });
@@ -445,7 +445,7 @@ export async function updateAppsScriptEndToEnd(params: {
     const versionNumber = await createScriptVersion(
       token.accessToken,
       cur.scriptId,
-      `Update Audit Kehidupan v${APP_VERSION}`
+      `Update RÉKA v${APP_VERSION}`
     );
 
     params.onProgress?.({

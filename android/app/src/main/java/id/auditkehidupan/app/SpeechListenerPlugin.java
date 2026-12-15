@@ -17,7 +17,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 
 /**
- * Live speech-to-text for Kala using Android's own SpeechRecognizer. The WebView has
+ * Live speech-to-text for the Reka assistant using Android's own SpeechRecognizer. The WebView has
  * no speech recognition, so words would otherwise only be known after the whole voice
  * note reached Gemini. Streams to the web app:
  *   "partial" {text}   words so far, while the user is still talking

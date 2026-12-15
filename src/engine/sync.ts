@@ -23,7 +23,7 @@ export function buildSyncPayload(
   return {
     schemaVersion: SYNC_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    deviceLabel: 'Audit Kehidupan Android',
+    deviceLabel: 'RÉKA Android',
     transactions: state.transactions,
     categories: state.categories,
     savingsGoals: state.savingsGoals,

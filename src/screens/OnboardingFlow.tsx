@@ -14,6 +14,7 @@ import { useAppStore } from '../store/useAppStore';
 import { AppIcon, BrandMark } from '../components/icons/Icons';
 import { NumberField } from '../components/common/NumberField';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
+import { RekaWordmark } from '../components/brand/RekaBrand';
 
 const TOTAL_STEPS = 5;
 
@@ -249,9 +250,7 @@ export const OnboardingFlow: React.FC = () => {
             <div className="flex items-center gap-2.5">
               <BrandMark size={34} />
               <div>
-                <div className="font-display text-sm font-bold leading-tight">
-                  Audit Kehidupan
-                </div>
+                <RekaWordmark height={17} />
                 <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   Langkah {step} dari {TOTAL_STEPS}
                 </div>
@@ -1253,7 +1252,7 @@ export const OnboardingFlow: React.FC = () => {
               className="pressable min-h-[50px] flex-1 rounded-2xl text-sm font-bold shadow-lg"
               style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
             >
-              Mulai Audit Kehidupan
+              Mulai pakai RÉKA
             </button>
           )}
         </footer>

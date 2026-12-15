@@ -42,7 +42,7 @@ interface IconProps {
   filled?: boolean;
 }
 
-// Bespoke Duotone-Soft Fintech SVG Icon Set crafted for Audit Kehidupan.
+// Bespoke Duotone-Soft Fintech SVG Icon Set crafted for RÉKA.
 // Combines crisp 1.9px geometry with subtle translucent inner fills for native app depth.
 export const AppIcon: React.FC<IconProps> = ({
   name,
@@ -406,7 +406,7 @@ export const BrandMark: React.FC<{ size?: number }> = ({ size = 40 }) => (
     src="./app-icon.png"
     width={size}
     height={size}
-    alt="Ikon Audit Kehidupan"
+    alt="Ikon RÉKA"
     className="rounded-[22%] object-cover shadow-sm"
     style={{ width: size, height: size }}
   />

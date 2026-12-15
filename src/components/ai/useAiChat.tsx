@@ -9,6 +9,8 @@ import {
   type AiVisuals,
 } from '../../engine/financeAi';
 import { readLocalGeminiApiKey, sanitizeGeminiApiKey } from '../../engine/receiptScanner';
+import { readGroqApiKey } from '../../engine/groqAi';
+import { parseQuickExpenses, quickExpenseReply } from '../../engine/quickExpense';
 import type { VoiceClip } from '../../engine/voiceRecorder';
 import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { AppIcon } from '../icons/Icons';
@@ -78,10 +80,14 @@ export function useAiChat() {
   const { state, todayIso, saveTransaction, showToast } = store;
   const { messages, busy } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  const apiKey = useMemo(
+  const geminiKey = useMemo(
     () => sanitizeGeminiApiKey(state.settings.geminiApiKey) || readLocalGeminiApiKey(),
     [state.settings.geminiApiKey]
   );
+  // Device-only and cheap to read, so it is read fresh on every render
+  const groqKey = readGroqApiKey();
+  /** Truthy when Réka has any brain to ask */
+  const apiKey = groqKey || geminiKey;
   const catById = useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
 
   const historyFor = (msgs: ChatMessage[]): AiChatTurn[] =>
@@ -105,7 +111,31 @@ export function useAiChat() {
     replaceId?: string
   ): Promise<SendResult | null> => {
     const text = payload.text?.trim();
-    if (snapshot.busy || (!text && !payload.audio) || !apiKey) return null;
+    if (snapshot.busy || (!text && !payload.audio)) return null;
+
+    // Plain spending like "makan siang 20rb sama parkir 5rb": noted instantly, no AI wait
+    if (text && !payload.audio && !replaceId) {
+      const quick = parseQuickExpenses(
+        text,
+        state.categories.filter((c) => !c.deletedAt),
+        state.savingsGoals.filter((g) => !g.deletedAt),
+        state.settings.defaultExpenseCategoryId,
+        todayIso
+      );
+      if (quick?.length) {
+        const modelId = newId();
+        lastActivityAt = Date.now();
+        setSnapshot({
+          messages: [
+            ...snapshot.messages,
+            { id: newId(), role: 'user', text, voice: payload.spoken },
+            { id: modelId, role: 'model', text: quickExpenseReply(quick), drafts: quick, draftState: 'pending' },
+          ],
+        });
+        return { ok: true, modelId };
+      }
+    }
+    if (!apiKey) return null;
 
     const userId = newId();
     const modelId = newId();
@@ -129,7 +159,8 @@ export function useAiChat() {
     let res: Awaited<ReturnType<typeof askFinanceAi>>;
     try {
       res = await askFinanceAi({
-        apiKey,
+        geminiKey,
+        groqKey,
         context: buildFinanceContext({
           state,
           todayIso,
@@ -146,7 +177,7 @@ export function useAiChat() {
       });
     } catch {
       // Never leave the chat stuck "thinking"
-      res = { ok: false, transcript: '', reply: '', rawTransactions: [], error: 'Kala lagi kesandung. Coba lagi ya.' };
+      res = { ok: false, transcript: '', reply: '', rawTransactions: [], error: 'Réka lagi kesandung. Coba lagi ya.' };
     }
     if (ctl.signal.aborted) return null;
     controller = null;
@@ -230,7 +261,7 @@ export function useAiChat() {
     if (snapshot.messages.length && !snapshot.busy && Date.now() - lastActivityAt > ms) newChat();
   };
 
-  return { messages, busy, apiKey, send, saveDrafts, removeDraft, takeDraft, newChat, resetIfIdle };
+  return { messages, busy, apiKey, geminiKey, groqKey, send, saveDrafts, removeDraft, takeDraft, newChat, resetIfIdle };
 }
 
 /** Bold (**x**) inside one line of model text */

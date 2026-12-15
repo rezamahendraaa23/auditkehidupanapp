@@ -1,5 +1,6 @@
 /**
- * Audit Kehidupan - Google Apps Script Backend & Web Dashboard
+ * RÉKA (dulu Audit Kehidupan) - Google Apps Script Backend & Web Dashboard
+ * Function names keep the old name on purpose: installed dashboards call them.
  *
  * Cara pemasangan ringkas (otomatis tanpa atur Script Properties manual):
  * 1. Buat Google Spreadsheet baru -> menu Ekstensi -> Apps Script.
@@ -56,7 +57,7 @@ function setupAuditKehidupan() {
       'PERINGATAN: Script Property SYNC_KEY belum diisi. Buka Project Settings -> Script Properties -> tambahkan SYNC_KEY sebelum deploy.'
     );
   } else {
-    Logger.log('Semua tab Audit Kehidupan siap digunakan dan SYNC_KEY sudah terpasang.');
+    Logger.log('Semua tab RÉKA siap digunakan dan SYNC_KEY sudah terpasang.');
   }
 }
 
@@ -65,7 +66,7 @@ function setupAuditKehidupan() {
  */
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Dashboard')
-    .setTitle('Audit Kehidupan | Dashboard Keuangan')
+    .setTitle('RÉKA | Dashboard Keuangan')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -159,7 +160,7 @@ function initializeAuditKehidupan(customSyncKey, optionalHolidayKey) {
 
     const generatedKey =
       cleanedCustom ||
-      'ak_' + Utilities.getUuid().replace(/-/g, '') + Math.floor(1000 + Math.random() * 9000);
+      generateSyncKey_();
 
     setupAuditKehidupan();
     props.setProperty('SYNC_KEY', generatedKey);
@@ -210,7 +211,7 @@ function updateServerKeys(currentSyncKey, options) {
     }
     activeKey =
       customNext ||
-      'ak_' + Utilities.getUuid().replace(/-/g, '') + Math.floor(1000 + Math.random() * 9000);
+      generateSyncKey_();
     props.setProperty('SYNC_KEY', activeKey);
   }
 
@@ -341,7 +342,7 @@ function handlePush_(payload) {
       {
         lastSyncedAt: nowIso,
         schemaVersion: payload.schemaVersion || 1,
-        deviceLabel: payload.deviceLabel || 'Audit Kehidupan',
+        deviceLabel: payload.deviceLabel || 'RÉKA',
         transactionCount: txCount,
         categoryCount: catCount,
       }
@@ -647,9 +648,32 @@ function readKeyValueSheet_(sheet) {
   return out;
 }
 
+// Short keys like "K7QM-3VXP-9HDT": letters and digits that cannot be mistaken for each
+// other (no 0/O, 1/I/L). 12 random characters from 31 is about 59 bits. Randomness comes
+// from Utilities.getUuid; the UUID's fixed version and variant bytes are skipped.
+const SYNC_KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const SHORT_SYNC_KEY = /^[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}$/;
+
+function generateSyncKey_() {
+  let out = '';
+  while (out.length < 12) {
+    const hex = Utilities.getUuid().replace(/-/g, '');
+    for (let i = 0; i + 1 < hex.length && out.length < 12; i += 2) {
+      if (i === 12 || i === 16) continue;
+      const b = parseInt(hex.substr(i, 2), 16);
+      // 248 = 8 x 31: skipping the top values keeps every character equally likely
+      if (b < 248) out += SYNC_KEY_ALPHABET.charAt(b % 31);
+    }
+  }
+  return out.slice(0, 4) + '-' + out.slice(4, 8) + '-' + out.slice(8, 12);
+}
+
 function verifySyncKey_(incoming) {
   const expected = PropertiesService.getScriptProperties().getProperty('SYNC_KEY');
   if (!expected || typeof incoming !== 'string') return false;
+  // Short generated keys are accepted in any letter case and without stray spaces;
+  // older and custom keys are compared exactly as before
+  if (SHORT_SYNC_KEY.test(expected)) incoming = incoming.trim().toUpperCase();
   if (expected.length !== incoming.length) return false;
   let diff = 0;
   for (let i = 0; i < expected.length; i += 1) {
