@@ -884,7 +884,8 @@
         .sort((a, b) => (a.date + a.createdAt).localeCompare(b.date + b.createdAt));
 
       const cats = (payload.categories || []).filter((c) => !c.deletedAt);
-      const salIds = new Set(cats.filter((c) => c.kind === 'income' && c.isSalaryTrigger).map((c) => c.id));
+      const notIncome = notIncomeIds(cats);
+      const salIds = new Set(cats.filter((c) => c.kind === 'income' && c.isSalaryTrigger && !notIncome.has(c.id)).map((c) => c.id));
       if (salIds.size === 0) salIds.add('inc_gaji');
 
       const triggers = txs.filter((t) => t.type === 'income' && salIds.has(t.categoryId));
@@ -932,15 +933,30 @@
       return periods;
     }
 
+    // Money that is not new income (carried over from the last period, or found when the
+    // balance was matched) adds to what is left but never counts as income for ratios.
+    // Same rule as the app: the category flag, or the app's fixed ids for older sheets.
+    const NOT_INCOME_IDS = new Set(['inc_selisih_lebih', 'inc_sisa_periode']);
+    function notIncomeIds(cats) {
+      const ids = new Set(NOT_INCOME_IDS);
+      (cats || []).forEach((c) => {
+        if (c && (c.excludeFromIncomeBase === true || c.excludeFromIncomeBase === 'TRUE' || c.excludeFromIncomeBase === 'true')) ids.add(c.id);
+      });
+      return ids;
+    }
+
     function summarizePeriod(p, payload) {
       const cats = (payload.categories || []).filter((c) => !c.deletedAt);
       const salIds = new Set(cats.filter((c) => c.kind === 'income' && c.isSalaryTrigger).map((c) => c.id));
       if (salIds.size === 0) salIds.add('inc_gaji');
 
-      let totalIncome = 0, salaryIncome = 0, totalExpense = 0, totalSavings = 0;
+      const notIncome = notIncomeIds(payload.categories);
+      let totalIncome = 0, salaryIncome = 0, totalExpense = 0, totalSavings = 0, otherMoney = 0;
       const byCat = {};
       p.transactions.forEach((t) => {
-        if (t.type === 'income') {
+        if (t.type === 'income' && notIncome.has(t.categoryId)) {
+          otherMoney += t.amount;
+        } else if (t.type === 'income') {
           totalIncome += t.amount;
           if (salIds.has(t.categoryId)) salaryIncome += t.amount;
         } else if (t.type === 'expense') {
@@ -978,7 +994,8 @@
         salaryIncome,
         totalExpense,
         totalSavings,
-        remaining: totalIncome - totalExpense - totalSavings,
+        remaining: totalIncome + otherMoney - totalExpense - totalSavings,
+        otherMoney,
         savingsRate,
         targetPct,
         targetAmount: Math.round((targetBase * targetPct) / 100),
