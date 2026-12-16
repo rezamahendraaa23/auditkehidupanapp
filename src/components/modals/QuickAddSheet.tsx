@@ -94,12 +94,20 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     [state.categories]
   );
 
+  const editingCategoryId = initial?.editingTransaction?.categoryId ?? null;
+  // Carry-over and balance corrections are made by "Tutup periode"/"Sesuaikan saldo",
+  // not picked by hand; they only show when editing such an entry
   const incomeCategories = useMemo(
     () =>
       state.categories
-        .filter((c) => c.kind === 'income' && !c.deletedAt)
+        .filter(
+          (c) =>
+            c.kind === 'income' &&
+            !c.deletedAt &&
+            (!c.excludeFromIncomeBase || c.id === editingCategoryId)
+        )
         .sort((a, b) => a.sortOrder - b.sortOrder),
-    [state.categories]
+    [state.categories, editingCategoryId]
   );
 
   const activeGoals = useMemo(
@@ -204,7 +212,9 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
 
   const selectedIncomeCategory = incomeCategories.find((c) => c.id === categoryId);
   const willTriggerNewPeriod =
-    txType === 'income' && Boolean(selectedIncomeCategory?.isSalaryTrigger);
+    txType === 'income' &&
+    Boolean(selectedIncomeCategory?.isSalaryTrigger) &&
+    !selectedIncomeCategory?.excludeFromIncomeBase;
 
   const handleSwitchType = (nextType: TransactionType) => {
     setTxType(nextType);
@@ -617,6 +627,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
           {willTriggerNewPeriod && !editing && (
             <p className="mt-2 text-[12.5px] font-medium leading-relaxed" style={{ color: 'var(--ok)' }}>
               Mencatat pemasukan berkategori Gaji akan memulai periode gajian baru dari nol mulai tanggal ini.
+              Habis ini kamu bisa cocokkan saldo dan atur sisa uang periode lalu.
             </p>
           )}
 

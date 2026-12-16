@@ -91,7 +91,11 @@ export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
 
   if (!sheet.mounted || !kind || !selectedSummary) return null;
 
-  const grandTotal = kind === 'income' ? selectedSummary.totalIncome : selectedSummary.totalExpense;
+  // Income rows also list carry-over and balance corrections, so the total includes them
+  const grandTotal =
+    kind === 'income'
+      ? selectedSummary.totalIncome + selectedSummary.adjustmentIncome
+      : selectedSummary.totalExpense;
   const isIncome = kind === 'income';
 
   return (
@@ -165,6 +169,7 @@ export const FlowBreakdownSheet: React.FC<FlowBreakdownSheetProps> = ({
                           </div>
                           <div className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                             {r.count} transaksi, {pct.toFixed(0)}%
+                            {r.category?.excludeFromIncomeBase && ', bukan pemasukan baru'}
                           </div>
                         </div>
                         <PrivacyAmount amount={r.total} className="shrink-0 font-display text-[17px]" />

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import type { PeriodSummary } from '../../types/finance';
 import { addDaysIso, formatRupiah, formatShortDateId, parseIsoDate } from '../../engine/date';
 import { PrivacyAmount } from '../common/PrivacyAmount';
@@ -12,6 +12,8 @@ interface HeroBalanceCardProps {
   /** `origin` is the tapped figure, so the sheet can grow out of it */
   onOpenFlow?: (kind: 'income' | 'expense', origin?: HTMLElement) => void;
   onOpenSavings?: (origin?: HTMLElement) => void;
+  /** "Sesuaikan saldo": match the remaining amount to the real balance */
+  onAdjustBalance?: () => void;
 }
 
 /**
@@ -24,17 +26,22 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
   onQuickAddSalary,
   onOpenFlow,
   onOpenSavings,
+  onAdjustBalance,
 }) => {
   const { state } = useAppStore();
   const hidden = state.settings.privacyHidden;
   const { period } = summary;
 
+  // Pace is measured against all the money there was to use, carry-over included. Leftover
+  // that went straight into savings nets out, so closing a period never reads as overspending.
+  const savedFromCarry = Math.min(summary.totalSavings, summary.adjustmentIncome);
+  const available = summary.totalIncome + summary.adjustmentIncome - savedFromCarry;
   const usedPct =
-    summary.totalIncome > 0
-      ? ((summary.totalExpense + summary.totalSavings) / summary.totalIncome) * 100
+    available > 0
+      ? ((summary.totalExpense + summary.totalSavings - savedFromCarry) / available) * 100
       : 0;
   const dayPct = period.isActive ? (period.elapsedDays / Math.max(1, period.totalDays)) * 100 : 100;
-  const hasIncome = summary.totalIncome > 0;
+  const hasIncome = available > 0;
   const ahead = usedPct <= dayPct;
 
   const series = useMemo(() => dailyExpenseSeries(summary), [summary]);
@@ -98,6 +105,39 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
     showDay(i);
   };
 
+  // Long-press the big amount to match it to the real balance. A timer, not state: holding
+  // the finger down renders nothing until the press completes.
+  const pressRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  useEffect(
+    () => () => {
+      if (pressRef.current) window.clearTimeout(pressRef.current.t);
+    },
+    []
+  );
+  const cancelPress = () => {
+    if (pressRef.current) window.clearTimeout(pressRef.current.t);
+    pressRef.current = null;
+  };
+  const longPress = {
+    onPointerDown: (e: React.PointerEvent) => {
+      cancelPress();
+      const t = window.setTimeout(() => {
+        pressRef.current = null;
+        onAdjustBalance?.();
+      }, 550);
+      pressRef.current = { t, x: e.clientX, y: e.clientY };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = pressRef.current;
+      if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) cancelPress();
+    },
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    onPointerLeave: cancelPress,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    title: 'Tekan lama untuk menyesuaikan saldo',
+  };
+
   const amountText = formatRupiah(summary.remainingBalance);
   const statusWord = !hasIncome
     ? null
@@ -110,14 +150,24 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
       aria-label="Ringkasan sisa dana, pemasukan, pengeluaran, dan tabungan"
       className={`rk-hero ${hasIncome ? (ahead ? 'is-ahead' : 'is-behind') : ''}`}
     >
-      <div className="rk-k">
-        {period.isActive ? 'Sisa sampai gajian' : 'Sisa akhir periode'}
-        {statusWord && (
-          <span className={`rk-status ${ahead ? 'st-ok' : 'st-over'}`}>{statusWord}</span>
+      <div className="rk-hero-head">
+        <div className="rk-k">
+          {period.isActive ? 'Sisa sampai gajian' : 'Sisa akhir periode'}
+          {statusWord && (
+            <span className={`rk-status ${ahead ? 'st-ok' : 'st-over'}`}>{statusWord}</span>
+          )}
+        </div>
+        {period.isActive && onAdjustBalance && (
+          <button type="button" className="rk-adjust rk-press" onClick={onAdjustBalance}>
+            Sesuaikan saldo
+          </button>
         )}
       </div>
 
-      <div className={`rk-big ${amountText.length > 13 ? 'is-long' : ''}`}>
+      <div
+        className={`rk-big ${amountText.length > 13 ? 'is-long' : ''} ${period.isActive && onAdjustBalance ? 'is-pressable' : ''}`}
+        {...(period.isActive && onAdjustBalance ? longPress : {})}
+      >
         {hidden ? (
           <>
             <span className="sr-only">Nominal disembunyikan</span>

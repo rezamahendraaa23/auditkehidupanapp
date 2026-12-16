@@ -16,6 +16,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { ModalPortal } from '../common/ModalPortal';
 import { NumberField } from '../common/NumberField';
+import { isSystemCategoryId } from '../../engine/periodClose';
 
 interface CategoryEditorModalProps {
   open: boolean;
@@ -157,7 +158,9 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
   const sheet = useSheetMotion(open, onClose);
   if (!sheet.mounted) return null;
 
-  const isLockedSalary = Boolean(editingCategory?.isSalaryTrigger);
+  // Gaji and the balance-matching categories cannot be archived from here
+  const isLockedSalary =
+    Boolean(editingCategory?.isSalaryTrigger) || isSystemCategoryId(editingCategory?.id);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,6 +209,8 @@ export const CategoryEditorModal: React.FC<CategoryEditorModalProps> = ({
             ? showDailyAllowance
             : false,
         isSalaryTrigger: editingCategory?.isSalaryTrigger ?? false,
+        // Not editable here, but it must survive an edit
+        ...(editingCategory?.excludeFromIncomeBase ? { excludeFromIncomeBase: true } : {}),
         keywords: parsedKeywords,
         sortOrder:
           editingCategory?.sortOrder ??

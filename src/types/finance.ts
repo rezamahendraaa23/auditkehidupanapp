@@ -46,6 +46,8 @@ export interface Transaction {
   billId: string | null;
   billPeriodId: string | null;
   note: string;
+  /** Salary transaction id whose "Tutup periode" made this record (undo removes them together) */
+  periodCloseOf?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -62,6 +64,12 @@ export interface Category {
   percentageBase: PercentageBase;
   showDailyAllowance?: boolean;
   isSalaryTrigger: boolean;
+  /**
+   * Money that is not new income (carried over from last period, a balance correction):
+   * it adds to what is left to spend but never to the income used for the savings target,
+   * percentage budgets or "pemasukan" figures, and it never starts a pay period.
+   */
+  excludeFromIncomeBase?: boolean;
   keywords?: string[];
   /** Uploaded image or App Store icon URL; replaces the built-in icon when set */
   customIconDataUrl?: string;
@@ -169,6 +177,11 @@ export interface AppSettings {
   lastSyncedAt: string | null;
   dirtySince: string | null;
   isSampleMode: boolean;
+  /**
+   * Salary transaction whose new period still waits for "Tutup periode lalu". Set when a
+   * salary is saved, cleared once the previous period is closed (or the reminder hidden).
+   */
+  periodClosePendingTriggerId?: string | null;
   updatedAt: string;
 }
 
@@ -206,9 +219,12 @@ export interface CategoryBudgetProgress {
 
 export interface PeriodSummary {
   period: PaydayPeriod;
+  /** New income only: excludes categories flagged excludeFromIncomeBase */
   totalIncome: number;
   salaryIncome: number;
   extraIncome: number;
+  /** Carry-over and balance corrections: spendable, but not income */
+  adjustmentIncome: number;
   totalExpense: number;
   totalSavings: number;
   remainingBalance: number;

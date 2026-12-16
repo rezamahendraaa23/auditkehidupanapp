@@ -43,6 +43,9 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     goalsProgress,
     enableSamplePreview,
     toggleBillPaid,
+    pendingPeriodClose,
+    openPeriodClose,
+    finishPeriodClose,
   } = useAppStore();
   const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
   const [flowOrigin, setFlowOrigin] = useState<HTMLElement | null>(null);
@@ -344,7 +347,26 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         onQuickAddSalary={() => onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })}
         onOpenFlow={openFlow}
         onOpenSavings={() => onNavigateBudget('tabungan')}
+        onAdjustBalance={() => openPeriodClose('adjust')}
       />
+
+      {/* A new salary started this period and the one before is not closed yet */}
+      {pendingPeriodClose && selectedSummary.period.id === pendingPeriodClose.current.period.id && (
+        <div className="rk-close">
+          <span className="rk-t">
+            <b>Periode lalu belum ditutup</b>
+            <span>
+              Sisa tercatat <PrivacyAmount amount={pendingPeriodClose.previous.remainingBalance} compact />.{' '}
+              <button type="button" className="rk-textbtn" style={{ minHeight: 32, fontSize: 12.5, textDecoration: 'underline', textUnderlineOffset: 3 }} onClick={finishPeriodClose}>
+                Sembunyikan
+              </button>
+            </span>
+          </span>
+          <button type="button" className="rk-close-go" onClick={() => openPeriodClose('close')}>
+            Tutup periode
+          </button>
+        </div>
+      )}
 
       <FlowBreakdownSheet
         kind={flowKind}

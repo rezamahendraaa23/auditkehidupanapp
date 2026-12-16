@@ -10,6 +10,7 @@ import {
   type QuickAddInitial,
 } from './components/modals/QuickAddSheet';
 import { NfcReaderModal } from './components/modals/NfcReaderModal';
+import { PeriodCloseSheet } from './components/modals/PeriodCloseSheet';
 import {
   consumePendingNfcRead,
   subscribeNfcEvents,
@@ -75,6 +76,8 @@ const AppShell: React.FC = () => {
     loadError,
     showToast,
     clearSamplePreview,
+    periodCloseMode,
+    dismissPeriodCloseSheet,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>('ringkasan');
@@ -431,6 +434,8 @@ const AppShell: React.FC = () => {
     const listener = CapApp.addListener('backButton', () => {
       if (quickAddOpen) {
         setQuickAddOpen(false);
+      } else if (periodCloseMode) {
+        dismissPeriodCloseSheet();
       } else if (aiOpen) {
         setAiOpen(false);
       } else if (rekaOpen) {
@@ -446,7 +451,7 @@ const AppShell: React.FC = () => {
     return () => {
       listener.then((h) => h.remove()).catch(() => {});
     };
-  }, [activeTab, previousTab, quickAddOpen, aiOpen, rekaOpen]);
+  }, [activeTab, previousTab, quickAddOpen, aiOpen, rekaOpen, periodCloseMode, dismissPeriodCloseSheet]);
 
   const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
@@ -754,6 +759,9 @@ const AppShell: React.FC = () => {
           initial={quickAddInitial}
           onClose={() => setQuickAddOpen(false)}
         />
+
+        {/* "Tutup periode lalu" after a new salary, and "Sesuaikan saldo" any time */}
+        <PeriodCloseSheet />
 
         {/* Pull down from the top and let go to call Réka */}
         <div ref={pull.pillRef} className="ai-pull-pill" aria-hidden="true">

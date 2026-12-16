@@ -132,7 +132,8 @@ export function computePeriodAudit(
       income,
       expense,
       savings,
-      netBalance: income - expense - savings,
+      // Includes carried-over money, which is not income but is still there to spend
+      netBalance: s.remainingBalance,
       savingsRatePercent,
       txCount: txs.length,
       deltaPercent,

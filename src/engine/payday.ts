@@ -13,6 +13,7 @@ import {
   parseIsoDate,
   toLocalDateIso,
 } from './date';
+import { salaryTriggerCategoryIds } from './periodClose';
 
 export interface AdjustedPaydayResult {
   nominalDate: string;
@@ -174,14 +175,8 @@ export function computePaydayPeriods(
   policy: PaydayHolidayPolicy = 'previous_workday'
 ): ComputedPeriodsResult {
   const holidayMap = buildHolidayMap(holidays);
-  const salaryCategoryIds = new Set(
-    categories
-      .filter((c) => c.kind === 'income' && c.isSalaryTrigger && !c.deletedAt)
-      .map((c) => c.id)
-  );
-  if (salaryCategoryIds.size === 0) {
-    salaryCategoryIds.add('inc_gaji');
-  }
+  // Carry-over and balance corrections are never salary, so they never start a period
+  const salaryCategoryIds = salaryTriggerCategoryIds(categories);
 
   const activeTxs = allTransactions
     .filter((t) => !t.deletedAt)

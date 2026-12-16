@@ -8,6 +8,7 @@ import type {
   Transaction,
 } from '../types/finance';
 import { toLocalDateIso } from './date';
+import { excludedIncomeCategoryIds, salaryTriggerCategoryIds } from './periodClose';
 
 export function resolveCategoryLimit(
   category: Category,
@@ -48,15 +49,12 @@ export function computePeriodSummary(
   settings: AppSettings,
   todayIso: string = toLocalDateIso()
 ): PeriodSummary {
-  const salaryCategoryIds = new Set(
-    categories
-      .filter((c) => c.kind === 'income' && c.isSalaryTrigger && !c.deletedAt)
-      .map((c) => c.id)
-  );
-  if (salaryCategoryIds.size === 0) salaryCategoryIds.add('inc_gaji');
+  const salaryCategoryIds = salaryTriggerCategoryIds(categories);
+  const excludedIncomeIds = excludedIncomeCategoryIds(categories);
 
   let totalIncome = 0;
   let salaryIncome = 0;
+  let adjustmentIncome = 0;
   let totalExpense = 0;
   let totalSavings = 0;
 
@@ -66,7 +64,9 @@ export function computePeriodSummary(
 
   for (const tx of periodTransactions) {
     if (tx.deletedAt) continue;
-    if (tx.type === 'income') {
+    if (tx.type === 'income' && excludedIncomeIds.has(tx.categoryId)) {
+      adjustmentIncome += tx.amount;
+    } else if (tx.type === 'income') {
       totalIncome += tx.amount;
       if (salaryCategoryIds.has(tx.categoryId)) {
         salaryIncome += tx.amount;
@@ -102,7 +102,7 @@ export function computePeriodSummary(
   }
 
   const extraIncome = Math.max(0, totalIncome - salaryIncome);
-  const remainingBalance = totalIncome - totalExpense - totalSavings;
+  const remainingBalance = totalIncome + adjustmentIncome - totalExpense - totalSavings;
   const expenseRatioPercent = totalIncome > 0 ? (totalExpense / totalIncome) * 100 : 0;
 
   const savingsBase =
@@ -170,10 +170,13 @@ export function computePeriodSummary(
 
   // Safe spend base: prefer remaining cash after planned savings target when income exists;
   // otherwise fall back to planned fixed budgets if user hasn't recorded salary yet.
+  // Carried-over money is spendable even though it is not income.
   const spendableCap =
     totalIncome > 0
-      ? Math.max(0, totalIncome - Math.max(totalSavings, savingsTargetAmount))
-      : totalPlannedBudget;
+      ? Math.max(0, totalIncome + adjustmentIncome - Math.max(totalSavings, savingsTargetAmount))
+      : adjustmentIncome > 0
+        ? Math.max(0, adjustmentIncome - totalSavings)
+        : totalPlannedBudget;
 
   const remainingSpendable = Math.max(0, spendableCap - totalExpense);
   const daysLeftForSpend = Math.max(1, period.remainingDays);
@@ -199,6 +202,7 @@ export function computePeriodSummary(
     totalIncome,
     salaryIncome,
     extraIncome,
+    adjustmentIncome,
     totalExpense,
     totalSavings,
     remainingBalance,

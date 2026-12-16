@@ -32,6 +32,7 @@ import { ConfirmDialog } from '../components/modals/ConfirmDialog';
 import { RekaWordmark } from '../components/brand/RekaBrand';
 import { RekaSettingsCard } from '../components/ai/RekaSettingsCard';
 import { Switch } from '../components/common/Switch';
+import { isSystemCategoryId } from '../engine/periodClose';
 
 type SettingsTab = 'umum' | 'reka' | 'siklus' | 'cadangan' | 'libur';
 
@@ -105,6 +106,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     exportLocalJson,
     importLocalJson,
     showToast,
+    pendingPeriodClose,
+    openPeriodClose,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('umum');
@@ -1158,6 +1161,40 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
       {activeTab === 'siklus' && (
         <div key="tab-siklus" className="tab-panel-enter space-y-3.5">
           <section
+            className="rounded-[22px] border p-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <h2 className="font-display text-sm font-bold">Cocokkan saldo</h2>
+            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Kadang ada uang keluar yang lupa dicatat. Isi saldo aktual kamu, selisihnya dicatat
+              otomatis sebagai "Tidak tercatat" atau "Selisih lebih" supaya angkanya cocok lagi.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openPeriodClose('adjust')}
+                className="pressable min-h-[44px] rounded-full px-4 text-xs font-bold"
+                style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
+              >
+                Sesuaikan saldo
+              </button>
+              {pendingPeriodClose && (
+                <button
+                  type="button"
+                  onClick={() => openPeriodClose('close')}
+                  className="pressable min-h-[44px] rounded-full border px-4 text-xs font-bold"
+                  style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)' }}
+                >
+                  Tutup periode lalu
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section
             className="space-y-3.5 rounded-[22px] border p-4"
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -1442,7 +1479,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
 
             <div className="space-y-1.5">
               {activeManageableCategories.map((cat) => {
-                const locked = cat.isSalaryTrigger;
+                const locked = cat.isSalaryTrigger || isSystemCategoryId(cat.id);
                 const isDragging = draggingCatId === cat.id;
                 return (
                   <div
@@ -1505,6 +1542,10 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                         >
                           {cat.isSalaryTrigger
                             ? 'Wajib · Penanda mulai periode'
+                            : isSystemCategoryId(cat.id)
+                              ? cat.excludeFromIncomeBase
+                                ? 'Otomatis · Bukan pemasukan baru'
+                                : 'Otomatis · Dari cocokkan saldo'
                             : cat.budgetType === 'percentage'
                               ? `${cat.budgetValue}% · ${
                                   cat.percentageBase === 'salary_only'

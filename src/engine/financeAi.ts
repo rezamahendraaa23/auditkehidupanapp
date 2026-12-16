@@ -10,6 +10,7 @@ import { sanitizeGeminiApiKey } from './receiptScanner';
 import { askGroqJson, sanitizeGroqApiKey } from './groqAi';
 import { discoverGeminiModels, forgetGeminiModels } from './geminiModels';
 import { findCategoryByKeyword } from './voiceParser';
+import { SYS_UNTRACKED_ID } from './periodClose';
 
 /**
  * "Tanya AI" mode: one Gemini call per message. The user's money data goes along as a
@@ -102,6 +103,19 @@ export function buildFinanceContext(input: FinanceContextInput): string {
     lines.push(
       `Pemasukan ${rp(s.totalIncome)} (gaji ${rp(s.salaryIncome)}, lain ${rp(s.extraIncome)}). Pengeluaran ${rp(s.totalExpense)}. Ditabung ${rp(s.totalSavings)}. Sisa uang ${rp(s.remainingBalance)}.`
     );
+    if (s.adjustmentIncome > 0) {
+      lines.push(
+        `Ada ${rp(s.adjustmentIncome)} dari sisa periode lalu atau selisih saldo lebih. Ini bukan pemasukan baru (tidak dihitung di pemasukan, rasio, atau target tabungan), tapi sudah termasuk di sisa uang.`
+      );
+    }
+    const untracked = s.transactions
+      .filter((t) => !t.deletedAt && t.type === 'expense' && t.categoryId === SYS_UNTRACKED_ID)
+      .reduce((acc, t) => acc + t.amount, 0);
+    if (untracked > 0) {
+      lines.push(
+        `Uang lolos tanpa catatan (kategori "Tidak tercatat", ketahuan saat pengguna mencocokkan saldo aktual): ${rp(untracked)}. Sudah termasuk di pengeluaran.`
+      );
+    }
     lines.push(
       `Rasio pengeluaran ${s.expenseRatioPercent.toFixed(0)}%, tingkat tabungan ${s.savingsRatePercent.toFixed(0)}% (kurang ${rp(s.savingsGapAmount)} dari target ${rp(s.savingsTargetAmount)}).`
     );
@@ -196,6 +210,16 @@ export function buildFinanceContext(input: FinanceContextInput): string {
   lines.push(
     `Bulan lalu (${prevMonthStart} s/d ${prevMonthEnd}): ${rp(sum(prevMonth))}. Per kategori: ${byCategory(prevMonth).map(([k, v]) => `${k} ${rp(v)}`).join(', ') || '-'}`
   );
+
+  const untrackedIn = (txs: typeof live) =>
+    sum(txs.filter((t) => t.categoryId === SYS_UNTRACKED_ID));
+  const untrackedThisMonth = untrackedIn(thisMonth);
+  const untrackedPrevMonth = untrackedIn(prevMonth);
+  if (untrackedThisMonth > 0 || untrackedPrevMonth > 0) {
+    lines.push(
+      `Uang tidak tercatat (selisih saat cocokkan saldo): bulan ini ${rp(untrackedThisMonth)}, bulan lalu ${rp(untrackedPrevMonth)}. Kalau rekap, sebut misalnya "bulan ini ${rp(untrackedThisMonth)} lolos tanpa catatan" dan ajak lebih rajin mencatat, tanpa menghakimi.`
+    );
+  }
 
   lines.push('');
   lines.push('## Pengeluaran mingguan');

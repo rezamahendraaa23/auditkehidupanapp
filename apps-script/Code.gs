@@ -17,11 +17,12 @@ const SHEET_SCHEMAS = {
   Transactions: [
     'id', 'type', 'amount', 'date', 'categoryId', 'goalId',
     'billId', 'billPeriodId', 'note', 'createdAt', 'updatedAt', 'deletedAt',
+    'periodCloseOf',
   ],
   Categories: [
     'id', 'kind', 'name', 'icon', 'color', 'budgetType', 'budgetValue',
     'percentageBase', 'showDailyAllowance', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
-    'customIconDataUrl',
+    'customIconDataUrl', 'excludeFromIncomeBase',
   ],
   SavingsGoals: [
     'id', 'name', 'targetAmount', 'initialSaved', 'targetDate',
@@ -398,6 +399,8 @@ function readFullPayloadFromSheets_(ss) {
       createdAt: String(r.createdAt || ''),
       updatedAt: String(r.updatedAt || ''),
       deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+      // Salary whose "Tutup periode" made this record
+      periodCloseOf: r.periodCloseOf ? String(r.periodCloseOf) : null,
     };
   });
 
@@ -422,6 +425,8 @@ function readFullPayloadFromSheets_(ss) {
       deletedAt: r.deletedAt ? String(r.deletedAt) : null,
       keywords: parseKeywordsField_(r.keywords),
       customIconDataUrl: r.customIconDataUrl ? String(r.customIconDataUrl) : undefined,
+      // Sisa periode lalu / Selisih lebih: spendable, but not income
+      excludeFromIncomeBase: toBool_(r.excludeFromIncomeBase) || undefined,
     };
   });
 

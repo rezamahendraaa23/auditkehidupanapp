@@ -47,6 +47,19 @@ import {
   pushBackupToAppsScript,
 } from '../engine/sync';
 import {
+  buildLeftoverDrafts,
+  cascadeTriggerDeletion,
+  computeReconcile,
+  createdAtBefore,
+  ensureSystemCategories,
+  isSystemCategoryId,
+  salaryTriggerCategoryIds,
+  undoCloseRecords,
+  type ReconcileResult,
+  type TxDraft,
+} from '../engine/periodClose';
+import { maskAmounts } from '../components/common/PrivacyAmount';
+import {
   generateId,
   loadDatabaseState,
   saveDatabaseState,
@@ -89,6 +102,15 @@ export interface OnboardingCompletionInput {
   syncKey: string;
   autoSyncEnabled: boolean;
   loadSampleAfter?: boolean;
+}
+
+export type PeriodCloseMode = 'close' | 'adjust';
+
+/** The new period waiting for "Tutup periode lalu", with the period it closes */
+export interface PendingPeriodClose {
+  triggerTransactionId: string;
+  previous: PeriodSummary;
+  current: PeriodSummary;
 }
 
 interface AppContextValue {
@@ -176,6 +198,39 @@ interface AppContextValue {
   enableSamplePreview: () => void;
   clearSamplePreview: () => void;
 
+  // Tutup periode & sesuaikan saldo
+  pendingPeriodClose: PendingPeriodClose | null;
+  /** Which balance sheet is open, if any (in memory only) */
+  periodCloseMode: PeriodCloseMode | null;
+  openPeriodClose: (mode: PeriodCloseMode) => void;
+  dismissPeriodCloseSheet: () => void;
+  /**
+   * Records the gap between the recorded and the actual balance on `date`. With `closeOf`
+   * (the salary that started the new period) the record belongs to that close and sorts
+   * into the previous period.
+   */
+  recordBalanceReconcile: (
+    recordedBalance: number,
+    actualBalance: number,
+    date: string,
+    closeOf?: string
+  ) => ReconcileResult;
+  /**
+   * Splits the leftover: the shortfall top-up saved in the previous period, the rest of the
+   * savings and the carry-over in the new one; then marks the close done
+   */
+  recordLeftoverPlan: (input: {
+    triggerId: string;
+    leftover: number;
+    savings: number;
+    shortfall: number;
+    goalId: string | null;
+    date: string;
+    previousDate: string;
+  }) => void;
+  /** Marks the pending period as closed without moving money */
+  finishPeriodClose: () => void;
+
   // Backup & restore
   syncPushNow: () => Promise<{ ok: boolean; message: string }>;
   syncPullNow: (replaceLocal: boolean) => Promise<{ ok: boolean; message: string }>;
@@ -202,6 +257,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<number | null>(null);
   const autoSyncTimer = useRef<number | null>(null);
+  const periodCloseTimer = useRef(0);
+  /** New salary id -> the close that was waiting before it (for undo) */
+  const prevPendingRef = useRef(new Map<string, string | null>());
+  /** Salaries deleted while their close was waiting; restoring one makes it wait again */
+  const suspendedPendingRef = useRef(new Set<string>());
+  const [periodCloseMode, setPeriodCloseMode] = useState<PeriodCloseMode | null>(null);
   const hydratedRef = useRef(false);
 
   const todayIso = toLocalDateIso();
@@ -363,6 +424,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const selectedSummary = periodSummaries[selectedIndex];
   const previousSummary = selectedIndex > 0 ? periodSummaries[selectedIndex - 1] : null;
 
+  const pendingTriggerId = state.settings.periodClosePendingTriggerId ?? null;
+  const pendingPeriodClose = useMemo((): PendingPeriodClose | null => {
+    if (!pendingTriggerId) return null;
+    const idx = periodSummaries.findIndex(
+      (s) => s.period.triggerTransactionId === pendingTriggerId
+    );
+    // Only while that salary still opens the running period
+    if (idx <= 0 || !periodSummaries[idx].period.isActive) return null;
+    return {
+      triggerTransactionId: pendingTriggerId,
+      previous: periodSummaries[idx - 1],
+      current: periodSummaries[idx],
+    };
+  }, [pendingTriggerId, periodSummaries]);
+
+  // The salary was undone or the close finished elsewhere: nothing left to show, so the
+  // sheet must not pop up later or keep catching Back
+  useEffect(() => {
+    if (periodCloseMode === 'close' && !pendingPeriodClose) {
+      window.clearTimeout(periodCloseTimer.current);
+      setPeriodCloseMode(null);
+    }
+  }, [periodCloseMode, pendingPeriodClose]);
+
   const activeBills = useMemo(() => {
     if (!selectedSummary) return [];
     return computeBillsForPeriod(
@@ -409,9 +494,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ): Transaction => {
       const nowIso = new Date().toISOString();
       let saved!: Transaction;
-      const isSalaryCategory = state.categories.some(
-        (c) => c.id === input.categoryId && c.kind === 'income' && c.isSalaryTrigger
-      );
+      const salaryIds = salaryTriggerCategoryIds(state.categories);
+      const isSalaryCategory =
+        salaryIds.has(input.categoryId) &&
+        state.categories.some((c) => c.id === input.categoryId && c.isSalaryTrigger);
+      // Offer "Tutup periode lalu" only when this salary opens the newest period and an
+      // older period with records sits right before it (not for back-dated salaries)
+      const offerPeriodClose =
+        !existingId &&
+        input.type === 'income' &&
+        isSalaryCategory &&
+        !state.transactions.some(
+          (t) =>
+            !t.deletedAt && t.type === 'income' && salaryIds.has(t.categoryId) && t.date > input.date
+        ) &&
+        state.transactions.some((t) => !t.deletedAt && t.date <= input.date);
+      const newId = generateId('tx');
+      if (offerPeriodClose) {
+        // Undoing this salary brings back whatever close was waiting before it
+        prevPendingRef.current.set(
+          newId,
+          latestStateRef.current.settings.periodClosePendingTriggerId ?? null
+        );
+      }
 
       mutateWithDirty((prev) => {
         if (existingId) {
@@ -428,13 +533,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         saved = {
           ...input,
-          id: generateId('tx'),
+          id: newId,
           createdAt: nowIso,
           updatedAt: nowIso,
           deletedAt: null,
         };
-        return { ...prev, transactions: [...prev.transactions, saved] };
+        return {
+          ...prev,
+          transactions: [...prev.transactions, saved],
+          settings: offerPeriodClose
+            ? { ...prev.settings, periodClosePendingTriggerId: saved.id }
+            : prev.settings,
+        };
       });
+      if (offerPeriodClose) {
+        // After the quick-add sheet has slid away
+        window.clearTimeout(periodCloseTimer.current);
+        periodCloseTimer.current = window.setTimeout(() => setPeriodCloseMode('close'), 380);
+      }
 
       // A new entry can be taken back for a few seconds right from the toast
       const undoNew: ToastAction | undefined = existingId
@@ -459,16 +575,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return saved;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mutateWithDirty, showToast, state.categories]
+    [mutateWithDirty, showToast, state.categories, state.transactions]
   );
 
+  // A salary goes (and comes back) together with the records its "Tutup periode" made,
+  // and the waiting close it replaced is waiting again
   const setDeletedAt = useCallback(
     (id: string, deletedAt: string | null) => {
+      const pendingNow = latestStateRef.current.settings.periodClosePendingTriggerId ?? null;
+      let pendingPatch: { value: string | null } | null = null;
+      if (deletedAt && pendingNow === id) {
+        suspendedPendingRef.current.add(id);
+        pendingPatch = { value: prevPendingRef.current.get(id) ?? null };
+      } else if (!deletedAt && suspendedPendingRef.current.has(id)) {
+        suspendedPendingRef.current.delete(id);
+        pendingPatch = { value: id };
+      }
       mutateWithDirty((prev, nowIso) => ({
         ...prev,
-        transactions: prev.transactions.map((tx) =>
-          tx.id === id ? { ...tx, deletedAt, updatedAt: nowIso } : tx
-        ),
+        transactions: cascadeTriggerDeletion(prev.transactions, id, deletedAt, nowIso),
+        settings: pendingPatch
+          ? { ...prev.settings, periodClosePendingTriggerId: pendingPatch.value }
+          : prev.settings,
       }));
     },
     [mutateWithDirty]
@@ -505,6 +633,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const updated = prev.categories.map((cat) => {
             if (cat.id !== existingId) return cat;
             saved = { ...cat, ...input, updatedAt: nowIso };
+            // Money that is not income stays that way through any edit, and never
+            // becomes a salary trigger
+            if (cat.excludeFromIncomeBase && input.excludeFromIncomeBase === undefined) {
+              saved.excludeFromIncomeBase = true;
+            }
+            if (saved.excludeFromIncomeBase) saved.isSalaryTrigger = false;
             return saved;
           });
           return { ...prev, categories: updated };
@@ -526,6 +660,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteCategory = useCallback(
     (id: string) => {
+      if (isSystemCategoryId(id)) {
+        showToast('Kategori ini dipakai buat cocokkan saldo, jadi tetap ada.', 'neutral');
+        return;
+      }
       mutateWithDirty((prev, nowIso) => {
         const nextCategories = prev.categories.map((cat) =>
           cat.id === id ? { ...cat, deletedAt: nowIso, updatedAt: nowIso } : cat
@@ -554,6 +692,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!target) return;
       if (target.isSalaryTrigger && !target.deletedAt) {
         showToast('Kategori Gaji wajib aktif sebagai penanda periode baru.', 'danger');
+        return;
+      }
+      if (isSystemCategoryId(id) && !target.deletedAt) {
+        showToast('Kategori ini dipakai buat cocokkan saldo, jadi tetap aktif.', 'neutral');
         return;
       }
       const turningOn = Boolean(target.deletedAt);
@@ -987,6 +1129,167 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [mutateWithDirty, showToast]
   );
 
+  /** Adds system-made transactions (and the categories they need) in one change */
+  const addSystemTransactions = useCallback(
+    (
+      entries: Array<{ draft: TxDraft; createdAt?: string }>,
+      opts: { closeOf?: string; settingsPatch?: Partial<AppSettings> } = {}
+    ): Transaction[] => {
+      const nowIso = new Date().toISOString();
+      const created: Transaction[] = entries.map(({ draft, createdAt }) => ({
+        ...draft,
+        ...(opts.closeOf ? { periodCloseOf: opts.closeOf } : {}),
+        id: generateId('tx'),
+        createdAt: createdAt ?? nowIso,
+        updatedAt: nowIso,
+        deletedAt: null,
+      }));
+      const settingsPatch = opts.settingsPatch;
+      mutateWithDirty((prev) => ({
+        ...prev,
+        categories:
+          created.length > 0
+            ? ensureSystemCategories(prev.categories, created.map((t) => t.categoryId), nowIso)
+            : prev.categories,
+        transactions: created.length > 0 ? [...prev.transactions, ...created] : prev.transactions,
+        settings: settingsPatch ? { ...prev.settings, ...settingsPatch } : prev.settings,
+      }));
+      return created;
+    },
+    [mutateWithDirty]
+  );
+
+  const undoCreated = useCallback(
+    (ids: string[]): ToastAction => ({
+      label: 'Urungkan',
+      onPress: () => {
+        const set = new Set(ids);
+        mutateWithDirty((prev, nowIso) => ({
+          ...prev,
+          transactions: prev.transactions.map((tx) =>
+            set.has(tx.id) ? { ...tx, deletedAt: nowIso, updatedAt: nowIso } : tx
+          ),
+        }));
+        showToast('Penyesuaian dibatalkan.', 'neutral');
+      },
+    }),
+    [mutateWithDirty, showToast]
+  );
+
+  /** Amounts in these toasts follow privacy mode */
+  const moneyToast = useCallback(
+    (text: string, tone: ToastMessage['tone'], action?: ToastAction) =>
+      showToast(maskAmounts(text, latestStateRef.current.settings.privacyHidden), tone, action),
+    [showToast]
+  );
+
+  /** One "Urungkan" for a whole close: every record it made goes and it waits again */
+  const undoPeriodClose = useCallback(
+    (triggerId: string): ToastAction => ({
+      label: 'Urungkan',
+      onPress: () => {
+        mutateWithDirty((prev, nowIso) => ({
+          ...prev,
+          transactions: undoCloseRecords(prev.transactions, triggerId, nowIso),
+          settings: prev.transactions.some((t) => t.id === triggerId && !t.deletedAt)
+            ? { ...prev.settings, periodClosePendingTriggerId: triggerId }
+            : prev.settings,
+        }));
+        showToast('Tutup periode dibatalkan.', 'neutral');
+      },
+    }),
+    [mutateWithDirty, showToast]
+  );
+
+  /** createdAt just before a salary, so records dated in the old period stay there */
+  const beforeTrigger = useCallback((triggerId: string): string | undefined => {
+    const trigger = latestStateRef.current.transactions.find((t) => t.id === triggerId);
+    return trigger ? createdAtBefore(trigger.createdAt) : undefined;
+  }, []);
+
+  const recordBalanceReconcile = useCallback(
+    (
+      recordedBalance: number,
+      actualBalance: number,
+      date: string,
+      closeOf?: string
+    ): ReconcileResult => {
+      const result = computeReconcile(recordedBalance, actualBalance, date);
+      if (!result.draft) return result;
+      const created = addSystemTransactions(
+        [{ draft: result.draft, createdAt: closeOf ? beforeTrigger(closeOf) : undefined }],
+        { closeOf }
+      );
+      moneyToast(
+        result.kind === 'untracked'
+          ? `${formatRupiah(result.gap)} dicatat sebagai Tidak tercatat.`
+          : `Selisih lebih ${formatRupiah(result.gap)} dicatat.`,
+        'success',
+        closeOf ? undoPeriodClose(closeOf) : undoCreated(created.map((t) => t.id))
+      );
+      return result;
+    },
+    [addSystemTransactions, beforeTrigger, moneyToast, undoCreated, undoPeriodClose]
+  );
+
+  const recordLeftoverPlan = useCallback(
+    (input: {
+      triggerId: string;
+      leftover: number;
+      savings: number;
+      shortfall: number;
+      goalId: string | null;
+      date: string;
+      previousDate: string;
+    }) => {
+      const drafts = buildLeftoverDrafts(input);
+      const before = beforeTrigger(input.triggerId);
+      addSystemTransactions(
+        [
+          ...drafts.previous.map((draft) => ({ draft, createdAt: before })),
+          ...drafts.current.map((draft) => ({ draft })),
+        ],
+        { closeOf: input.triggerId, settingsPatch: { periodClosePendingTriggerId: null } }
+      );
+      const saving = Math.min(Math.max(0, Math.round(input.leftover)), Math.max(0, Math.round(input.savings)));
+      const carry = Math.max(0, Math.round(input.leftover) - saving);
+      moneyToast(
+        input.leftover <= 0
+          ? 'Periode lalu ditutup.'
+          : saving > 0 && carry > 0
+            ? `Periode lalu ditutup. ${formatRupiah(saving)} ditabung, ${formatRupiah(carry)} dibawa.`
+            : saving > 0
+              ? `Periode lalu ditutup. ${formatRupiah(saving)} masuk tabungan.`
+              : `Periode lalu ditutup. ${formatRupiah(carry)} dibawa ke periode ini.`,
+        'success',
+        undoPeriodClose(input.triggerId)
+      );
+    },
+    [addSystemTransactions, beforeTrigger, moneyToast, undoPeriodClose]
+  );
+
+  const finishPeriodClose = useCallback(() => {
+    mutateWithDirty((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, periodClosePendingTriggerId: null },
+    }));
+  }, [mutateWithDirty]);
+
+  const openPeriodClose = useCallback(
+    (mode: PeriodCloseMode) => {
+      window.clearTimeout(periodCloseTimer.current);
+      // While last period still waits to be closed, the real balance still holds its
+      // leftover: adjusting now would book it twice, so the close flow runs instead
+      setPeriodCloseMode(mode === 'adjust' && pendingPeriodClose ? 'close' : mode);
+    },
+    [pendingPeriodClose]
+  );
+
+  const dismissPeriodCloseSheet = useCallback(() => {
+    window.clearTimeout(periodCloseTimer.current);
+    setPeriodCloseMode(null);
+  }, []);
+
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>, marksDirty = true) => {
       if (
@@ -1346,6 +1649,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reopenOnboarding,
     enableSamplePreview,
     clearSamplePreview,
+    pendingPeriodClose,
+    periodCloseMode,
+    openPeriodClose,
+    dismissPeriodCloseSheet,
+    recordBalanceReconcile,
+    recordLeftoverPlan,
+    finishPeriodClose,
     syncPushNow,
     syncPullNow,
     exportLocalJson,
@@ -1362,6 +1672,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteSplitBill, toggleSplitBillParticipantPaid, recordMySplitShareAsExpense, updateSettings,
     toggleTheme, togglePrivacy, completeOnboarding, reopenOnboarding, enableSamplePreview,
     clearSamplePreview, syncPushNow, syncPullNow, exportLocalJson, importLocalJson,
+    pendingPeriodClose, periodCloseMode, openPeriodClose, dismissPeriodCloseSheet,
+    recordBalanceReconcile, recordLeftoverPlan, finishPeriodClose,
   ]);
 
   const toastValue = useMemo(() => ({ toast, dismissToast }), [toast, dismissToast]);
