@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { AppIcon } from '../icons/Icons';
-import { Switch } from '../common/Switch';
-import { setWakeEnabled, useWakeEnabled } from './rekaSettings';
 import {
   getPaymentAccess,
   needsRestrictedSettingsHelp,
@@ -11,12 +9,9 @@ import {
   paymentNotificationsSupported,
   requestSuggestionNotifications,
 } from '../../engine/paymentBridge';
-import { liveSpeechAvailable } from '../../engine/speechListener';
 
-/** Settings for the assistant: "Halo Réka", and reading payment notifications */
+/** Settings for the assistant: reading payment notifications */
 export const RekaSettingsCard: React.FC = () => {
-  const wake = useWakeEnabled();
-  const [wakeSupported, setWakeSupported] = useState(false);
   const [access, setAccess] = useState({ listenerEnabled: false, postEnabled: false });
   const [accessKnown, setAccessKnown] = useState(false);
   const supported = paymentNotificationsSupported();
@@ -27,7 +22,6 @@ export const RekaSettingsCard: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void liveSpeechAvailable().then(setWakeSupported);
     if (!supported) return;
     void refresh();
     // Coming back from Android's settings screen: show the new state
@@ -48,25 +42,6 @@ export const RekaSettingsCard: React.FC = () => {
       <h2 id="reka-settings-title" className="font-display text-sm font-bold">
         Asisten Réka
       </h2>
-
-      <div className="flex min-h-[60px] items-center gap-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-semibold">Panggil dengan "Halo Réka"</div>
-          <p className="text-[11.5px] leading-snug" style={sub}>
-            {wakeSupported
-              ? 'Mikrofon mendengarkan selama aplikasi terbuka di layar utama. Berhenti sendiri saat aplikasi ditutup.'
-              : 'Butuh pengenal suara Google di HP ini.'}
-          </p>
-        </div>
-        <Switch
-          checked={wake}
-          disabled={!wakeSupported}
-          onChange={setWakeEnabled}
-          label='Panggil dengan "Halo Réka"'
-        />
-      </div>
-
-      <div className="border-t" style={{ borderColor: 'var(--border-subtle)' }} />
 
       <div className="py-3">
         <div className="text-[13.5px] font-semibold">Catat dari notifikasi pembayaran</div>

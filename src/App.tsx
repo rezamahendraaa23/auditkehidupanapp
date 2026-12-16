@@ -31,7 +31,6 @@ import { dismissSplash } from './splash';
 import { AiAssistantScreen } from './components/ai/AiAssistantScreen';
 import { RekaPanel, type RekaOffer } from './components/ai/RekaPanel';
 import { usePaymentSuggestions } from './components/ai/usePaymentSuggestions';
-import { useWakeEnabled, useWakeWord } from './components/ai/rekaSettings';
 import { RekaBuddy } from './components/ai/RekaBuddy';
 import { usePullToOpen } from './components/common/usePullToOpen';
 
@@ -130,25 +129,6 @@ const AppShell: React.FC = () => {
     payments.clearLaunch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payments.launchId, payments.loaded, payments.suggestions, loading, state.settings.onboardingCompleted]);
-
-  // "Halo Réka" while the app sits idle on a main tab
-  const wakeEnabled = useWakeEnabled();
-  useWakeWord(
-    wakeEnabled &&
-      !loading &&
-      !loadError &&
-      state.settings.onboardingCompleted &&
-      activeTab !== 'pengaturan' &&
-      !rekaOpen &&
-      !aiOpen &&
-      !quickAddOpen &&
-      !nfcOpen,
-    () => setRekaOpen(true),
-    (reason) => {
-      if (reason === 'permission') showToast('Izinkan mikrofon supaya Réka bisa dipanggil.', 'danger');
-      else if (reason === 'other') showToast('Réka nggak bisa dengerin panggilan "Halo Réka" di HP ini.', 'danger');
-    }
-  );
 
   useEffect(() => {
     if (!loading) dismissSplash();

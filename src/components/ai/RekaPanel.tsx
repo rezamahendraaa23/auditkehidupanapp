@@ -82,6 +82,8 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
   const panelRef = useRef<HTMLDivElement>(null);
+  /** The whole overlay: after an answer the panel is short, so a swipe often lands on the dimmed area */
+  const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimer = useRef(0);
   const handleDragRef = useRef<{ y: number; id: number } | null>(null);
@@ -372,18 +374,24 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
     panel.style.transition = animate ? `transform ${ENTER_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : 'none';
     panel.style.transform = `translate3d(0, ${px}px, 0)`;
   };
+  /** A drag that ended on the dimmed area must not count as the tap that closes the panel */
+  const draggedAt = useRef(0);
   const finishSwipe = (dy: number) => {
-    if (dy > 6) setStretch(0, true);
+    if (dy > 6) {
+      setStretch(0, true);
+      draggedAt.current = Date.now();
+    }
     const p = phaseRef.current;
     if (dy > SWIPE_TO_ASK && p !== 'listening' && p !== 'thinking') void startListeningRef.current();
   };
   const startListeningRef = useRef(startListening);
   startListeningRef.current = startListening;
 
-  // Touch events, so the answer area keeps scrolling normally: a drag that starts inside
-  // an area scrolled down is that area scrolling back up, not a new question
+  // Touch events anywhere on screen (panel or the dimmed area below it), so the answer area
+  // keeps scrolling normally: a drag that starts inside an area scrolled down is that area
+  // scrolling back up, not a new question
   useEffect(() => {
-    const panel = panelRef.current;
+    const panel = rootRef.current;
     if (!mounted || !panel) return;
     let start: { x: number; y: number; dy: number; down: boolean | null } | null = null;
     const scrolledAbove = (target: EventTarget | null) => {
@@ -508,12 +516,14 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
 
   return (
     <ModalPortal>
-      <div className="fixed inset-0 z-[55]" role="dialog" aria-modal="true" aria-labelledby="reka-title">
+      <div ref={rootRef} {...mouseSwipe} className="fixed inset-0 z-[55]" role="dialog" aria-modal="true" aria-labelledby="reka-title">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-black/55"
           style={{ opacity: shown ? 1 : 0, transition: `opacity ${ENTER_MS}ms ease` }}
-          onClick={onClose}
+          onClick={() => {
+            if (Date.now() - draggedAt.current > 400) onClose();
+          }}
         />
         <div
           className="absolute inset-x-0 top-0 mx-auto w-full max-w-[480px]"
@@ -524,7 +534,6 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
         >
           <div
             ref={panelRef}
-            {...mouseSwipe}
             className="relative overflow-hidden rounded-b-[28px] border-x border-b"
             style={{
               backgroundColor: 'var(--bg-surface)',

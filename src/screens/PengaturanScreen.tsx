@@ -1134,7 +1134,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
         </div>
       )}
 
-      {/* TAB 2: RÉKA (wake word, payment notifications) */}
+      {/* TAB 2: RÉKA (payment notifications) */}
       {activeTab === 'reka' && (
         <div key="tab-reka" className="tab-panel-enter space-y-3.5">
           <RekaSettingsCard />

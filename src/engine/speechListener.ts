@@ -14,10 +14,6 @@ interface SpeechListenerNative {
   addListener(event: 'partial' | 'final', cb: (d: { text: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'level', cb: (d: { level: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'error', cb: (d: { code: number; reason: string }) => void): Promise<PluginListenerHandle>;
-  addListener(event: 'wake', cb: () => void): Promise<PluginListenerHandle>;
-  addListener(event: 'wakeError', cb: (d: { reason: string }) => void): Promise<PluginListenerHandle>;
-  startWake(options: { phrases: string[] }): Promise<void>;
-  stopWake(): Promise<void>;
 }
 
 const SpeechListener = registerPlugin<SpeechListenerNative>('SpeechListener');
@@ -102,38 +98,5 @@ export async function startLiveSpeech(handlers: LiveSpeechHandlers): Promise<Liv
       detach();
       void SpeechListener.cancel().catch(() => {});
     },
-  };
-}
-
-/** Ways people say it; matched without accents or punctuation, as whole words */
-export const WAKE_PHRASES = ['halo reka', 'hallo reka', 'halo rika', 'hai reka', 'hei reka', 'hey reka', 'oke reka', 'halo rekha'];
-
-/**
- * "Halo Réka" while the app is open: the native side listens in short rounds and calls
- * onWake once when it hears the phrase (then stops; start again to keep listening).
- * Pauses by itself while the app is in the background.
- */
-export async function startWakeWord(handlers: {
-  onWake: () => void;
-  onError: (reason: string) => void;
-}): Promise<() => void> {
-  if (!(await liveSpeechAvailable())) {
-    handlers.onError('unavailable');
-    return () => {};
-  }
-  const hs = await Promise.all([
-    SpeechListener.addListener('wake', () => handlers.onWake()),
-    SpeechListener.addListener('wakeError', (d) => handlers.onError(d.reason)),
-  ]);
-  try {
-    await SpeechListener.startWake({ phrases: WAKE_PHRASES });
-  } catch (err) {
-    hs.forEach((h) => void h.remove());
-    handlers.onError((err as { code?: string })?.code === 'NotAllowedError' ? 'permission' : 'other');
-    return () => {};
-  }
-  return () => {
-    hs.forEach((h) => void h.remove());
-    void SpeechListener.stopWake().catch(() => {});
   };
 }
