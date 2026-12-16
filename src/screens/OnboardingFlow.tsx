@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { syncKeyHint } from '../engine/syncKey';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BackupPreference,
   BudgetType,
@@ -8,46 +9,149 @@ import type {
 } from '../types/finance';
 import { DEFAULT_CATEGORIES, PASS_COLORS } from '../data/defaults';
 import { buildHolidayMap, getAdjustedPaydayForMonth } from '../engine/payday';
-import { formatFullDateId, formatRupiah, parseIsoDate } from '../engine/date';
+import { formatFullDateId, formatShortMonthId, parseIsoDate } from '../engine/date';
 import { generateId } from '../storage/db';
 import { useAppStore } from '../store/useAppStore';
-import { AppIcon, BrandMark } from '../components/icons/Icons';
+import { AppIcon } from '../components/icons/Icons';
 import { NumberField } from '../components/common/NumberField';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
-import { RekaWordmark } from '../components/brand/RekaBrand';
+import {
+  ChevronLeft,
+  DrawnCheck,
+  GrainRain,
+  GrainSlider,
+  MiniMonth,
+  PaydayDial,
+  RekaEyes,
+  Welcome,
+  lookAt,
+  paydayLine,
+  shortRp,
+  targetLine,
+} from '../components/onboarding/OnboardingParts';
 
+/** Step 0 is the welcome, 1-4 are the settings, 5 is the summary */
 const TOTAL_STEPS = 5;
+const MAX_PAYDAY = 28;
+const MAX_SAVINGS_PERCENT = 100;
+/** Only to weigh percentage budgets against fixed ones in the allocation bar */
+const ALLOC_REFERENCE_INCOME = 10_000_000;
 
 const POLICY_OPTIONS: Array<{
   id: PaydayHolidayPolicy;
+  label: string;
   title: string;
   desc: string;
+  say: string;
 }> = [
   {
     id: 'previous_workday',
+    label: 'Mundur',
     title: 'Mundur ke hari kerja sebelumnya',
     desc: 'Bawaan paling umum. Contoh: jika tgl 28 jatuh Minggu, jadi Jumat tgl 26.',
+    say: 'Gajian lebih cepat itu selalu kabar baik.',
   },
   {
     id: 'next_workday',
+    label: 'Maju',
     title: 'Maju ke hari kerja berikutnya',
-    desc: 'Jika jatuh akhir pekan atau libur nasional, digeser ke Senin/hari kerja setelahnya.',
+    desc: 'Jika jatuh akhir pekan atau libur nasional, digeser ke Senin atau hari kerja setelahnya.',
+    say: 'Oke, nunggu sehari dua hari nggak apa-apa.',
   },
   {
     id: 'exact',
+    label: 'Tetap',
     title: 'Tetap di tanggal tersebut',
     desc: 'Tidak digeser meski jatuh di akhir pekan atau hari libur nasional.',
+    say: 'Tetap di tanggalnya. Konsisten, aku suka.',
   },
 ];
+
+const BUDGET_TYPES: Array<{ id: BudgetType; label: string }> = [
+  { id: 'fixed', label: 'Tetap' },
+  { id: 'percentage', label: 'Persen' },
+  { id: 'unlimited', label: 'Bebas' },
+];
+
+const budgetFigure = (cat: Category) =>
+  cat.budgetType === 'fixed'
+    ? shortRp(cat.budgetValue)
+    : cat.budgetType === 'percentage'
+      ? `${cat.budgetValue.toLocaleString('id-ID')}%`
+      : 'Bebas';
+
+const budgetNote = (cat: Category) =>
+  cat.budgetType === 'fixed'
+    ? 'Jatah tetap per periode'
+    : cat.budgetType === 'percentage'
+      ? cat.percentageBase === 'salary_only'
+        ? 'Persen dari gaji'
+        : 'Persen dari semua pemasukan'
+      : 'Tanpa batas';
+
+/** A step panel that slides in on a shared axis and out the other way */
+const StepPane: React.FC<{ dir: number; leaving: boolean; children: React.ReactNode }> = ({
+  dir,
+  leaving,
+  children,
+}) => {
+  const [shown, setShown] = useState(dir === 0);
+  useEffect(() => {
+    if (shown) return;
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(() => setShown(true));
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, [shown]);
+  const cls = leaving
+    ? dir >= 0
+      ? 'is-leave-l'
+      : 'is-leave-r'
+    : shown
+      ? ''
+      : dir > 0
+        ? 'is-enter-r'
+        : 'is-enter-l';
+  return (
+    <section
+      className={`ob-step ${cls}`}
+      aria-hidden={leaving || undefined}
+      inert={leaving || undefined}
+    >
+      {children}
+    </section>
+  );
+};
 
 export const OnboardingFlow: React.FC = () => {
   const { state, todayIso, completeOnboarding, showToast } = useAppStore();
 
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(0);
+  const [dir, setDir] = useState(0);
+  const [leaving, setLeaving] = useState<{ step: number; dir: number } | null>(null);
+  const [happy, setHappy] = useState(false);
+  const [rain, setRain] = useState(false);
+  const [said, setSaid] = useState<Record<number, string>>({});
+  const rootRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const timers = useRef<number[]>([]);
+  const [popped, setPopped] = useState<string | null>(null);
+
+  useEffect(() => {
+    const list = timers.current;
+    return () => list.forEach((t) => window.clearTimeout(t));
+  }, []);
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
 
   // Step 1: Payday & Holiday Policy
   const [defaultPayday, setDefaultPayday] = useState<number>(
-    state.settings.defaultPayday || 28
+    Math.min(MAX_PAYDAY, state.settings.defaultPayday || 28)
   );
   const [holidayPolicy, setHolidayPolicy] = useState<PaydayHolidayPolicy>(
     state.settings.paydayHolidayPolicy || 'previous_workday'
@@ -158,6 +262,7 @@ export const OnboardingFlow: React.FC = () => {
     };
     setIncomeItems((prev) => [...prev, { cat, enabled: true }]);
     setNewIncomeName('');
+    say(2, `${clean} dicatat juga. Rezeki jangan dilewatin.`);
   };
 
   const handleAddExpenseCategory = (e: React.FormEvent) => {
@@ -188,6 +293,7 @@ export const OnboardingFlow: React.FC = () => {
     setExpenseItems((prev) => [...prev, { cat, enabled: true }]);
     setNewCatName('');
     setNewCatValue('');
+    say(3, `${clean} masuk. Aku pantau jatahnya.`);
   };
 
   const updateExpenseCat = (id: string, patch: Partial<Category>) => {
@@ -215,6 +321,12 @@ export const OnboardingFlow: React.FC = () => {
       })),
     ];
 
+    // A key that is clearly too short would never match the sheet: fix it before finishing
+    if (backupPreference !== 'local_only' && syncKeyHint(syncKey).level === 'error') {
+      showToast(syncKeyHint(syncKey).text, 'danger');
+      return;
+    }
+
     const validDefault =
       activeExpenseItems.find((i) => i.cat.id === defaultExpenseId)?.cat.id ??
       activeExpenseItems[0]?.cat.id ??
@@ -235,1028 +347,651 @@ export const OnboardingFlow: React.FC = () => {
     });
   };
 
-  return (
-    <div
-      className="app-canvas-bg flex min-h-dvh flex-col"
-      style={{
-        paddingTop: 'calc(var(--safe-top) + 14px)',
-        paddingBottom: 'calc(var(--safe-bottom) + 18px)',
-      }}
-    >
-      <div className="relative z-10 mx-auto flex w-full max-w-[480px] flex-1 flex-col px-4">
-        {/* Top Progress Header */}
-        <header className="mb-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <BrandMark size={34} />
-              <div>
-                <RekaWordmark height={17} />
-                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Langkah {step} dari {TOTAL_STEPS}
-                </div>
-              </div>
-            </div>
+  /* ---------- Navigation ---------- */
+  const say = (s: number, line: string) => setSaid((prev) => ({ ...prev, [s]: line }));
 
-            <button
-              type="button"
-              onClick={() => finishSetup(false)}
-              className="pressable min-h-[38px] rounded-full border px-3 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              Pakai Default
-            </button>
-          </div>
+  const go = (to: number) => {
+    if (to < 0 || to > TOTAL_STEPS || to === step) return;
+    const d = to > step ? 1 : -1;
+    setLeaving({ step, dir: d });
+    setDir(d);
+    setStep(to);
+    setEditingCatId(null);
+    later(() => setLeaving((l) => (l && l.step === step ? null : l)), 560);
+    if (to > 0) {
+      setHappy(true);
+      later(() => setHappy(false), 700);
+    }
+    if (to === TOTAL_STEPS) setRain(true);
+  };
 
-          {/* 5 animated progress pills */}
-          <div className="mt-3.5 grid grid-cols-5 gap-1.5" aria-hidden="true">
-            {[1, 2, 3, 4, 5].map((idx) => (
-              <div
-                key={idx}
-                className="h-1.5 rounded-full transition-[width,background-color] duration-300"
-                style={{
-                  backgroundColor:
-                    idx <= step ? 'var(--text-primary)' : 'var(--bg-surface-3)',
+  const onStageDown = (e: React.PointerEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('.ob-dial, .ob-grain-slider, input, textarea, select')) {
+      swipeRef.current = null;
+      return;
+    }
+    swipeRef.current = { x: e.clientX, y: e.clientY };
+  };
+  const onStageUp = (e: React.PointerEvent) => {
+    const s = swipeRef.current;
+    swipeRef.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) go(step + (dx < 0 ? 1 : -1));
+  };
+
+  const pop = (id: string) => {
+    setPopped(id);
+    later(() => setPopped((p) => (p === id ? null : p)), 250);
+  };
+
+  /* ---------- Derived values for the steps ---------- */
+  const today = parseIsoDate(todayIso);
+  const monthY = today.getFullYear();
+  const monthM = today.getMonth();
+  const daysThisMonth = new Date(monthY, monthM + 1, 0).getDate();
+  const pay0 = parseIsoDate(previewPaydays[0].effectiveDate);
+  const pay1 = parseIsoDate(previewPaydays[1].effectiveDate);
+  const pay0InMonth = pay0.getFullYear() === monthY && pay0.getMonth() === monthM;
+  const pay0Before = pay0 < new Date(monthY, monthM, 1);
+  const periodStartDay = pay0InMonth ? pay0.getDate() : pay0Before ? 1 : daysThisMonth + 1;
+  const periodEnd = new Date(pay1.getFullYear(), pay1.getMonth(), pay1.getDate() - 1);
+  const dm = (d: Date) => `${d.getDate()} ${formatShortMonthId(d.getMonth())}`;
+  const policy = POLICY_OPTIONS.find((p) => p.id === holidayPolicy) ?? POLICY_OPTIONS[0];
+
+  const allocItems = activeExpenseItems
+    .map(({ cat }) => ({
+      cat,
+      weight:
+        cat.budgetType === 'fixed'
+          ? cat.budgetValue
+          : cat.budgetType === 'percentage'
+            ? (cat.budgetValue / 100) * ALLOC_REFERENCE_INCOME
+            : 0,
+    }))
+    .filter((a) => a.weight > 0);
+  const fixedTotal = activeExpenseItems
+    .filter((i) => i.cat.budgetType === 'fixed')
+    .reduce((a, i) => a + i.cat.budgetValue, 0);
+  const pctTotal = activeExpenseItems
+    .filter((i) => i.cat.budgetType === 'percentage')
+    .reduce((a, i) => a + i.cat.budgetValue, 0);
+  const allocCaption =
+    fixedTotal > 0 && pctTotal > 0
+      ? `Jatah tetap ${shortRp(fixedTotal)} + ${pctTotal.toLocaleString('id-ID')}% pemasukan`
+      : fixedTotal > 0
+        ? `Total jatah ${shortRp(fixedTotal)}`
+        : pctTotal > 0
+          ? `Total jatah ${pctTotal.toLocaleString('id-ID')}% pemasukan`
+          : 'Belum ada jatah';
+
+  const defaultCatName =
+    activeExpenseItems.find((i) => i.cat.id === defaultExpenseId)?.cat.name ??
+    activeExpenseItems[0]?.cat.name;
+
+  const sayLine = (s: number, fallback: string) => (
+    <div className="ob-say" aria-live="polite">
+      <span className="ob-who">Réka</span>
+      <span key={said[s] ?? fallback} className="ob-say-line">
+        {said[s] ?? fallback}
+      </span>
+    </div>
+  );
+
+  /* ---------- Steps ---------- */
+  const renderStep = (s: number): React.ReactNode => {
+    if (s === 0) return <Welcome />;
+
+    if (s === 1)
+      return (
+        <>
+          <h1>Gajian biasanya tanggal berapa?</h1>
+          <p className="ob-lead">
+            Dari sini aku hitung sisa hari dan batas aman harianmu. Periode baru mulai tiap kamu nyatet gaji.
+          </p>
+          <PaydayDial
+            value={defaultPayday}
+            max={MAX_PAYDAY}
+            onChange={(d) => {
+              setDefaultPayday(d);
+              say(1, paydayLine(d));
+            }}
+          />
+          <MiniMonth
+            year={monthY}
+            month={monthM}
+            startDay={periodStartDay}
+            payDay={pay0InMonth ? pay0.getDate() : null}
+          />
+          <p className="ob-readout ob-num" style={{ textAlign: 'center' }}>
+            Periode: {dm(pay0)} sampai {dm(periodEnd)}
+          </p>
+
+          <p className="ob-k" style={{ marginTop: 22 }}>
+            Kalau gajian jatuh di akhir pekan atau hari libur
+          </p>
+          <div className="ob-choice" role="group" aria-label="Kalau gajian jatuh di hari libur">
+            {POLICY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={holidayPolicy === opt.id}
+                aria-label={opt.title}
+                onClick={() => {
+                  setHolidayPolicy(opt.id);
+                  say(1, opt.say);
                 }}
-              />
+              >
+                {opt.label}
+              </button>
             ))}
           </div>
-        </header>
+          <p className="ob-readout">
+            <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{policy.title}.</span>{' '}
+            {policy.desc}
+          </p>
+          <p className="ob-readout">
+            Gajian terdekat {formatFullDateId(previewPaydays[0].effectiveDate)}
+            {previewPaydays[0].adjusted && previewPaydays[0].reason ? ` (${previewPaydays[0].reason})` : ''}.
+          </p>
+          {sayLine(1, paydayLine(defaultPayday))}
+        </>
+      );
 
-        {/* Scrollable Step Card Content */}
-        <main className="flex-1 overflow-y-auto pb-4">
-          {/* STEP 1: TANGGAL GAJIAN & KEBIJAKAN LIBUR */}
-          {step === 1 && (
-            <section className="animate-sheet space-y-4">
-              <div
-                className="rounded-[26px] border p-5 shadow-lg"
-                style={{
-                  background:
-                    state.settings.theme === 'dark'
-                      ? 'linear-gradient(145deg, #171F1D 0%, #111116 62%, #0C0C10 100%)'
-                      : 'linear-gradient(145deg, #13223D 0%, #0C1322 100%)',
-                  borderColor: 'var(--border-strong)',
-                  color: '#FFFFFF',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14)',
-                }}
-              >
-                <span className="inline-block rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                  Siklus Berbasis Gajian
-                </span>
-                <h1 className="mt-2.5 font-display text-2xl font-bold leading-tight">
-                  Atur patokan tanggal gajianmu
-                </h1>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
-                  Setiap kali kamu mencatat pemasukan <strong>Gaji</strong>, periode baru langsung dimulai dari nol. Tanggal bawaan ini dipakai untuk menghitung estimasi sisa hari dan batas aman harian.
-                </p>
-              </div>
-
-              <div
-                className="space-y-4 rounded-[24px] border p-4"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor="onb-payday"
-                    className="mb-2 block text-xs font-bold"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Tanggal Gajian Bawaan (1-28)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    {[25, 27, 28, 1].map((day) => (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => setDefaultPayday(day)}
-                        className="pressable num-tabular min-h-[44px] flex-1 rounded-xl border text-sm font-bold"
-                        style={
-                          defaultPayday === day
-                            ? {
-                                backgroundColor: 'var(--fab-bg)',
-                                borderColor: 'var(--fab-bg)',
-                                color: 'var(--fab-fg)',
-                              }
-                            : {
-                                backgroundColor: 'var(--bg-surface-2)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-primary)',
-                              }
-                        }
-                      >
-                        Tgl {day}
-                      </button>
-                    ))}
-                    <input
-                      id="onb-payday"
-                      type="number"
-                      min="1"
-                      max="28"
-                      value={defaultPayday}
-                      onChange={(e) =>
-                        setDefaultPayday(
-                          Math.min(28, Math.max(1, Number(e.target.value) || 28))
-                        )
-                      }
-                      aria-label="Tanggal gajian kustom"
-                      className="num-tabular min-h-[44px] w-16 rounded-xl border text-center text-sm font-bold"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-strong)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div
-                    className="mb-2 text-xs font-bold"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Jika jatuh di Sabtu, Minggu, atau Hari Libur Nasional:
-                  </div>
-                  <div className="space-y-2">
-                    {POLICY_OPTIONS.map((opt) => {
-                      const active = holidayPolicy === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setHolidayPolicy(opt.id)}
-                          aria-pressed={active}
-                          className="pressable flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors"
-                          style={{
-                            backgroundColor: active
-                              ? 'var(--bg-surface-2)'
-                              : 'var(--bg-canvas)',
-                            borderColor: active
-                              ? 'var(--text-primary)'
-                              : 'var(--border-subtle)',
-                          }}
-                        >
-                          <span
-                            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
-                            style={{
-                              borderColor: active
-                                ? 'var(--text-primary)'
-                                : 'var(--border-strong)',
-                              backgroundColor: active
-                                ? 'var(--text-primary)'
-                                : 'transparent',
-                              color: 'var(--bg-canvas)',
-                            }}
-                          >
-                            {active && <AppIcon name="check" size={12} />}
-                          </span>
-                          <div>
-                            <div className="text-xs font-bold">{opt.title}</div>
-                            <div
-                              className="mt-0.5 text-[11px] leading-snug"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {opt.desc}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Live Holiday Rollback Preview */}
-                <div
-                  className="rounded-2xl border p-3 text-xs"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
+    if (s === 2)
+      return (
+        <>
+          <h1>Uang masuk dari mana aja?</h1>
+          <p className="ob-lead">
+            Gaji yang memulai periode baru. Sisanya tetap kehitung sebagai pemasukan.
+          </p>
+          <div className="ob-chips" role="group" aria-label="Sumber pemasukan">
+            {incomeItems.map((item) => {
+              const locked = item.cat.isSalaryTrigger;
+              return (
+                <button
+                  key={item.cat.id}
+                  type="button"
+                  aria-pressed={item.enabled}
+                  disabled={locked}
+                  title={locked ? 'Gaji selalu aktif, penanda mulai periode baru' : undefined}
+                  className={popped === item.cat.id ? 'is-pop' : ''}
+                  onClick={() => {
+                    const next = !item.enabled;
+                    setIncomeItems((prev) =>
+                      prev.map((x) => (x.cat.id === item.cat.id ? { ...x, enabled: next } : x))
+                    );
+                    pop(item.cat.id);
+                    say(
+                      2,
+                      next
+                        ? `${item.cat.name} dicatat juga. Rezeki jangan dilewatin.`
+                        : `${item.cat.name} nggak dipakai dulu.`
+                    );
                   }}
                 >
-                  <div
-                    className="mb-1.5 text-[11px] font-bold"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Pratinjau Jadwal Gajian Terdekat
-                  </div>
-                  <div className="space-y-1">
-                    {previewPaydays.map((p) => (
-                      <div
-                        key={p.nominalDate}
-                        className="flex flex-wrap items-center justify-between gap-1"
-                      >
-                        <span className="font-semibold">
-                          {formatFullDateId(p.effectiveDate)}
-                        </span>
-                        <span
-                          className="text-[11px]"
-                          style={{
-                            color: p.adjusted ? 'var(--warn-fg)' : 'var(--safe-fg)',
-                          }}
-                        >
-                          {p.adjusted ? p.reason : 'Hari kerja normal'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+                  {item.cat.name}
+                </button>
+              );
+            })}
+          </div>
+          <form onSubmit={handleAddIncome} className="ob-add">
+            <input
+              type="text"
+              value={newIncomeName}
+              onChange={(e) => setNewIncomeName(e.target.value)}
+              placeholder="Tambah sumber, misal Dividen"
+              aria-label="Tambah sumber pemasukan baru"
+            />
+            <button type="submit" disabled={!newIncomeName.trim()}>
+              Tambah
+            </button>
+          </form>
 
-          {/* STEP 2: SUMBER PEMASUKAN & TARGET TABUNGAN */}
-          {step === 2 && (
-            <section className="animate-sheet space-y-4">
-              <div>
-                <h1 className="font-display text-2xl font-bold leading-tight">
-                  Sumber pemasukan & target tabungan
-                </h1>
-                <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Hanya pemasukan berkategori <strong>Gaji</strong> yang mereset periode baru. Kamu bisa mengaktifkan atau menambah sumber pemasukan lainnya.
-                </p>
-              </div>
-
-              <div
-                className="space-y-3 rounded-[24px] border p-4"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
+          <p className="ob-k" style={{ marginTop: 34 }}>
+            Target tabungan per periode
+          </p>
+          <div className="ob-target-big ob-num">
+            {savingsTargetPercent.toLocaleString('id-ID')}
+            <small>%</small>
+          </div>
+          <GrainSlider
+            value={savingsTargetPercent}
+            max={MAX_SAVINGS_PERCENT}
+            onChange={(v) => {
+              setSavingsTargetPercent(v);
+              say(2, targetLine(v));
+            }}
+          />
+          <div className="ob-legend">
+            <span>0%</span>
+            <span>geser di atas butir padi</span>
+            <span>{MAX_SAVINGS_PERCENT}%</span>
+          </div>
+          <p className="ob-readout">
+            Dari tiap Rp1jt yang masuk, {shortRp(savingsTargetPercent * 10000)} langsung ditabung.
+          </p>
+          <div className="ob-seg" role="group" aria-label="Dasar target tabungan" style={{ marginTop: 14 }}>
+            {(
+              [
+                { id: 'all_income', label: 'Dari semua pemasukan' },
+                { id: 'salary_only', label: 'Dari gaji saja' },
+              ] as const
+            ).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                aria-pressed={savingsTargetBase === b.id}
+                onClick={() => setSavingsTargetBase(b.id)}
               >
-                <div className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
-                  Sumber Pemasukan Aktif ({activeIncomeCount})
-                </div>
+                {b.label}
+              </button>
+            ))}
+          </div>
+          {sayLine(2, targetLine(savingsTargetPercent))}
+        </>
+      );
 
-                <div className="space-y-2">
-                  {incomeItems.map((item) => {
-                    const locked = item.cat.isSalaryTrigger;
-                    return (
-                      <button
-                        key={item.cat.id}
-                        type="button"
-                        disabled={locked}
-                        onClick={() =>
-                          setIncomeItems((prev) =>
-                            prev.map((x) =>
-                              x.cat.id === item.cat.id
-                                ? { ...x, enabled: !x.enabled }
-                                : x
-                            )
-                          )
-                        }
-                        className="pressable flex min-h-[54px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left"
-                        style={{
-                          backgroundColor: item.enabled
-                            ? 'var(--bg-surface-2)'
-                            : 'var(--bg-canvas)',
-                          borderColor: item.enabled
-                            ? 'var(--border-strong)'
-                            : 'var(--border-subtle)',
-                          opacity: item.enabled ? 1 : 0.6,
-                        }}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className="flex h-9 w-9 items-center justify-center rounded-xl text-white"
-                            style={{ backgroundColor: item.cat.color }}
-                          >
-                            <AppIcon name={item.cat.icon} size={17} />
-                          </span>
-                          <div>
-                            <div className="text-sm font-bold">{item.cat.name}</div>
-                            {locked && (
-                              <div
-                                className="text-[11px] font-semibold"
-                                style={{ color: 'var(--safe-fg)' }}
-                              >
-                                Wajib · Penanda mulai periode baru
-                              </div>
-                            )}
-                          </div>
-                        </div>
+    if (s === 3)
+      return (
+        <>
+          <h1>Pos pengeluaranmu</h1>
+          <p className="ob-lead">
+            Nyalain yang kamu pakai, ketuk namanya buat atur jatah. Bisa diubah kapan aja.
+          </p>
+          <div className="ob-alloc">
+            <div className="ob-alloc-bar" aria-hidden="true">
+              {allocItems.map(({ cat, weight }) => (
+                <i key={cat.id} style={{ flexGrow: weight, background: cat.color }} />
+              ))}
+            </div>
+            <div className="ob-legend">
+              <span>{allocCaption}</span>
+              <span>per periode</span>
+            </div>
+          </div>
 
-                        <span
-                          className="flex h-6 w-6 items-center justify-center rounded-full border"
-                          style={{
-                            backgroundColor: item.enabled
-                              ? 'var(--fab-bg)'
-                              : 'transparent',
-                            borderColor: item.enabled
-                              ? 'var(--fab-bg)'
-                              : 'var(--border-strong)',
-                            color: 'var(--fab-fg)',
-                          }}
-                        >
-                          {item.enabled && <AppIcon name="check" size={13} />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form onSubmit={handleAddIncome} className="flex gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={newIncomeName}
-                    onChange={(e) => setNewIncomeName(e.target.value)}
-                    placeholder="Tambah sumber (misal: Dividen, Komisi)"
-                    aria-label="Tambah sumber pemasukan baru"
-                    className="min-h-[44px] flex-1 rounded-xl border px-3 text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="pressable min-h-[44px] rounded-xl px-4 text-xs font-bold"
-                    style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-                  >
-                    + Tambah
-                  </button>
-                </form>
-              </div>
-
-              {/* Savings Target Setup */}
-              <div
-                className="space-y-3 rounded-[24px] border p-4"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
-                    Target Tabungan per Periode
-                  </span>
-                  <span
-                    className="num-tabular rounded-full px-2.5 py-0.5 text-xs font-bold"
-                    style={{ backgroundColor: 'var(--safe-bg)', color: 'var(--safe-fg)' }}
-                  >
-                    {savingsTargetPercent}%
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {[10, 20, 30, 50].map((pct) => (
+          <div className="ob-cats">
+            {expenseItems.map(({ cat, enabled }) => {
+              const isEditing = editingCatId === cat.id;
+              const isDefault = defaultExpenseId === cat.id;
+              return (
+                <div key={cat.id} className={`ob-cat ${enabled ? '' : 'is-off'}`}>
+                  <div className="ob-cat-row">
                     <button
-                      key={pct}
                       type="button"
-                      onClick={() => setSavingsTargetPercent(pct)}
-                      className="pressable num-tabular min-h-[42px] flex-1 rounded-xl border text-xs font-bold"
-                      style={
-                        savingsTargetPercent === pct
-                          ? {
-                              backgroundColor: 'var(--fab-bg)',
-                              borderColor: 'var(--fab-bg)',
-                              color: 'var(--fab-fg)',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-surface-2)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                            }
-                      }
+                      className="ob-cat-open"
+                      aria-expanded={isEditing}
+                      onClick={() => setEditingCatId(isEditing ? null : cat.id)}
                     >
-                      {pct}%
+                      <span className="ob-dot" style={{ background: cat.color }} />
+                      <span className="ob-cat-t">
+                        <b>
+                          <span>{cat.name}</span>
+                          {isDefault && enabled && <em>Bawaan</em>}
+                        </b>
+                        <span>{enabled ? budgetNote(cat) : 'Nggak dipakai'}</span>
+                      </span>
+                      {enabled && <span className="ob-cat-n">{budgetFigure(cat)}</span>}
                     </button>
-                  ))}
-                  <div className="relative w-[78px] shrink-0">
-                    <NumberField
-                      decimal
-                      emptyWhenZero
-                      value={savingsTargetPercent}
-                      onValueChange={(n) => setSavingsTargetPercent(Math.min(100, Math.max(0, n)))}
-                      aria-label="Target tabungan kustom persen"
-                      placeholder="%"
-                      className="num-tabular min-h-[42px] w-full rounded-xl border pl-2.5 pr-6 text-center text-xs font-bold"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-strong)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <span
-                      className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      %
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'all_income', label: 'Dari Semua Pemasukan' },
-                      { id: 'salary_only', label: 'Dari Gaji Saja' },
-                    ] as const
-                  ).map((b) => (
                     <button
-                      key={b.id}
                       type="button"
-                      onClick={() => setSavingsTargetBase(b.id)}
-                      className="pressable min-h-[42px] rounded-xl border px-2 text-xs font-semibold"
-                      style={
-                        savingsTargetBase === b.id
-                          ? {
-                              backgroundColor: 'var(--fab-bg)',
-                              borderColor: 'var(--fab-bg)',
-                              color: 'var(--fab-fg)',
-                            }
-                          : {
-                              backgroundColor: 'var(--bg-canvas)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-secondary)',
-                            }
-                      }
-                    >
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* STEP 3: KATEGORI PENGELUARAN & KATEGORI BAWAAN */}
-          {step === 3 && (
-            <section className="animate-sheet space-y-4">
-              <div>
-                <h1 className="font-display text-2xl font-bold leading-tight">
-                  Atur kategori & jatah pengeluaran
-                </h1>
-                <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Pilihan bawaan siap pakai, atau ketuk kategori mana saja untuk mengubah jatah (Tetap, Persen, Bebas) dan kategori bawaan input cepat. Tanpa pilihan rekening atau cash.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                {expenseItems.map(({ cat, enabled }) => {
-                  const isEditing = editingCatId === cat.id;
-                  const isDefault = defaultExpenseId === cat.id;
-                  const budgetSummary =
-                    cat.budgetType === 'percentage'
-                      ? `${cat.budgetValue}% · ${cat.percentageBase === 'salary_only' ? 'Gaji' : 'Semua masuk'}`
-                      : cat.budgetType === 'fixed'
-                        ? `Tetap ${formatRupiah(cat.budgetValue, true)}`
-                        : 'Bebas tanpa batas';
-
-                  return (
-                    <div
-                      key={cat.id}
-                      className="overflow-hidden rounded-[20px] border transition-colors"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: isEditing
-                          ? 'var(--text-primary)'
-                          : 'var(--border-subtle)',
-                        opacity: enabled ? 1 : 0.55,
+                      role="switch"
+                      className="ob-sw"
+                      aria-checked={enabled}
+                      aria-label={cat.name}
+                      onClick={() => {
+                        // Keep at least 1 active expense category
+                        if (enabled && activeExpenseItems.length <= 1) return;
+                        setExpenseItems((prev) =>
+                          prev.map((x) => (x.cat.id === cat.id ? { ...x, enabled: !x.enabled } : x))
+                        );
+                        say(3, enabled ? `${cat.name} disimpan dulu.` : `${cat.name} masuk. Aku pantau jatahnya.`);
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2 p-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpenseItems((prev) =>
-                              prev.map((x) => {
-                                if (x.cat.id !== cat.id) return x;
-                                // Keep at least 1 active expense category
-                                if (x.enabled && activeExpenseItems.length <= 1) return x;
-                                return { ...x, enabled: !x.enabled };
-                              })
-                            )
-                          }
-                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                        >
-                          <span
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                            style={{ backgroundColor: cat.color }}
-                          >
-                            <AppIcon name={cat.icon} size={18} />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate text-sm font-bold">
-                                {cat.name}
-                              </span>
-                              {isDefault && enabled && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                                  style={{
-                                    backgroundColor: 'var(--safe-bg)',
-                                    color: 'var(--safe-fg)',
-                                  }}
-                                >
-                                  <AppIcon name="star" size={9} filled />
-                                  Bawaan
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                              {budgetSummary}
-                            </div>
-                          </div>
-                        </button>
+                      <i />
+                    </button>
+                  </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingCatId(isEditing ? null : cat.id)
-                          }
-                          className="pressable min-h-[38px] rounded-xl border px-3 text-xs font-semibold"
-                          style={{
-                            backgroundColor: 'var(--bg-surface-2)',
-                            borderColor: 'var(--border-subtle)',
-                            color: 'var(--text-primary)',
-                          }}
-                        >
-                          {isEditing ? 'Tutup' : 'Atur'}
-                        </button>
-                      </div>
-
-                      {isEditing && (
-                        <div
-                          className="space-y-2.5 border-t p-3 text-xs"
-                          style={{
-                            borderColor: 'var(--border-subtle)',
-                            backgroundColor: 'var(--bg-canvas)',
-                          }}
-                        >
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {(
-                              [
-                                { id: 'fixed', label: 'Tetap (Rp)' },
-                                { id: 'percentage', label: 'Persen (%)' },
-                                { id: 'unlimited', label: 'Bebas' },
-                              ] as const
-                            ).map((bt) => (
-                              <button
-                                key={bt.id}
-                                type="button"
-                                onClick={() =>
-                                  updateExpenseCat(cat.id, { budgetType: bt.id })
-                                }
-                                className="min-h-[38px] rounded-xl border font-semibold"
-                                style={
-                                  cat.budgetType === bt.id
-                                    ? {
-                                        backgroundColor: 'var(--fab-bg)',
-                                        borderColor: 'var(--fab-bg)',
-                                        color: 'var(--fab-fg)',
-                                      }
-                                    : {
-                                        backgroundColor: 'var(--bg-surface)',
-                                        borderColor: 'var(--border-subtle)',
-                                        color: 'var(--text-primary)',
-                                      }
-                                }
-                              >
-                                {bt.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          {cat.budgetType !== 'unlimited' && (
-                            <NumberField
-                              key={cat.budgetType}
-                              decimal={cat.budgetType === 'percentage'}
-                              emptyWhenZero
-                              value={cat.budgetValue}
-                              onValueChange={(n) =>
-                                updateExpenseCat(cat.id, { budgetValue: n })
-                              }
-                              placeholder={
-                                cat.budgetType === 'percentage'
-                                  ? 'Persentase (contoh: 5)'
-                                  : 'Nominal Rp (contoh: 1.500.000)'
-                              }
-                              className="num-tabular min-h-[42px] w-full rounded-xl border px-3 text-xs font-bold"
-                              style={{
-                                backgroundColor: 'var(--bg-surface)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-primary)',
-                              }}
-                            />
-                          )}
-
-                          {cat.budgetType === 'percentage' && (
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {(
-                                [
-                                  { id: 'all_income', label: 'Semua Pemasukan' },
-                                  { id: 'salary_only', label: 'Khusus Gaji' },
-                                ] as const
-                              ).map((pb) => (
-                                <button
-                                  key={pb.id}
-                                  type="button"
-                                  onClick={() =>
-                                    updateExpenseCat(cat.id, {
-                                      percentageBase: pb.id,
-                                    })
-                                  }
-                                  className="min-h-[36px] rounded-xl border font-semibold"
-                                  style={
-                                    cat.percentageBase === pb.id
-                                      ? {
-                                          backgroundColor: 'var(--fab-bg)',
-                                          borderColor: 'var(--fab-bg)',
-                                          color: 'var(--fab-fg)',
-                                        }
-                                      : {
-                                          backgroundColor: 'var(--bg-surface)',
-                                          borderColor: 'var(--border-subtle)',
-                                          color: 'var(--text-secondary)',
-                                        }
-                                  }
-                                >
-                                  {pb.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
+                  {isEditing && (
+                    <div className="ob-cat-edit">
+                      <div className="ob-seg" role="group" aria-label={`Jenis jatah ${cat.name}`}>
+                        {BUDGET_TYPES.map((bt) => (
                           <button
+                            key={bt.id}
                             type="button"
-                            onClick={() => {
-                              setDefaultExpenseId(cat.id);
-                              setExpenseItems((prev) =>
-                                prev.map((x) =>
-                                  x.cat.id === cat.id ? { ...x, enabled: true } : x
-                                )
-                              );
-                            }}
-                            className="pressable flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border font-semibold"
-                            style={{
-                              backgroundColor: isDefault
-                                ? 'var(--safe-bg)'
-                                : 'var(--bg-surface)',
-                              borderColor: 'var(--border-subtle)',
-                              color: isDefault
-                                ? 'var(--safe-fg)'
-                                : 'var(--text-primary)',
-                            }}
+                            aria-pressed={cat.budgetType === bt.id}
+                            onClick={() => updateExpenseCat(cat.id, { budgetType: bt.id })}
                           >
-                            <AppIcon name="star" size={13} filled={isDefault} />
-                            <span>
-                              {isDefault
-                                ? 'Terpilih sebagai kategori bawaan input cepat'
-                                : 'Jadikan kategori bawaan saat tambah pengeluaran'}
-                            </span>
+                            {bt.label}
                           </button>
+                        ))}
+                      </div>
+
+                      {cat.budgetType !== 'unlimited' && (
+                        <NumberField
+                          key={cat.budgetType}
+                          decimal={cat.budgetType === 'percentage'}
+                          emptyWhenZero
+                          value={cat.budgetValue}
+                          onValueChange={(n) => updateExpenseCat(cat.id, { budgetValue: n })}
+                          placeholder={
+                            cat.budgetType === 'percentage'
+                              ? 'Persentase, contoh 5'
+                              : 'Nominal Rp, contoh 1.500.000'
+                          }
+                          aria-label={cat.budgetType === 'percentage' ? `Persen jatah ${cat.name}` : `Jatah ${cat.name} dalam rupiah`}
+                          className="ob-field ob-num"
+                        />
+                      )}
+
+                      {cat.budgetType === 'percentage' && (
+                        <div className="ob-seg" role="group" aria-label="Dasar persen">
+                          {(
+                            [
+                              { id: 'all_income', label: 'Semua pemasukan' },
+                              { id: 'salary_only', label: 'Khusus gaji' },
+                            ] as const
+                          ).map((pb) => (
+                            <button
+                              key={pb.id}
+                              type="button"
+                              aria-pressed={cat.percentageBase === pb.id}
+                              onClick={() => updateExpenseCat(cat.id, { percentageBase: pb.id })}
+                            >
+                              {pb.label}
+                            </button>
+                          ))}
                         </div>
                       )}
-                    </div>
-                  );
-                })}
-              </div>
 
-              {/* Inline Add Custom Expense Category */}
-              <form
-                onSubmit={handleAddExpenseCategory}
-                className="space-y-2.5 rounded-[22px] border p-3.5"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
-                  + Tambah Kategori Pengeluaran Baru
-                </div>
-                <div className="grid grid-cols-12 gap-2">
-                  <input
-                    type="text"
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder="Nama kategori (misal: Hobi)"
-                    aria-label="Nama kategori baru"
-                    className="col-span-7 min-h-[42px] rounded-xl border px-3 text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                  <select
-                    value={newCatType}
-                    onChange={(e) => setNewCatType(e.target.value as BudgetType)}
-                    aria-label="Jenis jatah kategori baru"
-                    className="col-span-5 min-h-[42px] rounded-xl border px-2 text-xs font-semibold"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <option value="fixed">Tetap (Rp)</option>
-                    <option value="percentage">Persen (%)</option>
-                    <option value="unlimited">Bebas</option>
-                  </select>
-                </div>
-                <div className="flex gap-2">
-                  {newCatType !== 'unlimited' && (
-                    <NumberField
-                      key={newCatType}
-                      decimal={newCatType === 'percentage'}
-                      value={newCatValue}
-                      onValueChange={(_n, raw) => setNewCatValue(raw)}
-                      placeholder={
-                        newCatType === 'percentage' ? 'Persen (misal 5)' : 'Batas Rp'
-                      }
-                      className="num-tabular min-h-[42px] flex-1 rounded-xl border px-3 text-xs font-bold"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
+                      <button
+                        type="button"
+                        className="ob-star"
+                        aria-pressed={isDefault}
+                        onClick={() => {
+                          setDefaultExpenseId(cat.id);
+                          setExpenseItems((prev) =>
+                            prev.map((x) => (x.cat.id === cat.id ? { ...x, enabled: true } : x))
+                          );
+                          say(3, `${cat.name} jadi pilihan pertama tiap kamu nyatet pengeluaran.`);
+                        }}
+                      >
+                        <AppIcon name="star" size={14} filled={isDefault} />
+                        <span>
+                          {isDefault
+                            ? 'Kategori bawaan saat tambah pengeluaran'
+                            : 'Jadikan bawaan saat tambah pengeluaran'}
+                        </span>
+                      </button>
+                    </div>
                   )}
-                  <button
-                    type="submit"
-                    className="pressable min-h-[42px] rounded-xl px-4 text-xs font-bold"
-                    style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-                  >
-                    Tambah
-                  </button>
                 </div>
-              </form>
-            </section>
-          )}
+              );
+            })}
+          </div>
 
-          {/* STEP 4: PREFERENSI BACKUP & DOWNLOAD APPS SCRIPT + TUTORIAL */}
-          {step === 4 && (
-            <section className="animate-sheet space-y-4">
-              <div>
-                <h1 className="font-display text-2xl font-bold leading-tight">
-                  Preferensi cadangan data
-                </h1>
-                <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Semua data selalu tersimpan lokal di HP (100% offline). Pilih apakah kamu ingin langsung menyiapkan cadangan Google Sheets + Dashboard Web sekarang.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5">
+          <form onSubmit={handleAddExpenseCategory} className="ob-newcat">
+            <p className="ob-k">Tambah pos baru</p>
+            <div className="ob-add" style={{ marginTop: 0 }}>
+              <input
+                type="text"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Nama pos, misal Hobi"
+                aria-label="Nama kategori baru"
+              />
+            </div>
+            <div className="ob-seg" role="group" aria-label="Jenis jatah kategori baru">
+              {BUDGET_TYPES.map((bt) => (
                 <button
+                  key={bt.id}
                   type="button"
-                  onClick={() => setBackupPreference('local_only')}
-                  aria-pressed={backupPreference === 'local_only'}
-                  className="pressable flex items-start gap-3 rounded-[22px] border p-4 text-left"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor:
-                      backupPreference === 'local_only'
-                        ? 'var(--text-primary)'
-                        : 'var(--border-subtle)',
-                  }}
+                  aria-pressed={newCatType === bt.id}
+                  onClick={() => setNewCatType(bt.id)}
                 >
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-                    style={{
-                      backgroundColor: 'var(--bg-surface-2)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <AppIcon name="shield" size={20} />
-                  </span>
-                  <div className="flex-1">
-                    <div className="text-sm font-bold">
-                      Simpan Lokal di HP Saja (Offline)
-                    </div>
-                    <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Langsung pakai tanpa setup. Tetap bisa ekspor JSON/CSV offline atau aktifkan Google Sheet nanti di Pengaturan.
-                    </div>
-                  </div>
+                  {bt.label}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBackupPreference('google_sheets')}
-                  aria-pressed={backupPreference === 'google_sheets'}
-                  className="pressable flex items-start gap-3 rounded-[22px] border p-4 text-left"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor:
-                      backupPreference === 'google_sheets'
-                        ? 'var(--safe-fg)'
-                        : 'var(--border-subtle)',
-                  }}
-                >
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-                    style={{
-                      backgroundColor: 'var(--safe-bg)',
-                      color: 'var(--safe-fg)',
-                    }}
-                  >
-                    <AppIcon name="sync" size={20} />
-                  </span>
-                  <div className="flex-1">
-                    <div className="text-sm font-bold">
-                      Cadangkan ke Google Sheets + Dashboard Web
-                    </div>
-                    <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Salin link template untuk setup awal di laptop, lalu tempel URL &amp; SYNC_KEY agar cadangan otomatis tanpa data ganda.
-                    </div>
-                  </div>
-                </button>
-              </div>
-
-              {backupPreference === 'google_sheets' && (
-                <div
-                  className="animate-fade space-y-3.5 rounded-[24px] border p-4"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <AppsScriptGuidePanel
-                    onNotice={(msg) => showToast(msg, 'success')}
-                  />
-
-                  <div
-                    className="space-y-2.5 border-t pt-3"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-xs font-bold">
-                      Koneksi Web App (Opsional, bisa diisi nanti di Pengaturan)
-                    </div>
-                    <input
-                      type="url"
-                      value={syncEndpointUrl}
-                      onChange={(e) => setSyncEndpointUrl(e.target.value)}
-                      placeholder="https://script.google.com/macros/s/.../exec"
-                      aria-label="URL Web App Apps Script"
-                      className="min-h-[44px] w-full rounded-xl border px-3 text-xs"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <input
-                      type="password"
-                      value={syncKey}
-                      onChange={(e) => setSyncKey(e.target.value)}
-                      placeholder="Kunci Sinkronisasi (SYNC_KEY)"
-                      aria-label="Kunci Sinkronisasi"
-                      className="min-h-[44px] w-full rounded-xl border px-3 text-xs"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                      <input
-                        type="checkbox"
-                        checked={autoSyncEnabled}
-                        onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                        className="h-4 w-4 accent-emerald-600"
-                      />
-                      <span>Auto-Sync diam-diam saat ada internet</span>
-                    </label>
-                  </div>
-                </div>
+              ))}
+            </div>
+            <div className="ob-newcat-row">
+              {newCatType !== 'unlimited' && (
+                <NumberField
+                  key={newCatType}
+                  decimal={newCatType === 'percentage'}
+                  value={newCatValue}
+                  onValueChange={(_n, raw) => setNewCatValue(raw)}
+                  placeholder={newCatType === 'percentage' ? 'Persen, misal 5' : 'Batas Rp'}
+                  aria-label={newCatType === 'percentage' ? 'Persen jatah kategori baru' : 'Batas rupiah kategori baru'}
+                  className="ob-field ob-num"
+                  style={{ flex: 1 }}
+                />
               )}
-            </section>
-          )}
-
-          {/* STEP 5: RINGKASAN KONFIRMASI */}
-          {step === 5 && (
-            <section className="animate-sheet space-y-4">
-              <div
-                className="rounded-[26px] border p-5 text-white shadow-xl"
-                style={{
-                  background:
-                    'linear-gradient(145deg, #1B935C 0%, #10603B 55%, #0A3722 100%)',
-                  borderColor: 'rgba(255,255,255,0.22)',
-                  boxShadow:
-                    '0 18px 36px rgba(0,0,0,0.38), inset 0 1.5px 0 rgba(255,255,255,0.34)',
-                }}
-              >
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/18">
-                  <AppIcon name="check" size={22} />
-                </div>
-                <h1 className="mt-3 font-display text-2xl font-bold leading-tight">
-                  Semua siap dipakai
-                </h1>
-                <p className="mt-1 text-xs leading-relaxed text-white/85">
-                  Ringkasan pengaturan awalmu sudah tersusun. Kamu tetap bisa mengubah semua aturan ini kapan saja di menu Pengaturan atau Anggaran.
-                </p>
-              </div>
-
-              <div
-                className="divide-y rounded-[24px] border px-4"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 py-3.5 text-xs">
-                  <span style={{ color: 'var(--text-muted)' }}>Patokan Gajian</span>
-                  <span className="font-bold">
-                    Tgl {defaultPayday} (
-                    {holidayPolicy === 'previous_workday'
-                      ? 'Mundur hari kerja'
-                      : holidayPolicy === 'next_workday'
-                        ? 'Maju hari kerja'
-                        : 'Tetap tanggalnya'}
-                    )
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-3.5 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Sumber Pemasukan</span>
-                  <span className="font-bold">{activeIncomeCount} sumber aktif</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-3.5 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Kategori Pengeluaran</span>
-                  <span className="font-bold">
-                    {activeExpenseItems.length} pos (Bawaan:{' '}
-                    {activeExpenseItems.find((i) => i.cat.id === defaultExpenseId)?.cat
-                      .name ?? activeExpenseItems[0]?.cat.name}
-                    )
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-3.5 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Target Tabungan</span>
-                  <span className="font-bold">
-                    {savingsTargetPercent}% (
-                    {savingsTargetBase === 'salary_only' ? 'Gaji saja' : 'Semua pemasukan'})
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 py-3.5 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Cadangan Data</span>
-                  <span className="font-bold">
-                    {backupPreference === 'google_sheets'
-                      ? syncEndpointUrl.trim()
-                        ? 'Google Sheets (Tersambung)'
-                        : 'Google Sheets (Setup nanti)'
-                      : 'Lokal Offline di HP'}
-                  </span>
-                </div>
-              </div>
-
               <button
-                type="button"
-                onClick={() => finishSetup(true)}
-                className="pressable min-h-[46px] w-full rounded-2xl border text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
+                type="submit"
+                className="ob-textbtn"
+                style={{ color: 'var(--text-primary)', marginLeft: 'auto' }}
+                disabled={!newCatName.trim()}
               >
-                Atau muat 2 periode Data Contoh dulu untuk pratinjau
+                Tambah
               </button>
-            </section>
-          )}
-        </main>
+            </div>
+          </form>
+          {sayLine(3, `${activeExpenseItems.length} pos. Cukup buat mulai, nggak bikin pusing.`)}
+        </>
+      );
 
-        {/* Bottom Sticky Step Navigation Footer */}
-        <footer className="flex items-center gap-2.5 pt-2">
-          {step > 1 && (
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.max(1, s - 1))}
-              className="pressable min-h-[50px] rounded-2xl border px-5 text-sm font-semibold"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              Kembali
+    if (s === 4)
+      return (
+        <>
+          <h1>Datamu disimpan di mana?</h1>
+          <p className="ob-lead">Semua catatan selalu ada di HP ini, bisa dipakai tanpa internet.</p>
+          <button
+            type="button"
+            className="ob-opt"
+            aria-pressed={backupPreference === 'local_only'}
+            onClick={() => setBackupPreference('local_only')}
+          >
+            <DrawnCheck />
+            <span className="ob-opt-t">
+              <b>Di HP aja</b>
+              <span>
+                Paling simpel. Tetap bisa ekspor JSON atau CSV, atau sambungkan Google Sheet nanti di Pengaturan.
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="ob-opt"
+            aria-pressed={backupPreference === 'google_sheets'}
+            onClick={() => setBackupPreference('google_sheets')}
+          >
+            <DrawnCheck />
+            <span className="ob-opt-t">
+              <b>HP + Google Sheet milikmu</b>
+              <span>
+                Dicadangkan otomatis tiap online, plus dashboard web di laptop. Salin template, lalu tempel URL dan SYNC_KEY.
+              </span>
+            </span>
+          </button>
+
+          {backupPreference === 'google_sheets' && (
+            <div className="ob-sheet">
+              <div className="ob-sheet-guide">
+                <AppsScriptGuidePanel onNotice={(msg) => showToast(msg, 'success')} />
+              </div>
+              <p className="ob-k" style={{ marginTop: 6 }}>
+                Koneksi web app, opsional. Bisa diisi nanti di Pengaturan.
+              </p>
+              <input
+                type="url"
+                value={syncEndpointUrl}
+                onChange={(e) => setSyncEndpointUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                aria-label="URL Web App Apps Script"
+                className="ob-field"
+              />
+              <input
+                type="password"
+                value={syncKey}
+                onChange={(e) => setSyncKey(e.target.value)}
+                placeholder="Kunci sinkronisasi (SYNC_KEY)"
+                aria-label="Kunci Sinkronisasi"
+                aria-invalid={syncKeyHint(syncKey).level === 'error'}
+                aria-describedby="ob-key-hint"
+                className="ob-field"
+              />
+              <p
+                id="ob-key-hint"
+                className="ob-k"
+                style={{ color: syncKeyHint(syncKey).level === 'error' ? 'var(--over)' : undefined }}
+              >
+                {syncKeyHint(syncKey).text}
+              </p>
+              <label className="ob-check-row">
+                <input
+                  type="checkbox"
+                  checked={autoSyncEnabled}
+                  onChange={(e) => setAutoSyncEnabled(e.target.checked)}
+                />
+                <span>Sinkron otomatis diam-diam saat ada internet</span>
+              </label>
+            </div>
+          )}
+          {sayLine(
+            4,
+            backupPreference === 'local_only'
+              ? 'Aman di HP. HP-nya juga dijaga ya.'
+              : 'Nanti aku tuntun nyambunginnya lewat laptop.'
+          )}
+        </>
+      );
+
+    return (
+      <>
+        <h1>Siap. RÉKA udah dirancang buat kamu.</h1>
+        <p className="ob-lead">Semua ini bisa diubah lagi di Pengaturan atau Anggaran.</p>
+        <div className="ob-sum">
+          <div className="ob-sum-r">
+            <b>Gajian</b>
+            <span>
+              tanggal {defaultPayday}, {policy.label.toLowerCase()}
+              {holidayPolicy === 'exact' ? '' : ' ke hari kerja'}
+            </span>
+          </div>
+          <div className="ob-sum-r">
+            <b>Sumber pemasukan</b>
+            <span>{activeIncomeCount} sumber aktif</span>
+          </div>
+          <div className="ob-sum-r">
+            <b>Target tabungan</b>
+            <span>
+              {savingsTargetPercent.toLocaleString('id-ID')}%,{' '}
+              {savingsTargetBase === 'salary_only' ? 'dari gaji' : 'dari semua pemasukan'}
+            </span>
+          </div>
+          <div className="ob-sum-r">
+            <b>Pos pengeluaran</b>
+            <span>
+              {activeExpenseItems.length} pos, bawaan {defaultCatName}
+            </span>
+          </div>
+          <div className="ob-sum-r">
+            <b>Cadangan</b>
+            <span>
+              {backupPreference === 'google_sheets'
+                ? syncEndpointUrl.trim()
+                  ? 'Google Sheets, tersambung'
+                  : 'Google Sheets, setup nanti'
+                : 'di HP, offline'}
+            </span>
+          </div>
+        </div>
+        {sayLine(5, 'Tarik layar ke bawah kapan aja kalau mau ngobrol. Aku dengerin.')}
+      </>
+    );
+  };
+
+  const panes = [
+    ...(leaving && leaving.step !== step ? [{ step: leaving.step, dir: leaving.dir, leaving: true }] : []),
+    { step, dir, leaving: false },
+  ];
+
+  return (
+    <div
+      ref={rootRef}
+      className="ob"
+      onPointerMove={(e) => lookAt(rootRef.current, e.clientX, e.clientY)}
+      onPointerDown={(e) => lookAt(rootRef.current, e.clientX, e.clientY)}
+    >
+      {step > 0 && (
+        <div className="ob-top">
+          <button
+            type="button"
+            className="ob-icon-btn"
+            aria-label="Langkah sebelumnya"
+            onClick={() => go(step - 1)}
+          >
+            <ChevronLeft />
+          </button>
+          <div
+            className="ob-progress"
+            role="progressbar"
+            aria-label="Langkah pengaturan"
+            aria-valuemin={1}
+            aria-valuemax={TOTAL_STEPS}
+            aria-valuenow={step}
+          >
+            {Array.from({ length: TOTAL_STEPS }, (_, k) => (
+              <i key={k} className={k < step ? 'is-done' : ''} />
+            ))}
+          </div>
+          <RekaEyes happy={happy} />
+        </div>
+      )}
+
+      <div className="ob-stage" onPointerDown={onStageDown} onPointerUp={onStageUp}>
+        {panes.map((p) => (
+          <StepPane key={p.step} dir={p.dir} leaving={p.leaving}>
+            {renderStep(p.step)}
+          </StepPane>
+        ))}
+      </div>
+
+      <div className="ob-foot">
+        {step === 0 ? (
+          <>
+            <button type="button" className="ob-textbtn" onClick={() => finishSetup(true)}>
+              Lihat data contoh
             </button>
-          )}
-
-          {step < TOTAL_STEPS ? (
-            <button
-              type="button"
-              onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
-              className="pressable min-h-[50px] flex-1 rounded-2xl text-sm font-bold shadow-lg"
-              style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-            >
+            <button type="button" className="ob-pill" onClick={() => go(1)}>
+              Mulai
+            </button>
+          </>
+        ) : step === TOTAL_STEPS ? (
+          <>
+            <button type="button" className="ob-textbtn" onClick={() => finishSetup(true)}>
+              Pakai data contoh
+            </button>
+            <button type="button" className="ob-pill" onClick={() => finishSetup(false)}>
+              Masuk ke RÉKA
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="ob-textbtn" onClick={() => go(TOTAL_STEPS)}>
+              Lewati
+            </button>
+            <button type="button" className="ob-pill" onClick={() => go(step + 1)}>
               Lanjut
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => finishSetup(false)}
-              className="pressable min-h-[50px] flex-1 rounded-2xl text-sm font-bold shadow-lg"
-              style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
-            >
-              Mulai pakai RÉKA
-            </button>
-          )}
-        </footer>
+          </>
+        )}
       </div>
+
+      {rain && <GrainRain />}
     </div>
   );
 };

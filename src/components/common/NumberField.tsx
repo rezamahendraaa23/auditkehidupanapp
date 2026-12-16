@@ -48,6 +48,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
   return (
     <input
       {...rest}
+      style={{ caretColor: 'var(--accent)', ...rest.style }}
       type="text"
       inputMode={decimal ? 'decimal' : 'numeric'}
       autoComplete="off"

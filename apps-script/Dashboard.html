@@ -1,782 +1,601 @@
 <!doctype html>
-<html lang="id" class="dark">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RÉKA | Dashboard Web</title>
+  <title>RÉKA | Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200..600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    /*
+     * RÉKA dashboard, "mewah minimal", the laptop edition of the app redesign:
+     * big thin Outfit numerals, hairlines instead of boxes, ink and ivory with one champagne
+     * accent, status colours only for ok/over. Rice grains carry the Sunda detail: thousands
+     * separators in the hero, savings goals, over-limit days.
+     */
     :root {
-      --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
-      --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --display: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(.16, 1, .3, 1);
     }
-
-    html.dark {
+    [data-theme='dark'] {
       color-scheme: dark;
-      --bg-canvas: #060608;
-      --bg-surface: #121216;
-      --bg-surface-2: #1B1B21;
-      --bg-surface-3: #24242C;
-      --hero-card-bg: #141418;
-      --hero-slab-bg: #F5F6F8;
-      --hero-slab-fg: #09090B;
-      --hero-slab-muted: #4A4A52;
-      --hero-strip-bg: #0D0D11;
-      --text-primary: #F7F7FA;
-      --text-secondary: #A6A6B0;
-      --text-muted: #8E8E99;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --cta-bg: #F7F7FA;
-      --cta-fg: #09090B;
-      --safe-bg: #0D291F; --safe-fg: #34D399;
-      --warn-bg: #2D2108; --warn-fg: #FBBF24;
-      --danger-bg: #321118; --danger-fg: #FB7185;
-      --info-bg: #11223E; --info-fg: #7CB3FF;
-      --bento-cat: #1C1510;
-      --bento-flow: #111722;
-      --bento-trend: #1B1217;
-      --bento-save: #0E1B16;
-      --contour-stroke: rgba(255, 255, 255, 0.045);
+      --bg: #0C0C0D; --raise: #161617; --raise-2: #1F1F21;
+      --line: rgba(237, 234, 227, .1); --line-2: rgba(237, 234, 227, .22);
+      --text: #EDEAE3; --text-2: #ABA79E; --muted: #8C887F;
+      --accent: #C9B37E;
+      --ok: #8EBF9F; --over: #DE8C76; --warn: #D8B46A;
+      --ink: #EDEAE3; --on-ink: #0C0C0D;
+      --backdrop: rgba(0, 0, 0, .7);
     }
-
-    html.light {
+    [data-theme='light'] {
       color-scheme: light;
-      --bg-canvas: #F3F4F7;
-      --bg-surface: #FFFFFF;
-      --bg-surface-2: #ECEEF2;
-      --bg-surface-3: #DFE2E9;
-      --hero-card-bg: #141923;
-      --hero-slab-bg: #171D2B;
-      --hero-slab-fg: #FFFFFF;
-      --hero-slab-muted: #C2CAD8;
-      --hero-strip-bg: #0E121B;
-      --text-primary: #111318;
-      --text-secondary: #4B505C;
-      --text-muted: #595F6D;
-      --border: rgba(17, 19, 24, 0.09);
-      --border-strong: rgba(17, 19, 24, 0.16);
-      --cta-bg: #111622;
-      --cta-fg: #FFFFFF;
-      --safe-bg: #E6F6EF; --safe-fg: #047857;
-      --warn-bg: #FEF3C7; --warn-fg: #92400E;
-      --danger-bg: #FFE4E6; --danger-fg: #BE123C;
-      --info-bg: #E8F0FE; --info-fg: #1D4ED8;
-      --bento-cat: #FFFFFF;
-      --bento-flow: #FFFFFF;
-      --bento-trend: #FFFFFF;
-      --bento-save: #FFFFFF;
-      --contour-stroke: rgba(17, 19, 24, 0.045);
+      --bg: #F6F4EF; --raise: #FFFFFF; --raise-2: #EEEBE4;
+      --line: rgba(18, 18, 18, .1); --line-2: rgba(18, 18, 18, .24);
+      --text: #121212; --text-2: #48453F; --muted: #67635B;
+      --accent: #8E7134;
+      --ok: #2E6B4C; --over: #A8432D; --warn: #85600F;
+      --ink: #121212; --on-ink: #F6F4EF;
+      --backdrop: rgba(18, 18, 18, .45);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-
-    html, body {
-      margin: 0;
-      padding: 0;
+    html, body { margin: 0; padding: 0; }
+    html { overflow-x: clip; }
+    body {
       min-height: 100vh;
-      background-color: var(--bg-canvas);
-      color: var(--text-primary);
-      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--body);
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       overflow-x: clip;
     }
+    ::selection { background: var(--accent); color: var(--on-ink); }
+    button, input, select { font: inherit; color: inherit; }
+    :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+    h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 500; letter-spacing: -0.01em; }
+    h2 { font-size: 17px; }
+    h3 { font-size: 15px; }
+    p { margin: 0; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .hidden { display: none !important; }
+    .num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+    .k { font-size: 12.5px; color: var(--muted); }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .muted { color: var(--muted); }
 
-    body {
-      background-image: radial-gradient(circle at 12% 0%, rgba(52, 211, 153, 0.04), transparent 36%);
-    }
-
-    .num {
-      font-family: var(--font-display);
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
-    }
+    /* View transition for the circular theme reveal */
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
     .pv-blur {
       display: inline-block;
       filter: blur(0.32em);
-      opacity: 0.85;
       user-select: none;
       -webkit-user-select: none;
-      animation: pv-in 260ms ease;
-    }
-    @keyframes pv-in { from { filter: blur(0); opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .pv-blur { animation: none; } }
-
-    /* Full-width fluid container: stays edge-to-edge flush left and right on zoom-out (50%-100%) and zoom-in (200%) */
-    .shell {
-      width: 100%;
-      max-width: none;
-      margin: 0;
-      padding: 20px clamp(16px, 2.2vw, 36px) 64px;
+      transition: filter .25s;
     }
 
-    .card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 20px;
-      width: 100%;
-      min-width: 0;
-    }
-
+    /* Controls */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
+      gap: 6px;
       min-height: 40px;
-      padding: 0 14px;
-      border-radius: 12px;
+      padding: 0 16px;
+      border-radius: 999px;
+      border: 1px solid var(--line-2);
+      background: transparent;
+      font-size: 13px;
       font-weight: 600;
-      font-size: 12.5px;
       cursor: pointer;
-      border: 1px solid var(--border);
-      background: var(--bg-surface-2);
-      color: var(--text-primary);
-      font-family: inherit;
       white-space: nowrap;
-      transition: transform 120ms ease, opacity 140ms ease;
+      transition: background-color .15s, opacity .15s;
     }
-    .btn:active { transform: scale(0.98); }
-    .btn-primary {
-      background: var(--cta-bg);
-      color: var(--cta-fg);
-      border-color: transparent;
-      font-weight: 700;
-    }
+    .btn:hover { background: var(--line); }
+    .btn[disabled] { opacity: .45; cursor: default; }
+    .btn-primary { background: var(--ink); color: var(--on-ink); border-color: transparent; }
+    .btn-primary:hover { background: var(--ink); opacity: .88; }
+    .btn-sm { min-height: 34px; padding: 0 12px; font-size: 12px; }
+    .btn-icon { width: 40px; padding: 0; }
+    .btn-block { width: 100%; }
+    .textbtn { background: none; border: 0; padding: 0 2px; min-height: 40px; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+    .textbtn:hover { color: var(--text); }
 
     .input, .select {
-      min-height: 40px;
+      min-height: 42px;
       padding: 0 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-canvas);
-      color: var(--text-primary);
-      font-family: inherit;
-      font-size: 13px;
-      max-width: 100%;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .badge-safe { background: var(--safe-bg); color: var(--safe-fg); }
-    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
-    .badge-danger { background: var(--danger-bg); color: var(--danger-fg); }
-    .badge-info { background: var(--info-bg); color: var(--info-fg); }
-    .badge-neutral { background: var(--bg-surface-2); color: var(--text-secondary); }
-
-    /* Topbar strictly flush left and right with content grid below */
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      width: 100%;
-    }
-    .topbar-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    /* Main view switcher bar */
-    .view-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-top: 16px;
-      padding: 6px;
-      border-radius: 18px;
-      border: 1px solid var(--border);
-      background: var(--bg-surface);
-      width: 100%;
-    }
-    .view-tabs {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .tab-btn {
-      min-height: 38px;
-      padding: 0 16px;
-      border-radius: 12px;
-      border: none;
+      border-radius: 10px;
+      border: 1px solid var(--line-2);
       background: transparent;
-      color: var(--text-secondary);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: var(--cta-bg);
-      color: var(--cta-fg);
-    }
-
-    /* Compact Split-Slab Hero matching Android app */
-    .hero-shell {
-      border-radius: 22px;
-      overflow: hidden;
-      border: 1px solid var(--border-strong);
-      background: var(--hero-card-bg);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .hero-top {
-      display: flex;
-      min-height: 126px;
-      align-items: stretch;
-    }
-    .hero-slab {
-      padding: 20px 22px;
-      background: var(--hero-slab-bg);
-      color: var(--hero-slab-fg);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-width: 62%;
-      transition: width 320ms ease;
-    }
-    .hero-track {
-      flex: 1;
-      padding: 18px 18px;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      justify-content: space-between;
-      color: #E4E4E7;
-      text-align: right;
-    }
-    .hero-strip {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      background: var(--hero-strip-bg);
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .hero-metric {
-      padding: 14px 18px;
-    }
-    .hero-metric + .hero-metric {
-      border-left: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    /* Consistent responsive grids */
-    .grid-row-1 {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      gap: 16px;
-      margin-top: 16px;
-      width: 100%;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-      margin-top: 16px;
-      width: 100%;
-    }
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 16px;
-      width: 100%;
-    }
-
-    @media (max-width: 980px) {
-      .grid-row-1, .grid-2 { grid-template-columns: minmax(0, 1fr); }
-      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 580px) {
-      .grid-4 { grid-template-columns: minmax(0, 1fr); }
-      .hero-slab { min-width: 100%; }
-      .hero-track { display: none; }
-      .topbar-controls { justify-content: flex-start; }
-    }
-
-    /* Matte editorial Cashflow slabs */
-    .flow-wrap {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 4px;
-      height: 142px;
-      align-items: end;
-      margin-top: 14px;
-      border-radius: 14px;
-      overflow: hidden;
-    }
-    .flow-slab {
-      padding: 9px 12px;
-      min-height: 54px;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      border-radius: 10px 10px 0 0;
-    }
-
-    /* Matte editorial Category Treemap */
-    .treemap {
-      display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 3px;
-      height: 170px;
-      margin-top: 14px;
-      border-radius: 14px;
-      overflow: hidden;
-    }
-    .tm-col {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
+      font-size: 14px;
+      max-width: 100%;
       min-width: 0;
     }
-    .tm-tile {
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-      min-height: 0;
-    }
+    .select option { background: var(--raise); color: var(--text); }
+    .input[aria-invalid="true"] { border-color: var(--over); }
+    .input-key { font-family: var(--mono); letter-spacing: .06em; }
+    .field-label { display: block; font-size: 12.5px; color: var(--text-2); margin-bottom: 6px; }
+    .field-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .field-row .input { flex: 1 1 180px; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .hint.is-error { color: var(--over); }
+    .hint.is-ok { color: var(--ok); }
+    .feedback { font-size: 12.5px; min-height: 1em; }
+    .feedback.is-error { color: var(--over); }
+    .feedback.is-ok { color: var(--ok); }
 
-    /* Monthly 12-bar Interactive Chart */
-    .month-bars {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 8px;
-      height: 180px;
-      align-items: end;
-      margin-top: 16px;
-      padding: 14px 12px 10px;
-      border-radius: 16px;
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-    }
-    .month-bar-btn {
-      height: 100%;
-      border: none;
-      background: transparent;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 6px;
-      cursor: pointer;
-      color: var(--text-muted);
-      font-family: inherit;
-    }
-    .month-bar-track {
-      width: 100%;
-      flex: 1;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-    }
-    .month-bar-fill {
-      width: min(28px, 85%);
-      border-radius: 8px 8px 3px 3px;
-      transition: height 260ms ease, background-color 180ms ease;
-    }
+    .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text-2); }
+    .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge-safe { color: var(--ok); }
+    .badge-warn { color: var(--warn); }
+    .badge-danger { color: var(--over); }
+    .badge-info { color: var(--accent); }
+    .badge-neutral { color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
 
-    .bar-track {
-      height: 8px;
-      border-radius: 999px;
-      background: var(--bg-surface-2);
-      overflow: hidden;
-      margin-top: 6px;
-    }
-    .bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 260ms ease;
-    }
+    /* Grain of rice: the same grain that sits over the É in the logo */
+    .grain-sep { display: inline-block; width: .11em; height: .2em; margin: 0 .06em; transform: translateY(.06em) rotate(32deg); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--accent); }
 
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
-    .table-wrap { overflow-x: auto; margin-top: 12px; width: 100%; }
-
-    .pager {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-top: 14px;
-      font-size: 12px;
-      color: var(--text-muted);
+    /* Layout: a 12-column editorial page on laptops, one column on phones */
+    /* Edge to edge at any zoom: the page always uses the full window width */
+    .shell { width: 100%; max-width: none; margin: 0; padding: 32px clamp(18px, 3.2vw, 56px) 96px; }
+    .page-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(28px, 3.4vw, 56px); row-gap: 64px; margin-top: 44px; }
+    .c-7 { grid-column: span 7; } .c-5 { grid-column: span 5; } .c-6 { grid-column: span 6; } .c-12 { grid-column: 1 / -1; } .c-4 { grid-column: span 4; } .c-8 { grid-column: span 8; }
+    .c-3 { grid-column: span 3; }
+    @media (max-width: 1080px) {
+      .c-7, .c-5, .c-6, .c-4, .c-8 { grid-column: 1 / -1; }
+      .c-3 { grid-column: span 6; }
     }
+    @media (max-width: 560px) {
+      .c-3 { grid-column: 1 / -1; }
+      .page-grid { row-gap: 52px; margin-top: 32px; }
+      .shell { padding-top: 22px; }
+    }
+    .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .sec .k { white-space: nowrap; }
+
+    /* Header */
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
+    .wordmark { display: block; color: var(--text); }
+    .reka-eyes { width: 30px; height: 30px; color: var(--text); flex-shrink: 0; }
+    .reka-eyes svg { width: 100%; display: block; overflow: visible; }
+    .reka-eyes g { transition: transform .35s var(--ease); }
+    .reka-eyes .eye { transform-box: fill-box; transform-origin: center; transition: transform .25s var(--ease); }
+    .reka-eyes.smile .eye { transform: scaleY(.3) translateY(-4px); }
+    .brand-meta { border-left: 1px solid var(--line); padding-left: 16px; min-width: 0; }
+    .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .view-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-top: 34px; border-bottom: 1px solid var(--line); }
+    .tabs { display: flex; gap: 28px; }
+    .tab-btn { min-height: 46px; padding: 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
+    .period-nav { display: flex; align-items: center; gap: 4px; padding-bottom: 6px; min-width: 0; }
+    .period-nav .select { max-width: min(360px, 60vw); border-color: transparent; font-weight: 600; color: var(--text-2); padding: 0 8px; }
+    .period-nav .select:hover { border-color: var(--line-2); }
+
+    .dash-notice { margin-top: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--over); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+
+    /* Hero: the number is the design */
+    .hero { position: relative; isolation: isolate; }
+    .hero::before { content: ''; position: absolute; z-index: -1; left: -40px; top: 0; width: min(520px, calc(100% + 40px)); height: 260px; background: radial-gradient(closest-side, var(--aura, transparent), transparent); opacity: .16; pointer-events: none; transition: background .8s; }
+    [data-theme='light'] .hero::before { opacity: .1; }
+    .hero.ahead { --aura: var(--ok); }
+    .hero.behind { --aura: var(--over); }
+    .big { font-family: var(--display); font-weight: 250; font-size: clamp(48px, 7.4vw, 112px); letter-spacing: -0.04em; line-height: 1; margin-top: 16px; white-space: nowrap; display: flex; align-items: baseline; }
+    .big small { font-size: .26em; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-right: .3em; align-self: flex-start; margin-top: .3em; }
+    .big .minus { margin-right: .04em; }
+    .odo { display: inline-flex; align-items: center; height: 1em; line-height: 1; overflow: hidden; }
+    .odo .d { display: inline-block; height: 1em; overflow: hidden; }
+    .odo .d > span { display: flex; flex-direction: column; transition: transform 1.3s var(--ease); }
+    .odo .d > span > i { font-style: normal; height: 1em; display: block; }
+    .cap { margin-top: 16px; font-size: 13.5px; color: var(--muted); }
+    .cap b { color: var(--text); font-weight: 600; }
+    .status-word { font-weight: 600; }
+
+    .line { position: relative; height: 14px; margin-top: 26px; }
+    .line::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line-2); border-radius: 1px; }
+    .line > b { position: absolute; left: 0; top: 6px; height: 2px; border-radius: 1px; background: var(--ink); transition: width 1.1s var(--ease); }
+    .line > i { position: absolute; top: 5px; width: 3px; height: 4px; background: var(--bg); }
+    .line > em { position: absolute; top: 1px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--accent); }
+    .line.over > b { background: var(--over); }
+    .line.slim { height: 8px; margin-top: 10px; }
+    .line.slim::before, .line.slim > b { top: 3px; }
+    .line.slim > i { top: 2px; }
+
+    .ruas { display: flex; align-items: flex-end; height: 64px; margin-top: 30px; cursor: ew-resize; touch-action: pan-y; }
+    .ruas span { flex: 1; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
+    .ruas span b { width: 2px; border-radius: 1px; background: var(--text-2); transition: height .9s var(--ease), background .2s; }
+    .ruas span.future b { height: 2px !important; background: var(--line-2); }
+    .ruas span.over b { background: var(--over); }
+    .ruas span.today b { background: var(--accent); }
+    .ruas span.pick b { background: var(--text); width: 3px; }
+    .ruas-cap { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+    .ruas-cap b { color: var(--text); font-weight: 600; }
+
+    .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 32px; border-top: 1px solid var(--line); }
+    .trio > div { padding: 14px 0 0; min-width: 0; }
+    .trio > div + div { padding-left: 18px; border-left: 1px solid var(--line); }
+    .trio strong { display: block; font-family: var(--display); font-weight: 300; font-size: clamp(20px, 2vw, 28px); margin-top: 4px; white-space: nowrap; }
+
+    /* Flow: two thin columns, income and expense */
+    .flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; height: 150px; align-items: end; margin-top: 22px; }
+    .flow > div { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+    .flow .bar { border-top: 2px solid var(--ink); background: linear-gradient(to bottom, color-mix(in srgb, var(--text) 10%, transparent), transparent); transition: height 1s var(--ease); }
+    .flow .out .bar { border-top-color: var(--text-2); background: linear-gradient(to bottom, color-mix(in srgb, var(--text) 5%, transparent), transparent); }
+    .flow .num { font-weight: 300; font-size: 24px; }
+
+    /* Where the money went: one stacked hairline bar, hover a category to light it up page-wide */
+    .stack { display: flex; height: 10px; gap: 2px; margin-top: 26px; }
+    .stack span { min-width: 3px; border-radius: 1px; background: var(--c); opacity: .85; transition: opacity .2s, transform .2s var(--ease); cursor: pointer; }
+    .legend { margin-top: 14px; }
+    .legend .r { cursor: pointer; }
+    .hl-active [data-cat]:not(.is-hl) { opacity: .28; transition: opacity .2s; }
+    .hl-active [data-cat].is-hl { opacity: 1; }
+    .stack span.is-hl { transform: scaleY(1.8); }
+
+    /* Rows: the building block */
+    .rows > * { border-bottom: 1px solid var(--line); }
+    .r { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 0; min-height: 56px; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; }
+    .r .t { flex: 1; min-width: 0; }
+    .r .t > b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .r .t > span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .r .n { text-align: right; font-family: var(--display); font-size: 17px; font-weight: 400; white-space: nowrap; }
+    .r .n small { display: block; font-family: var(--body); font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .r.stacked { flex-wrap: wrap; }
+    .r.stacked .line { flex-basis: 100%; margin: 2px 0 0 22px; }
+    .st-over { color: var(--over) !important; } .st-warn { color: var(--warn) !important; } .st-ok { color: var(--ok) !important; }
+
+    /* Bubble calendar: circle size is spend; over-limit days carry a gold grain */
+    .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 76px; margin-top: 14px; user-select: none; }
+    @media (max-width: 560px) { .cal { grid-template-columns: repeat(7, minmax(0, 1fr)) 50px; } .cell { height: 48px; font-size: 14px; } }
+    .cal .wh { font-size: 11.5px; color: var(--muted); text-align: center; padding: 6px 0 10px; }
+    .cal .wh:last-child { text-align: right; }
+    .cell { position: relative; height: 58px; display: flex; align-items: center; justify-content: center; border: 0; background: none; font-family: var(--display); font-size: 15px; color: var(--text); cursor: pointer; border-radius: 10px; }
+    .cell:disabled { cursor: default; color: var(--muted); opacity: .55; }
+    .cell.out-range { visibility: hidden; }
+    .cell .dn { position: relative; z-index: 1; }
+    .cell .bub { position: absolute; left: 50%; top: 50%; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; background: var(--text); opacity: var(--o); animation: bub .7s var(--ease) both; animation-delay: calc(var(--i) * 14ms); }
+    .cell.over .bub { background: var(--over); }
+    @keyframes bub { from { transform: scale(0); opacity: 0; } }
+    .cell .cal-grain { position: absolute; bottom: 4px; z-index: 1; font-size: 26px; }
+    .cell.today::after { content: ''; position: absolute; top: 5px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); z-index: 2; }
+    .cell.sel .bub { opacity: 1; background: var(--ink); width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+    .cell.sel:not(:has(.bub))::before { content: ''; position: absolute; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); }
+    .cell.sel .dn { color: var(--on-ink); font-weight: 600; }
+    .cell.sel .cal-grain { background: var(--on-ink); }
+    .cell:hover:not(:disabled):not(.sel) { background: var(--line); }
+    .wk { display: flex; align-items: center; justify-content: flex-end; font-family: var(--display); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+    .drawer { grid-column: 1 / -1; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s var(--ease); }
+    .drawer.open { grid-template-rows: 1fr; }
+    .drawer-in { overflow: hidden; }
+    .drawer-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 14px 0 6px; border-top: 1px solid var(--line-2); margin-top: 6px; }
+    .drawer-big { font-family: var(--display); font-weight: 250; font-size: 34px; letter-spacing: -0.03em; margin-top: 4px; }
+    .drawer .rows { margin-bottom: 14px; }
+    .cal-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--muted); margin-top: 12px; }
+
+    /* Audit tickets: torn-ticket cards with notches at the tear line */
+    .tickets { display: grid; gap: 14px; margin-top: 18px; }
+    .ticket {
+      position: relative;
+      background: var(--raise);
+      border-radius: 18px;
+      padding: 18px 20px 0;
+      -webkit-mask: radial-gradient(circle 10px at 0 calc(100% - 46px), transparent 98%, #000), radial-gradient(circle 10px at 100% calc(100% - 46px), transparent 98%, #000);
+      -webkit-mask-composite: source-in;
+      mask: radial-gradient(circle 10px at 0 calc(100% - 46px), transparent 98%, #000), radial-gradient(circle 10px at 100% calc(100% - 46px), transparent 98%, #000);
+      mask-composite: intersect;
+    }
+    .ticket h3 { font-size: 15.5px; }
+    .ticket p { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+    .tear { margin: 16px -6px 0; border-top: 1.5px dashed color-mix(in srgb, var(--text) 22%, transparent); }
+    .ticket .foot { display: flex; justify-content: space-between; align-items: center; height: 44px; font-size: 12px; color: var(--muted); }
+    .ticket.good { background: transparent; border: 1px solid var(--line-2); }
+
+    /* Savings: twenty grains of rice, one per 5% */
+    .grains { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px; margin-top: 12px; align-items: center; max-width: 360px; }
+    .grains i { height: 13px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; transform: rotate(28deg) scaleX(.55); border: 1.2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+    .grains i.on { background: var(--accent); border-color: var(--accent); animation: grainIn .5s var(--ease) both; animation-delay: calc(var(--i) * 30ms); }
+    @keyframes grainIn { from { opacity: 0; transform: rotate(28deg) scaleX(.55) translateY(-6px); } }
+
+    /* Monthly audit */
+    .kpi .v { font-family: var(--display); font-weight: 250; font-size: clamp(32px, 3.6vw, 52px); letter-spacing: -0.03em; line-height: 1.05; margin-top: 10px; }
+    .kpi .t { font-family: var(--display); font-weight: 300; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.15; margin-top: 10px; overflow-wrap: anywhere; }
+    .kpi { border-top: 1px solid var(--line); padding-top: 14px; }
+    .month-bars { display: grid; gap: 10px; height: 220px; align-items: end; margin-top: 22px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+    .month-bar-btn { height: 100%; min-width: 0; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; cursor: pointer; color: var(--muted); overflow: hidden; }
+    .month-bar-btn .num { font-size: 11px; white-space: nowrap; }
+    .month-bar-track { width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+    .month-bar-fill { width: 2px; border-radius: 1px; transition: height .9s var(--ease), background-color .2s, width .2s; }
+    .month-bar-btn:hover .month-bar-fill, .month-bar-btn[aria-pressed='true'] .month-bar-fill { width: 4px; }
+    @media (max-width: 520px) { .month-bar-btn .num { display: none; } .month-bars { gap: 4px; } }
+    .detail-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .detail-trio > div { padding: 12px 0; min-width: 0; }
+    .detail-trio > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+    .detail-trio .num { font-size: 20px; font-weight: 300; margin-top: 2px; }
+    .verdict { font-size: 13.5px; color: var(--text-2); margin-top: 16px; }
+    .month-row-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0 13px 14px; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
+    .month-row-btn:hover { background: var(--line); }
+    .month-row-btn.selected { border-left-color: var(--accent); }
+    .month-row-title { font-family: var(--display); font-weight: 400; font-size: 15.5px; }
+
+    /* Transactions */
+    .tx-tools { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 320px; justify-content: flex-end; }
+    .tx-tools .input { flex: 1 1 220px; max-width: 360px; }
+    .table-wrap { overflow-x: auto; margin-top: 10px; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; min-width: 600px; }
+    th, td { padding: 13px 12px 13px 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 13.5px; }
+    th { font-size: 12px; color: var(--muted); font-weight: 500; }
+    td.amt-cell { text-align: right; font-family: var(--display); font-size: 16px; font-weight: 400; white-space: nowrap; }
+    .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; font-size: 12.5px; color: var(--muted); }
     .pager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .pager .btn { min-height: 34px; padding: 0 11px; font-size: 12px; }
-    .pager .btn[disabled] { opacity: 0.4; cursor: default; }
-    .pager .btn.is-current { background: var(--cta-bg); color: var(--cta-fg); border-color: transparent; }
+    .pager .btn { min-height: 34px; min-width: 34px; padding: 0 10px; font-size: 12px; }
+    .pager .btn.is-current { background: var(--ink); color: var(--on-ink); border-color: transparent; }
     .pager .select { min-height: 34px; font-size: 12px; }
 
-    .lock-wrap {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-    .lock-card { width: 100%; max-width: 460px; }
-    .hidden { display: none !important; }
-    .spin {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      border: 2.5px solid var(--border-strong);
-      border-top-color: #D9A93B;
-      animation: spin 800ms linear infinite;
-      margin: 0 auto 10px;
-    }
+    /* Empty state */
+    .steps { list-style: none; counter-reset: step; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 32px; row-gap: 20px; }
+    .steps li { counter-increment: step; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; color: var(--text-2); }
+    .steps li::before { content: counter(step); display: block; font-family: var(--display); font-weight: 250; font-size: 44px; color: var(--accent); line-height: 1; margin-bottom: 10px; }
+    .steps li strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+    @media (max-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+
+    /* Lock screen */
+    .lock-wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); align-items: center; gap: 64px; padding: 40px clamp(20px, 6vw, 96px); max-width: none; margin: 0; }
+    .lock-art { font-family: var(--display); font-weight: 250; font-size: clamp(44px, 6vw, 92px); letter-spacing: -0.04em; line-height: 1.02; color: var(--text); }
+    .lock-art em { font-style: normal; color: var(--accent); }
+    @media (max-width: 900px) { .lock-wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; } .lock-art { font-size: 44px; } }
+    .lock-col .tagline { font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .lock-pane { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; }
+    .lock-pane p { font-size: 13.5px; color: var(--text-2); }
+    .lock-pane h2 { font-weight: 400; font-size: 22px; }
+    .spin { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
-    .rec-item {
-      border: 1px solid var(--border);
-      background: var(--bg-canvas);
-      border-radius: 14px;
-      padding: 13px 14px;
-      margin-top: 10px;
-    }
-    .copy-box {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-canvas);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      word-break: break-all;
-    }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.7);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-      z-index: 40;
-    }
-    .kpi-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 16px 18px;
-      min-width: 0;
-    }
-    .month-row-btn {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      background: var(--bg-canvas);
-      color: var(--text-primary);
-      text-align: left;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .month-row-btn.selected {
-      border-color: var(--text-primary);
+    .loading-row { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); }
+    .copy-box { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 13px; word-break: break-all; }
+    .copy-box > span { flex: 1; min-width: 0; }
+    .copy-box.is-key > span { font-size: 20px; letter-spacing: .08em; }
+    .confirm-box { border-left: 2px solid var(--accent); padding: 4px 0 4px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-2); }
+
+    /* Modal and shortcut overlay */
+    .modal-backdrop { position: fixed; inset: 0; background: var(--backdrop); display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px; z-index: 40; overflow-y: auto; }
+    .modal { width: 100%; max-width: 500px; margin: auto 0; background: var(--raise); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 18px; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+    .modal-section { border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .modal-head h2 { font-weight: 400; font-size: 20px; }
+    .keys-list { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; align-items: center; font-size: 13.5px; color: var(--text-2); }
+    kbd { font-family: var(--body); font-size: 12px; font-weight: 600; min-width: 28px; text-align: center; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--text); display: inline-block; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
     }
   </style>
 </head>
 <body>
-  <!-- Auth & First-Time 1-Click Auto Setup Gate -->
+  <!-- Lock screen: first-time setup, key entry, auto-open from the app -->
   <div id="lockView" class="lock-wrap">
-    <div class="card lock-card">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-        <svg width="44" height="44" viewBox="0 0 64 64" role="img" aria-label="Ikon RÉKA" style="flex-shrink:0;border-radius:11px;border:1px solid var(--border-strong);box-shadow:0 6px 16px rgba(0,0,0,0.35);">
-          <rect width="64" height="64" rx="14" fill="#0A0A0C"/>
-          <g transform="translate(32 33) scale(0.52) translate(-63 -13.5)">
-            <g fill="#F2F0EA"><rect x="46" y="0" width="8" height="48"/><rect x="60" y="0" width="20" height="8"/><rect x="60" y="20" width="16" height="8"/><rect x="60" y="40" width="20" height="8"/></g>
-            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B"/>
-          </g>
+    <div class="lock-art" aria-hidden="true">Uangmu,<br />dibaca dari<br /><em>layar lebar.</em></div>
+    <div class="lock-col">
+      <h1>
+        <svg class="wordmark" aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="30" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="miter">
+          <path d="M4 48V4H26L34 12V18L26 26H8M22 26L36 48"/><path d="M50 0V48 M60 4H80 M60 24H76 M60 44H80"/><path d="M94 0V48M128 0L100 24L128 48"/><path d="M136 48L156 2L176 48"/>
+          <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#C9B37E" stroke="none"/>
         </svg>
+        <span class="sr-only">RÉKA</span>
+      </h1>
+      <p class="tagline">Merancang keuangan, mengendalikan kehidupan.</p>
+
+      <div id="checkingPane" class="lock-pane" role="status" aria-live="polite">
+        <div class="loading-row"><div class="spin" aria-hidden="true"></div><span id="checkingText">Memeriksa sheet...</span></div>
+      </div>
+
+      <div id="setupPane" class="lock-pane hidden">
         <div>
-          <h1 style="margin:0;line-height:1;"><svg aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="26" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="miter" style="display:block;">
-            <path d="M4 48V4H26L34 12V18L26 26H8M22 26L36 48"/><path d="M50 0V48 M60 4H80 M60 24H76 M60 44H80"/><path d="M94 0V48M128 0L100 24L128 48"/><path d="M136 48L156 2L176 48"/>
-            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B" stroke="none"/>
-          </svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">RÉKA</span></h1>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Merancang keuangan, mengendalikan kehidupan.</div>
+          <span class="pill badge-info">Pertama kali</span>
+          <h2 style="margin-top:10px;">Siapkan sheet dan kunci sinkron</h2>
         </div>
-      </div>
+        <p>Tab Google Sheet dibuat otomatis. Lalu pilih SYNC_KEY: buat sendiri, atau biarkan kosong supaya dibuatkan 12 karakter acak.</p>
 
-      <div id="checkingPane" role="status" aria-live="polite" style="padding:22px 0;text-align:center;color:var(--text-secondary);font-size:13px;">
-        <div class="spin" aria-hidden="true"></div>
-        <span id="checkingText">Memeriksa status instalasi Spreadsheet...</span>
-      </div>
-
-      <div id="setupPane" class="hidden">
-        <div class="pill badge-safe" style="margin-bottom:10px;">Aktivasi Pertama Kali · 1 Klik</div>
-        <h2 style="margin:0 0 6px;font-family:var(--font-display);font-size:17px;">Bangun Sheet & Buat SYNC_KEY Otomatis</h2>
-        <p style="margin:0 0 14px;color:var(--text-secondary);font-size:13px;">
-          Kamu tidak perlu membuka Project Settings secara manual. Klik tombol di bawah untuk membuat seluruh tab Spreadsheet dan menghasilkan kunci sinkronisasi aman secara otomatis.
-        </p>
-
-        <form id="setupForm" style="display:flex;flex-direction:column;gap:10px;">
+        <form id="setupForm" novalidate style="display:flex;flex-direction:column;gap:16px;">
           <div>
-            <label for="customKeyInput" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">
-              SYNC_KEY Kustom (Opsional)
-            </label>
-            <input id="customKeyInput" type="text" class="input" style="width:100%;" placeholder="Kosongkan untuk dibuatkan, contoh K7QM-3VXP-9HDT" />
+            <label for="customKeyInput" class="field-label">SYNC_KEY (opsional)</label>
+            <div class="field-row">
+              <input id="customKeyInput" type="text" class="input input-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="Kosongkan untuk dibuat otomatis" aria-describedby="customKeyHint" />
+              <button id="customKeyGenBtn" type="button" class="btn">Buat otomatis</button>
+            </div>
+            <p id="customKeyHint" class="hint">Kalau diisi: minimal 6 huruf atau angka, maksimal 32. Huruf besar/kecil, spasi, dan tanda hubung tidak dihitung.</p>
           </div>
 
           <div>
-            <label for="setupHolidayKey" style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">
-              API Key Hari Libur apiindonesia.id (Opsional)
-            </label>
-            <input id="setupHolidayKey" type="password" class="input" style="width:100%;" placeholder="aip_live_... (bisa diisi nanti)" />
+            <label for="setupHolidayKey" class="field-label">API key hari libur apiindonesia.id (opsional)</label>
+            <input id="setupHolidayKey" type="password" class="input" style="width:100%;" autocomplete="off" placeholder="aip_live_... (bisa diisi nanti)" />
           </div>
 
-          <button id="buildKeyBtn" type="submit" class="btn btn-primary" style="margin-top:4px;">
-            Build Sheet & Create SYNC_KEY Otomatis
-          </button>
-          <div id="setupError" style="color:var(--danger-fg);font-size:12px;font-weight:600;"></div>
+          <button id="buildKeyBtn" type="submit" class="btn btn-primary btn-block">Siapkan sheet dan buat kunci</button>
+          <div id="setupError" class="feedback is-error" role="alert"></div>
         </form>
       </div>
 
-      <div id="createdPane" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
-        <div class="pill badge-safe" style="align-self:flex-start;">Berhasil Dibangun Otomatis</div>
-        <h2 style="margin:0;font-family:var(--font-display);font-size:18px;">Kunci & Tab Sheet Siap Dipakai</h2>
-        <p style="margin:0;color:var(--text-secondary);font-size:12.5px;">
-          Salin kedua nilai di bawah ke menu <strong>Pengaturan -> Cadangan</strong> di aplikasi HP RÉKA. Demi keamanan, SYNC_KEY hanya tampil sekali di sini.
-        </p>
-
+      <div id="createdPane" class="lock-pane hidden">
         <div>
-          <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">SYNC_KEY PRIBADIMU</div>
-          <div class="copy-box">
-            <span id="createdKeyText" style="flex:1;"></span>
-            <button id="copyCreatedKeyBtn" type="button" class="btn" style="min-height:34px;padding:0 12px;font-size:12px;">Salin</button>
+          <span class="pill badge-safe">Siap dipakai</span>
+          <h2 style="margin-top:10px;">Sheet dan kunci sudah dibuat</h2>
+        </div>
+        <p>Salin dua nilai ini ke aplikasi RÉKA: Pengaturan, Cadangan. Simpan kuncinya baik-baik. Kalau lupa, kunci bisa dilihat lagi di Apps Script: Project Settings, Script properties, SYNC_KEY.</p>
+        <div>
+          <div class="k">SYNC_KEY kamu</div>
+          <div class="copy-box is-key">
+            <span id="createdKeyText"></span>
+            <button id="copyCreatedKeyBtn" type="button" class="btn btn-sm">Salin</button>
           </div>
         </div>
-
         <div id="createdUrlWrap">
-          <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">URL WEB APP</div>
+          <div class="k">URL web app</div>
           <div class="copy-box">
-            <span id="createdUrlText" style="flex:1;"></span>
-            <button id="copyCreatedUrlBtn" type="button" class="btn" style="min-height:34px;padding:0 12px;font-size:12px;">Salin</button>
+            <span id="createdUrlText"></span>
+            <button id="copyCreatedUrlBtn" type="button" class="btn btn-sm">Salin</button>
           </div>
         </div>
-
-        <button id="enterDashAfterSetupBtn" type="button" class="btn btn-primary">
-          Masuk ke Dashboard Sekarang
-        </button>
+        <button id="enterDashAfterSetupBtn" type="button" class="btn btn-primary btn-block">Buka dashboard</button>
       </div>
 
-      <div id="unlockPane" class="hidden">
-        <p style="margin:0 0 14px;color:var(--text-secondary);font-size:13px;">
-          Masukkan Kunci Sinkronisasi (SYNC_KEY) yang sama dengan yang kamu pakai di aplikasi Android untuk membuka ringkasan keuanganmu.
-        </p>
-
-        <form id="unlockForm" style="display:flex;flex-direction:column;gap:10px;">
-          <label for="keyInput" style="font-size:12px;font-weight:600;color:var(--text-secondary);">Kunci Sinkronisasi</label>
-          <input id="keyInput" type="password" class="input" required placeholder="Masukkan SYNC_KEY" autocomplete="current-password" />
-          <button id="unlockBtn" type="submit" class="btn btn-primary">Buka Dashboard</button>
-          <div id="lockError" style="color:var(--danger-fg);font-size:12px;font-weight:600;"></div>
+      <div id="unlockPane" class="lock-pane hidden">
+        <p>Masukkan SYNC_KEY yang sama dengan yang tersimpan di aplikasi RÉKA (Pengaturan, Cadangan).</p>
+        <form id="unlockForm" novalidate style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label for="keyInput" class="field-label">SYNC_KEY</label>
+            <input id="keyInput" type="password" class="input input-key" style="width:100%;" autocomplete="current-password" spellcheck="false" placeholder="contoh K7QM-3VXP-9HDT" aria-describedby="lockError" />
+          </div>
+          <button id="unlockBtn" type="submit" class="btn btn-primary btn-block">Buka dashboard</button>
+          <div id="lockError" class="feedback is-error" role="alert"></div>
         </form>
       </div>
     </div>
   </div>
 
-  <!-- Main Fluid Zoom-Safe Dashboard -->
+  <!-- Dashboard -->
   <div id="dashView" class="shell hidden">
     <header class="topbar">
-      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        <svg width="42" height="42" viewBox="0 0 64 64" role="img" aria-label="Ikon RÉKA" style="flex-shrink:0;border-radius:11px;border:1px solid var(--border-strong);box-shadow:0 6px 16px rgba(0,0,0,0.35);">
-          <rect width="64" height="64" rx="14" fill="#0A0A0C"/>
-          <g transform="translate(32 33) scale(0.52) translate(-63 -13.5)">
-            <g fill="#F2F0EA"><rect x="46" y="0" width="8" height="48"/><rect x="60" y="0" width="20" height="8"/><rect x="60" y="20" width="16" height="8"/><rect x="60" y="40" width="20" height="8"/></g>
-            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B"/>
-          </g>
-        </svg>
-        <div>
-          <h1 style="margin:0;line-height:1;"><svg aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="30" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="miter" style="display:block;">
+      <div class="brand">
+        <span class="reka-eyes" id="rekaEyes" aria-hidden="true"><svg viewBox="0 0 100 100"><g fill="currentColor"><rect class="eye" x="27" y="24" width="14" height="38" rx="7"/><rect class="eye" x="59" y="24" width="14" height="38" rx="7"/></g></svg></span>
+        <h1>
+          <svg class="wordmark" aria-hidden="true" focusable="false" viewBox="-2 -26 182 80" height="24" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="miter">
             <path d="M4 48V4H26L34 12V18L26 26H8M22 26L36 48"/><path d="M50 0V48 M60 4H80 M60 24H76 M60 44H80"/><path d="M94 0V48M128 0L100 24L128 48"/><path d="M136 48L156 2L176 48"/>
-            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#D9A93B" stroke="none"/>
-          </svg><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">RÉKA</span></h1>
-          <div id="syncInfo" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Memuat data cadangan...</div>
+            <path d="M0 -7 C4 -4 4 4 0 7 C-4 4 -4 -4 0 -7 Z" transform="translate(66 -15) rotate(30)" fill="#C9B37E" stroke="none"/>
+          </svg>
+          <span class="sr-only">RÉKA</span>
+        </h1>
+        <div class="brand-meta">
+          <div id="greetText" style="font-size:13.5px;font-weight:600;">Dashboard</div>
+          <div id="syncInfo" class="k" aria-live="polite">Memuat data cadangan...</div>
         </div>
       </div>
 
-      <div class="topbar-controls">
-        <button id="keysModalBtn" type="button" class="btn">Kunci & API</button>
-        <button id="privacyBtn" type="button" class="btn">Sembunyikan Angka</button>
-        <button id="themeBtn" type="button" class="btn">Tema Terang</button>
-        <button id="refreshBtn" type="button" class="btn btn-primary">Muat Ulang</button>
+      <div class="tools">
+        <button id="keysModalBtn" type="button" class="btn">Kunci dan API</button>
+        <button id="privacyBtn" type="button" class="btn" aria-pressed="false">Samarkan angka</button>
+        <button id="themeBtn" type="button" class="btn">Tema terang</button>
+        <button id="refreshBtn" type="button" class="btn btn-primary">Muat ulang</button>
+        <button id="shortcutsBtn" type="button" class="btn btn-icon" aria-label="Pintasan keyboard" aria-haspopup="dialog">?</button>
       </div>
     </header>
 
-    <!-- View Switcher Bar (Ringkasan Periode vs Audit Periode) + Context Filter -->
+    <div id="dashNotice" class="dash-notice hidden" role="alert">
+      <span id="dashNoticeText"></span>
+      <button id="dashNoticeClose" type="button" class="btn btn-sm">Tutup</button>
+    </div>
+
     <div class="view-bar">
-      <div class="view-tabs" role="tablist" aria-label="Halaman Dashboard">
-        <button id="tabPeriodBtn" type="button" role="tab" aria-selected="true" class="tab-btn active">
-          Ringkasan Periode
-        </button>
-        <button id="tabMonthlyBtn" type="button" role="tab" aria-selected="false" class="tab-btn">
-          Audit Periode
-        </button>
+      <div class="tabs" role="tablist" aria-label="Halaman dashboard">
+        <button id="tabPeriodBtn" type="button" role="tab" aria-selected="true" class="tab-btn active">Ringkasan periode</button>
+        <button id="tabMonthlyBtn" type="button" role="tab" aria-selected="false" class="tab-btn">Audit periode</button>
       </div>
-
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div id="periodNav" class="period-nav">
+        <button id="prevPeriodBtn" type="button" class="btn btn-icon btn-sm" aria-label="Periode sebelumnya" title="Periode sebelumnya (panah kiri)">&#8249;</button>
         <select id="periodSelect" class="select" aria-label="Pilih periode gajian"></select>
+        <button id="nextPeriodBtn" type="button" class="btn btn-icon btn-sm" aria-label="Periode berikutnya" title="Periode berikutnya (panah kanan)">&#8250;</button>
       </div>
     </div>
 
-    <!-- Clean Guided Empty State -->
-    <div id="emptyNotice" class="card hidden" style="margin-top:16px;padding:32px 24px;">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
-        <div>
-          <span class="pill badge-info" style="margin-bottom:8px;">Siap Menerima Cadangan</span>
-          <h2 style="margin:0;font-family:var(--font-display);font-size:20px;">Belum ada cadangan transaksi di Google Sheet</h2>
-          <p style="color:var(--text-secondary);margin:6px 0 0;max-width:620px;font-size:13px;">
-            Hubungkan aplikasi Android RÉKA ke Web App ini lalu tekan tombol <strong>Cadangkan</strong>. Ringkasan periode, treemap kategori dominan, dan audit per periode gajian akan tampil otomatis di sini.
-          </p>
+    <!-- Empty state: connected, but no backup yet -->
+    <section id="emptyNotice" class="hidden" style="margin-top:56px;">
+      <span class="pill badge-info">Siap menerima cadangan</span>
+      <div class="big" style="font-size:clamp(40px,5vw,72px);white-space:normal;">Belum ada transaksi.</div>
+      <p class="cap" style="max-width:620px;">Hubungkan aplikasi RÉKA ke web app ini, lalu tekan Cadangkan. Ringkasan periode, kalender pengeluaran, dan audit per periode gajian akan muncul di sini.</p>
+      <div style="margin-top:22px;"><button id="emptyOpenKeysBtn" type="button" class="btn btn-primary">Lihat URL dan kunci</button></div>
+      <ol class="steps">
+        <li><strong>Buka aplikasi RÉKA</strong>Masuk ke Pengaturan, lalu Cadangan.</li>
+        <li><strong>Tempel URL dan SYNC_KEY</strong>URL ada di tombol Kunci dan API di kanan atas.</li>
+        <li><strong>Tekan Cadangkan</strong>Data dikirim tanpa dobel, berkat ID unik tiap transaksi.</li>
+        <li><strong>Tekan Muat ulang</strong>Ringkasan dan audit langsung terisi.</li>
+      </ol>
+    </section>
+
+    <!-- View 1: period summary -->
+    <div id="periodView" class="page-grid">
+      <section id="hero" class="hero c-7" aria-labelledby="heroRange">
+        <div id="heroRange" class="k">Sisa dana periode ini</div>
+        <div id="heroBalance" class="big num">Rp0</div>
+        <p id="heroCap" class="cap"></p>
+        <div id="heroLine" class="line" aria-hidden="true"><b id="heroMeter" style="width:0%;"></b></div>
+        <div class="ruas-cap" style="margin-top:6px;"><span id="heroUsedPct">0% terpakai</span><span id="heroRemainPct">0% sisa</span></div>
+        <div id="ruas" class="ruas" role="img" aria-label="Pengeluaran per hari"></div>
+        <div id="ruasCap" class="ruas-cap"></div>
+        <div class="trio">
+          <div><span class="k">Masuk</span><strong id="heroIncome" class="num">Rp0</strong></div>
+          <div><span class="k">Keluar</span><strong id="heroExpense" class="num">Rp0</strong></div>
+          <div><span class="k">Tabungan</span><strong id="heroSavings" class="num">Rp0</strong></div>
         </div>
-        <button id="emptyOpenKeysBtn" type="button" class="btn btn-primary">Lihat URL & Kunci</button>
-      </div>
-      <div class="grid-4" style="margin-top:18px;">
-        <div class="rec-item" style="margin-top:0;">
-          <div style="font-weight:700;font-size:12.5px;">1. Buka Pengaturan HP</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Masuk ke tab Cadangan di aplikasi Android.</div>
+      </section>
+
+      <section class="c-5" style="display:flex;flex-direction:column;">
+        <div class="sec">
+          <h2>Arus uang</h2>
+          <span id="savingsRatePill" class="pill badge-safe">Tabungan 0%</span>
         </div>
-        <div class="rec-item" style="margin-top:0;">
-          <div style="font-weight:700;font-size:12.5px;">2. Tempel URL & SYNC_KEY</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Salin dari tombol Kunci & API di pojok kanan atas.</div>
+        <p id="flowSubtitle" class="sub">Perbandingan masuk dan keluar</p>
+        <div id="cashflowSlabs" class="flow"></div>
+
+        <div class="sec" style="margin-top:40px;">
+          <h2>Ke mana uangnya</h2>
+          <span id="topCatAmount" class="num k">Rp0</span>
         </div>
-        <div class="rec-item" style="margin-top:0;">
-          <div style="font-weight:700;font-size:12.5px;">3. Tekan Cadangkan</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Data tersinkron aman tanpa duplikasi lewat ID unik.</div>
+        <p id="topCatSubtitle" class="sub">Porsi pengeluaran terbesar</p>
+        <div id="catStack" class="stack" role="img" aria-label="Porsi pengeluaran per kategori"></div>
+        <div id="treemapWrap" class="legend rows"></div>
+      </section>
+
+      <section class="c-7">
+        <div class="sec">
+          <h2>Kalender pengeluaran</h2>
+          <span id="calRange" class="k"></span>
         </div>
-        <div class="rec-item" style="margin-top:0;">
-          <div style="font-weight:700;font-size:12.5px;">4. Klik Muat Ulang</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Laporan dan audit per periode langsung muncul.</div>
+        <div id="calendar" class="cal"></div>
+        <div class="cal-legend"><span>Makin besar bulatannya, makin banyak keluar. Pilih tanggal untuk melihat transaksinya.</span><span><span class="grain-sep" style="font-size:22px;vertical-align:middle;"></span> lewat batas aman harian</span></div>
+      </section>
+
+      <section class="c-5">
+        <div class="sec">
+          <h2>Audit dan saran</h2>
+          <span class="k">dari cadangan terakhir</span>
         </div>
-      </div>
-    </div>
+        <div id="recList" class="tickets"></div>
+      </section>
 
-    <!-- VIEW 1: RINGKASAN PERIODE (Summary-First, App-Sibling Bento) -->
-    <div id="periodView">
-      <div class="grid-row-1">
-        <!-- Split-Slab Hero Card -->
-        <section class="hero-shell">
-          <div class="hero-top">
-            <div id="heroSlab" class="hero-slab">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span id="heroRange" style="font-size:12px;color:var(--hero-slab-muted);font-weight:600;">Sisa Dana Periode</span>
-              </div>
-              <div id="heroBalance" class="num" style="font-size:38px;font-weight:700;line-height:1.05;margin-top:10px;">Rp0</div>
-            </div>
-            <div class="hero-track">
-              <span id="heroRemainPct" class="num" style="font-size:15px;font-weight:700;">0% sisa</span>
-              <span id="heroUsedPct" style="font-size:11.5px;color:#A1A1AA;">0% terpakai</span>
-            </div>
-          </div>
+      <section class="c-6">
+        <div class="sec">
+          <h2>Jatah per kategori</h2>
+          <span id="catSummaryCount" class="k"></span>
+        </div>
+        <div id="categoryList" class="rows"></div>
+      </section>
 
-          <div class="hero-strip">
-            <div class="hero-metric">
-              <div style="font-size:11px;color:#A1A1AA;">Masuk</div>
-              <div id="heroIncome" class="num" style="font-size:17px;font-weight:700;color:#93C5FD;margin-top:2px;">Rp0</div>
-            </div>
-            <div class="hero-metric">
-              <div style="font-size:11px;color:#A1A1AA;">Keluar</div>
-              <div id="heroExpense" class="num" style="font-size:17px;font-weight:700;color:#FDA4AF;margin-top:2px;">Rp0</div>
-            </div>
-            <div class="hero-metric">
-              <div style="font-size:11px;color:#A1A1AA;">Tabungan</div>
-              <div id="heroSavings" class="num" style="font-size:17px;font-weight:700;color:#6EE7B7;margin-top:2px;">Rp0</div>
-            </div>
-          </div>
-        </section>
+      <section class="c-6">
+        <div class="sec">
+          <h2>Perbandingan antarperiode</h2>
+          <span id="compareSubtitle" class="k"></span>
+        </div>
+        <div id="periodBars" class="rows"></div>
 
-        <!-- Matte Arus Uang Card -->
-        <section class="card" style="background:var(--bento-flow);display:flex;flex-direction:column;justify-content:space-between;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-            <div>
-              <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Arus Uang Periode</h2>
-              <div id="flowSubtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Perbandingan masuk vs keluar</div>
-            </div>
-            <span id="savingsRatePill" class="pill badge-safe">Tabungan 0%</span>
-          </div>
-          <div id="cashflowSlabs" class="flow-wrap"></div>
-        </section>
-      </div>
+        <div class="sec" style="margin-top:40px;">
+          <h2>Target tabungan</h2>
+          <span class="k">satu butir, 5%</span>
+        </div>
+        <div id="goalList" class="rows"></div>
+      </section>
 
-      <!-- Row 2: Kategori Teratas Treemap + Audit & Saran Perbaikan -->
-      <div class="grid-2">
-        <section class="card" style="background:var(--bento-cat);">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-            <div>
-              <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Kategori Teratas</h2>
-              <div id="topCatSubtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Porsi pengeluaran terbesar</div>
-            </div>
-            <div id="topCatAmount" class="num" style="font-size:20px;font-weight:700;">Rp0</div>
-          </div>
-          <div id="treemapWrap" class="treemap"></div>
-        </section>
-
-        <section class="card">
-          <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Audit & Saran Perbaikan</h2>
-          <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted);">Ringkasan otomatis dari cadangan Google Sheet terakhir.</p>
-          <div id="recList"></div>
-        </section>
-      </div>
-
-      <!-- Row 3: Status Jatah Kategori + Perbandingan Antarperiode & Target Tabungan -->
-      <div class="grid-2">
-        <section class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Status Jatah per Kategori</h2>
-            <span id="catSummaryCount" style="font-size:12px;color:var(--text-muted);"></span>
-          </div>
-          <div id="categoryList" style="margin-top:14px;display:flex;flex-direction:column;gap:12px;"></div>
-        </section>
-
-        <section class="card" style="display:flex;flex-direction:column;gap:18px;">
-          <div>
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Perbandingan Antarperiode</h2>
-            <p id="compareSubtitle" style="margin:4px 0 12px;font-size:12px;color:var(--text-muted);"></p>
-            <div id="periodBars" style="display:flex;flex-direction:column;gap:10px;"></div>
-          </div>
-          <div style="border-top:1px solid var(--border);padding-top:16px;">
-            <h3 style="margin:0 0 10px;font-family:var(--font-display);font-size:15px;">Progres Target Tabungan</h3>
-            <div id="goalList" style="display:flex;flex-direction:column;gap:10px;"></div>
-          </div>
-        </section>
-      </div>
-
-      <!-- Row 4: Full-width Riwayat Transaksi -->
-      <section class="card" style="margin-top:16px;">
-        <div class="topbar">
-          <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Riwayat Transaksi Periode</h2>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="txSearch" type="search" class="input" placeholder="Cari catatan, kategori, tanggal, nominal..." style="min-width:240px;" />
+      <section class="c-12">
+        <div class="sec" style="flex-wrap:wrap;align-items:center;">
+          <h2>Riwayat transaksi periode</h2>
+          <div class="tx-tools">
+            <label for="txSearch" class="sr-only">Cari transaksi</label>
+            <input id="txSearch" type="search" class="input" placeholder="Cari catatan, kategori, tanggal, nominal  ( / )" />
             <select id="txTypeFilter" class="select" aria-label="Saring jenis transaksi">
               <option value="all">Semua jenis</option>
               <option value="expense">Pengeluaran</option>
@@ -789,11 +608,11 @@
           <table>
             <thead>
               <tr>
-                <th>Tanggal</th>
-                <th>Jenis</th>
-                <th>Kategori</th>
-                <th>Catatan</th>
-                <th style="text-align:right;">Nominal</th>
+                <th scope="col">Tanggal</th>
+                <th scope="col">Jenis</th>
+                <th scope="col">Kategori</th>
+                <th scope="col">Catatan</th>
+                <th scope="col" style="text-align:right;">Nominal</th>
               </tr>
             </thead>
             <tbody id="txTableBody"></tbody>
@@ -803,7 +622,7 @@
           <span id="txPagerInfo" aria-live="polite"></span>
           <div class="pager-controls">
             <label for="txPageSize">Baris</label>
-            <select id="txPageSize" class="select" aria-label="Jumlah baris per halaman">
+            <select id="txPageSize" class="select">
               <option value="25">25</option>
               <option value="50">50</option>
               <option value="100">100</option>
@@ -814,135 +633,178 @@
       </section>
     </div>
 
-    <!-- VIEW 2: AUDIT PER PERIODE GAJIAN (trend and dominant categories per salary period) -->
-    <div id="monthlyView" class="hidden">
-      <div class="grid-4">
-        <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Rata-rata Keluar / Periode</div>
-          <div id="mKpiAvg" class="num" style="font-size:24px;font-weight:700;margin-top:6px;">Rp0</div>
-          <div id="mKpiTotalYear" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">Total setahun: Rp0</div>
-        </div>
-        <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Kategori Paling Dominan</div>
-          <div id="mKpiDomName" style="font-family:var(--font-display);font-size:22px;font-weight:700;margin-top:6px;">-</div>
-          <div id="mKpiDomDetail" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">-</div>
-        </div>
-        <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Periode Pengeluaran Tertinggi</div>
-          <div id="mKpiHighMonth" style="font-family:var(--font-display);font-size:22px;font-weight:700;margin-top:6px;">-</div>
-          <div id="mKpiHighAmt" class="num" style="font-size:12px;color:var(--danger-fg);font-weight:700;margin-top:2px;">-</div>
-        </div>
-        <div class="kpi-card">
-          <div style="font-size:11.5px;color:var(--text-muted);">Rata-rata Tabungan</div>
-          <div id="mKpiSaveRate" class="num" style="font-size:24px;font-weight:700;color:var(--safe-fg);margin-top:6px;">0%</div>
-          <div id="mKpiFrugal" style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">-</div>
-        </div>
+    <!-- View 2: audit per payday period -->
+    <div id="monthlyView" class="page-grid hidden">
+      <div class="kpi c-3">
+        <div class="k">Rata-rata keluar per periode</div>
+        <div id="mKpiAvg" class="v num">Rp0</div>
+        <div id="mKpiTotalYear" class="sub">Total: Rp0</div>
+      </div>
+      <div class="kpi c-3">
+        <div class="k">Kategori paling dominan</div>
+        <div id="mKpiDomName" class="t">-</div>
+        <div id="mKpiDomDetail" class="sub">-</div>
+      </div>
+      <div class="kpi c-3">
+        <div class="k">Periode pengeluaran tertinggi</div>
+        <div id="mKpiHighMonth" class="t">-</div>
+        <div id="mKpiHighAmt" class="sub num st-over">-</div>
+      </div>
+      <div class="kpi c-3">
+        <div class="k">Rata-rata tabungan</div>
+        <div id="mKpiSaveRate" class="v num">0%</div>
+        <div id="mKpiFrugal" class="sub">-</div>
       </div>
 
-      <section class="card" style="margin-top:16px;">
-        <div class="topbar">
-          <div>
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Grafik Pengeluaran per Periode Gajian</h2>
-            <div id="mChartSubtitle" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Klik batang periode mana saja untuk melihat kategori dominan dan audit periode tersebut.</div>
-          </div>
+      <section class="c-12">
+        <div class="sec">
+          <h2>Pengeluaran per periode gajian</h2>
+          <span class="k">12 periode terakhir</span>
         </div>
+        <p id="mChartSubtitle" class="sub">Pilih garis mana saja untuk melihat kategori dominan dan audit periode itu.</p>
         <div id="monthBarChart" class="month-bars"></div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-            <div>
-              <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Audit Periode Terpilih</div>
-              <h2 id="mDetailTitle" style="margin:2px 0 0;font-family:var(--font-display);font-size:20px;">-</h2>
-            </div>
-            <span id="mDetailMomPill" class="pill badge-neutral">-</span>
+      <section class="c-7">
+        <div class="sec">
+          <div style="min-width:0;">
+            <div class="k">Audit periode terpilih</div>
+            <h2 id="mDetailTitle" style="margin-top:4px;font-weight:400;font-size:24px;">-</h2>
           </div>
+          <span id="mDetailMomPill" class="pill badge-neutral">-</span>
+        </div>
+        <div class="detail-trio">
+          <div><div class="k">Masuk</div><div id="mDetailIn" class="num">Rp0</div></div>
+          <div><div class="k">Keluar</div><div id="mDetailOut" class="num">Rp0</div></div>
+          <div><div class="k">Tabungan</div><div id="mDetailSav" class="num">Rp0</div></div>
+        </div>
+        <p id="mDetailVerdict" class="verdict"></p>
+        <h3 style="margin-top:26px;">Komposisi kategori dominan</h3>
+        <div id="mDetailCats" class="rows" style="margin-top:6px;"></div>
+      </section>
 
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;">
-            <div class="rec-item" style="margin-top:0;text-align:center;">
-              <div style="font-size:11px;color:var(--text-muted);">Masuk</div>
-              <div id="mDetailIn" class="num" style="font-size:15px;font-weight:700;color:var(--info-fg);margin-top:3px;">Rp0</div>
-            </div>
-            <div class="rec-item" style="margin-top:0;text-align:center;">
-              <div style="font-size:11px;color:var(--text-muted);">Keluar</div>
-              <div id="mDetailOut" class="num" style="font-size:15px;font-weight:700;color:var(--danger-fg);margin-top:3px;">Rp0</div>
-            </div>
-            <div class="rec-item" style="margin-top:0;text-align:center;">
-              <div style="font-size:11px;color:var(--text-muted);">Tabungan</div>
-              <div id="mDetailSav" class="num" style="font-size:15px;font-weight:700;color:var(--safe-fg);margin-top:3px;">Rp0</div>
-            </div>
-          </div>
-
-          <div id="mDetailVerdict" class="rec-item" style="font-size:12.5px;color:var(--text-secondary);"></div>
-
-          <div style="margin-top:14px;">
-            <div style="font-size:12px;font-weight:700;margin-bottom:8px;">Komposisi Kategori Dominan</div>
-            <div id="mDetailCats" style="display:flex;flex-direction:column;gap:10px;"></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-family:var(--font-display);font-size:16px;">Daftar Audit Tiap Periode</h2>
-            <span id="mListCount" style="font-size:12px;color:var(--text-muted);"></span>
-          </div>
-          <div id="mMonthList" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
-        </section>
-      </div>
+      <section class="c-5">
+        <div class="sec">
+          <h2>Audit tiap periode</h2>
+          <span id="mListCount" class="k"></span>
+        </div>
+        <div id="mMonthList"></div>
+      </section>
     </div>
   </div>
 
-  <!-- Authenticated Server Keys & Holiday Sync Modal -->
-  <div id="keysModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="keysModalTitle">
-    <div class="card" style="width:100%;max-width:460px;display:flex;flex-direction:column;gap:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h2 id="keysModalTitle" style="margin:0;font-family:var(--font-display);font-size:17px;">Kunci & Sinkronisasi Server</h2>
-        <button id="closeKeysModalBtn" type="button" class="btn" style="min-height:34px;padding:0 12px;">Tutup</button>
+  <!-- Keys, SYNC_KEY change, and holiday sync (only after the key is verified) -->
+  <div id="keysModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keysModalTitle">
+      <div class="modal-head">
+        <h2 id="keysModalTitle">Kunci dan sinkronisasi</h2>
+        <button id="closeKeysModalBtn" type="button" class="btn btn-sm">Tutup</button>
       </div>
 
       <div>
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">URL WEB APP</div>
+        <div class="k">URL web app</div>
         <div class="copy-box">
-          <span id="modalWebUrl" style="flex:1;">-</span>
-          <button id="copyModalUrlBtn" type="button" class="btn" style="min-height:32px;padding:0 10px;font-size:12px;">Salin</button>
+          <span id="modalWebUrl">-</span>
+          <button id="copyModalUrlBtn" type="button" class="btn btn-sm">Salin</button>
         </div>
       </div>
 
-      <div style="border-top:1px solid var(--border);padding-top:12px;">
-        <div style="font-size:12px;font-weight:700;margin-bottom:2px;">Ganti SYNC_KEY</div>
-        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:6px;">Isi kunci sendiri (min. 8 karakter), atau kosongkan untuk dibuatkan yang pendek.</div>
-        <div style="display:flex;gap:8px;">
-          <input id="rotateKeyInput" type="text" class="input" style="flex:1;" placeholder="contoh K7QM-3VXP-9HDT" autocomplete="off" />
-          <button id="rotateKeyBtn" type="button" class="btn btn-primary">Ganti Kunci</button>
+      <div class="modal-section">
+        <h3>Ganti SYNC_KEY</h3>
+        <p class="hint" style="margin-top:0;">Buat sendiri (6 sampai 32 huruf atau angka) atau tekan Buat otomatis. Setelah diganti, kunci lama langsung tidak berlaku.</p>
+        <label for="rotateKeyInput" class="sr-only">SYNC_KEY baru</label>
+        <div class="field-row">
+          <input id="rotateKeyInput" type="text" class="input input-key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="contoh K7QM-3VXP-9HDT" aria-describedby="rotateKeyHint" />
+          <button id="rotateGenBtn" type="button" class="btn">Buat otomatis</button>
+        </div>
+        <p id="rotateKeyHint" class="hint" style="margin-top:0;">Huruf besar/kecil, spasi, dan tanda hubung tidak dihitung.</p>
+        <button id="rotateKeyBtn" type="button" class="btn btn-primary">Ganti kunci</button>
+
+        <div id="rotateConfirm" class="confirm-box hidden" role="alertdialog" aria-labelledby="rotateConfirmText">
+          <span id="rotateConfirmText"></span>
+          <div class="field-row">
+            <button id="rotateConfirmBtn" type="button" class="btn btn-primary btn-sm">Ya, ganti kunci</button>
+            <button id="rotateCancelBtn" type="button" class="btn btn-sm">Batal</button>
+          </div>
+        </div>
+
+        <div id="rotateResult" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="k">SYNC_KEY baru</div>
+          <div class="copy-box is-key">
+            <span id="rotateResultKey"></span>
+            <button id="copyRotateKeyBtn" type="button" class="btn btn-sm">Salin</button>
+          </div>
+          <p class="hint st-warn" style="margin-top:0;">Sekarang buka aplikasi RÉKA, Pengaturan, Cadangan, ganti kolom SYNC_KEY dengan kunci ini, lalu tekan Simpan koneksi. Sebelum itu, cadangan dari HP akan ditolak.</p>
         </div>
       </div>
 
-      <div style="border-top:1px solid var(--border);padding-top:12px;">
-        <div style="font-size:12px;font-weight:700;margin-bottom:6px;">API Key Hari Libur (apiindonesia.id)</div>
-        <div style="display:flex;gap:8px;">
-          <input id="modalHolidayKey" type="password" class="input" style="flex:1;" placeholder="aip_live_..." />
+      <div class="modal-section">
+        <h3>API key hari libur (apiindonesia.id)</h3>
+        <label for="modalHolidayKey" class="sr-only">API key hari libur</label>
+        <div class="field-row">
+          <input id="modalHolidayKey" type="password" class="input" autocomplete="off" placeholder="aip_live_..." />
           <button id="saveHolidayKeyBtn" type="button" class="btn">Simpan</button>
         </div>
-        <button id="syncHolidayNowBtn" type="button" class="btn" style="width:100%;margin-top:8px;">
-          Perbarui Hari Libur Tahun Ini ke Sheet
-        </button>
+        <button id="syncHolidayNowBtn" type="button" class="btn btn-block">Perbarui hari libur tahun ini ke sheet</button>
       </div>
 
-      <div id="modalKeyFeedback" style="font-size:12px;font-weight:600;color:var(--safe-fg);"></div>
+      <div id="modalKeyFeedback" class="feedback" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- Keyboard shortcuts -->
+  <div id="shortcutsModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" style="max-width:420px;">
+      <div class="modal-head">
+        <h2 id="shortcutsTitle">Pintasan keyboard</h2>
+        <button id="closeShortcutsBtn" type="button" class="btn btn-sm">Tutup</button>
+      </div>
+      <div class="keys-list">
+        <span><kbd>&#8592;</kbd> <kbd>&#8594;</kbd></span><span>Pindah ke periode sebelum atau sesudahnya</span>
+        <kbd>/</kbd><span>Cari transaksi</span>
+        <kbd>H</kbd><span>Samarkan atau tampilkan angka</span>
+        <kbd>?</kbd><span>Buka atau tutup daftar ini</span>
+        <kbd>Esc</kbd><span>Tutup jendela yang terbuka</span>
+      </div>
     </div>
   </div>
 
   <script>
     const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
     const MONTH_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-    const TREEMAP_PALETTE = [
-      { bg: '#E69F63', fg: '#160E07' },
-      { bg: '#8B421A', fg: '#FFFFFF' },
-      { bg: '#6F3617', fg: '#FFFFFF' },
-      { bg: '#582B13', fg: '#FFFFFF' },
-      { bg: '#43210E', fg: '#FFFFFF' },
-    ];
+    const DAY_SHORT = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+    const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // SYNC_KEY rules, same as Code.gs: 6 to 32 letters or digits, case-insensitive,
+    // spaces and dashes ignored. Auto keys are 12 characters without look-alikes.
+    const KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    function normalizeKey(v) {
+      return String(v || '').replace(/[\s-]/g, '').toUpperCase();
+    }
+    function keyProblem(n) {
+      if (!n) return '';
+      if (/[^A-Z0-9]/.test(n)) return 'Hanya huruf A-Z dan angka 0-9, tanpa simbol.';
+      if (n.length < 6) return 'Minimal 6 huruf atau angka (sekarang ' + n.length + ').';
+      if (n.length > 32) return 'Maksimal 32 huruf atau angka (sekarang ' + n.length + ').';
+      return '';
+    }
+    function groupKey(n) {
+      return /^[A-Z0-9]{12}$/.test(n) ? n.slice(0, 4) + '-' + n.slice(4, 8) + '-' + n.slice(8) : n;
+    }
+    function generateKeyInBrowser() {
+      const c = window.crypto;
+      if (!c || !c.getRandomValues) return '';
+      let out = '';
+      const buf = new Uint8Array(32);
+      while (out.length < 12) {
+        c.getRandomValues(buf);
+        for (let i = 0; i < buf.length && out.length < 12; i += 1) {
+          // 248 = 8 x 31 keeps every character equally likely
+          if (buf[i] < 248) out += KEY_ALPHABET.charAt(buf[i] % 31);
+        }
+      }
+      return out;
+    }
 
     let currentKey = sessionStorage.getItem('ak_sync_key') || '';
     let cachedWebAppUrl = '';
@@ -959,7 +821,7 @@
       const sign = n < 0 ? '-' : '';
       const abs = Math.abs(Math.round(n || 0));
       if (compact && abs >= 1000000) {
-        return sign + 'Rp' + (abs / 1000000).toFixed(1).replace('.', ',').replace(',0', '') + 'jt';
+        return sign + 'Rp' + (abs / 1000000).toFixed(1).replace('.', ',').replace(/,0$/, '') + 'jt';
       }
       if (compact && abs >= 100000) {
         return sign + 'Rp' + Math.round(abs / 1000) + 'rb';
@@ -969,10 +831,11 @@
 
     // Privacy mode keeps real figures but frosts them. fmtRp output lands in both textContent
     // and HTML strings, so amounts are wrapped after rendering instead of inside fmtRp.
+    // The hero odometer and the bar labels are frosted as whole elements.
     const RP_PATTERN = /[-+]?Rp[\d.,]+(?:jt|rb)?/g;
     function applyPrivacyBlur() {
       const root = document.getElementById('dashView');
-      root.querySelectorAll('.month-bar-btn .num').forEach(function (el) {
+      root.querySelectorAll('.month-bar-btn .num, #heroBalance, .wk').forEach(function (el) {
         el.classList.toggle('pv-blur', hideNumbers);
       });
       if (!hideNumbers) return;
@@ -1233,36 +1096,286 @@
       };
     }
 
+    // ---------- Rendering ----------
+
+    // Skips identical innerHTML writes so typing in search does not replay entrance motion.
+    // forceRender is raised for one pass when privacy mode flips (blurred spans must reset).
+    let forceRender = false;
+    function setHtml(el, html) {
+      if (!forceRender && el.__html === html) return false;
+      el.innerHTML = html;
+      el.__html = html;
+      return true;
+    }
+
+    function isoOf(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function dateOf(iso) {
+      const p = String(iso || '').split('-');
+      return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+    function addDays(iso, n) {
+      const d = dateOf(iso);
+      d.setDate(d.getDate() + n);
+      return isoOf(d);
+    }
+    function dayLabel(iso, long) {
+      const d = dateOf(iso);
+      return (long ? ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'][d.getDay()] + ', ' : '') + d.getDate() + ' ' + (long ? MONTH_NAMES : MONTH_SHORT)[d.getMonth()];
+    }
+    const TODAY_ISO = isoOf(new Date());
+
+    // Calendar span of a computed period. Salary periods end the day before the next salary;
+    // the running period is drawn up to one month after its start so the future days show.
+    function periodRange(p) {
+      const txDates = p.transactions.map((t) => String(t.date)).filter(Boolean).sort();
+      const lastTx = txDates[txDates.length - 1] || p.startDate;
+      let start = p.startDate || txDates[0] || TODAY_ISO;
+      let end;
+      if (p.endDate === 'Sekarang') {
+        const d = dateOf(start);
+        d.setMonth(d.getMonth() + 1);
+        d.setDate(d.getDate() - 1);
+        end = isoOf(d);
+        if (lastTx > end) end = lastTx;
+        if (TODAY_ISO > end) end = TODAY_ISO > lastTx ? lastTx : end;
+      } else if (String(p.id).indexOf('period_') === 0) {
+        end = addDays(p.endDate, -1);
+      } else {
+        end = p.endDate || lastTx;
+      }
+      if (end < start) end = start;
+      // Very long spans (no salary marked) show their last 13 weeks
+      const span = Math.round((dateOf(end) - dateOf(start)) / 86400000);
+      if (span > 90) start = addDays(end, -90);
+      const days = [];
+      for (let iso = start; iso <= end; iso = addDays(iso, 1)) days.push(iso);
+      return { start: start, end: end, days: days };
+    }
+
+    function catColor(cat) {
+      const c = cat && cat.color;
+      return /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? 'color-mix(in srgb, ' + c + ' 55%, var(--muted))' : 'var(--muted)';
+    }
+
+    function greetWord() {
+      const h = new Date().getHours();
+      return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 19 ? 'Selamat sore' : 'Selamat malam';
+    }
+
     function renderDashboard() {
       if (!appData) return;
-      const payload = appData.payload;
+      const payload = appData.payload || {};
       computedPeriods = computePeriodsFromSheet(payload);
 
-      document.getElementById('syncInfo').textContent = appData.syncedAt
-        ? 'Cadangan terakhir masuk Sheet: ' + new Date(appData.syncedAt).toLocaleString('id-ID')
-        : 'Belum ada cap waktu cadangan.';
+      document.getElementById('greetText').textContent = greetWord();
+      const syncedDate = appData.syncedAt ? new Date(appData.syncedAt) : null;
+      document.getElementById('syncInfo').textContent = syncedDate && !isNaN(syncedDate.getTime())
+        ? 'Cadangan terakhir ' + syncedDate.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Belum ada cadangan dari aplikasi.';
 
       const hasTx = (payload.transactions || []).some((t) => !t.deletedAt);
       document.getElementById('emptyNotice').classList.toggle('hidden', hasTx);
       document.getElementById('periodView').classList.toggle('hidden', !hasTx || activeView !== 'period');
       document.getElementById('monthlyView').classList.toggle('hidden', !hasTx || activeView !== 'monthly');
-      document.getElementById('periodSelect').classList.toggle('hidden', !hasTx || activeView !== 'period');
+      document.getElementById('periodNav').classList.toggle('hidden', !hasTx || activeView !== 'period');
 
-      if (!hasTx) return;
+      if (hasTx) {
+        renderPeriodView(payload);
+        renderMonthlyView(payload);
+      }
+      applyPrivacyBlur();
+      forceRender = false;
+      if (window.clearCategoryHighlight) window.clearCategoryHighlight();
+    }
 
-      renderPeriodView(payload);
-      renderMonthlyView(payload);
+    // ---------- Odometer hero ----------
+    let heroShown = null; // { key, value }
+    function groupDigits(abs) {
+      return String(Math.round(abs)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+    function odoHtml(abs) {
+      const digits = '0123456789'.split('').map((n) => '<i>' + n + '</i>').join('');
+      return '<span class="odo" aria-hidden="true">' + groupDigits(abs).split('').map((ch) =>
+        /\d/.test(ch) ? '<span class="d"><span data-to="' + ch + '">' + digits + '</span></span>' : '<span class="grain-sep"></span>'
+      ).join('') + '</span>';
+    }
+    // Each digit is a 0-9 column. On first show every column rolls up from 0 in a stagger;
+    // on a later change only the digits that differ move.
+    function rollOdo(root, fromAbs) {
+      const cols = Array.prototype.slice.call(root.querySelectorAll('.odo .d > span'));
+      const prev = fromAbs == null ? null : groupDigits(fromAbs).replace(/\D/g, '').split('');
+      const sameShape = prev && prev.length === cols.length;
+      cols.forEach((c, i) => {
+        const from = sameShape ? Number(prev[i]) : 0;
+        c.style.transition = 'none';
+        c.style.transform = 'translateY(' + (-from) + 'em)';
+      });
+      if (REDUCED) {
+        cols.forEach((c) => { c.style.transform = 'translateY(' + (-Number(c.dataset.to)) + 'em)'; });
+        return;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => cols.forEach((c, i) => {
+        c.style.transition = '';
+        c.style.transitionDelay = sameShape ? '0ms' : (i * 70) + 'ms';
+        c.style.transform = 'translateY(' + (-Number(c.dataset.to)) + 'em)';
+      })));
+    }
+
+    function renderHero(cur, range, daySpend, safeDay) {
+      const key = cur.period.id + '|' + cur.remaining + '|' + cur.totalExpense + '|' + cur.totalSavings;
+      const income = cur.totalIncome;
+      const usedPct = income > 0 ? Math.max(0, Math.min(100, Math.round(((cur.totalExpense + cur.totalSavings) / income) * 100))) : 0;
+      const remainPct = income > 0 ? Math.max(0, 100 - usedPct) : 0;
+      const isRunning = cur.period.endDate === 'Sekarang';
+      const elapsed = range.days.filter((d) => d <= TODAY_ISO).length;
+      const elapsedPct = isRunning ? Math.round((elapsed / Math.max(1, range.days.length)) * 100) : 100;
+
+      document.getElementById('heroRange').textContent = isRunning
+        ? 'Sisa dana periode ini, ' + fmtPeriodRange(cur.period)
+        : 'Sisa dana, ' + fmtPeriodRange(cur.period);
+      document.getElementById('heroUsedPct').textContent = 'Terpakai ' + usedPct + '%';
+      document.getElementById('heroRemainPct').textContent = isRunning
+        ? 'Hari ke-' + elapsed + ' dari ' + range.days.length
+        : range.days.length + ' hari';
+      document.getElementById('heroIncome').textContent = fmtRp(cur.totalIncome, true);
+      document.getElementById('heroExpense').textContent = fmtRp(cur.totalExpense, true);
+      document.getElementById('heroSavings').textContent = fmtRp(cur.totalSavings, true);
+
+      // Ahead when the share of money used is not bigger than the share of time gone
+      const hero = document.getElementById('hero');
+      hero.classList.toggle('ahead', income > 0 && usedPct <= elapsedPct);
+      hero.classList.toggle('behind', income > 0 && usedPct > elapsedPct);
+      const daysLeft = isRunning ? Math.max(0, range.days.length - elapsed) : 0;
+      const perDay = daysLeft > 0 ? Math.max(0, cur.remaining) / daysLeft : 0;
+      document.getElementById('heroCap').innerHTML = income <= 0
+        ? 'Belum ada pemasukan tercatat di periode ini.'
+        : (isRunning && daysLeft > 0
+          ? 'Aman dipakai <b class="num">' + fmtRp(perDay) + '</b> per hari untuk ' + daysLeft + ' hari lagi. '
+          : 'Periode ini sudah selesai. ') +
+          '<span class="status-word ' + (usedPct <= elapsedPct ? 'st-ok' : 'st-over') + '">' +
+          (usedPct <= elapsedPct ? 'Lebih hemat dari laju waktu.' : 'Lebih cepat dari laju waktu.') + '</span>';
+
+      const line = document.getElementById('heroLine');
+      line.classList.toggle('over', cur.remaining < 0);
+      setHtml(line, '<b id="heroMeter" style="width:' + usedPct + '%;"></b><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>' +
+        (isRunning ? '<em style="left:' + elapsedPct + '%"></em>' : ''));
+
+      if (heroShown && heroShown.key === key && !forceRender) return;
+      const balance = document.getElementById('heroBalance');
+      balance.innerHTML = '<small>Rp</small>' + (cur.remaining < 0 ? '<span class="minus">-</span>' : '') +
+        odoHtml(Math.abs(cur.remaining)) + '<span class="sr-only">' + fmtRp(cur.remaining) + '</span>';
+      const from = heroShown && heroShown.key !== key ? Math.abs(heroShown.value) : (heroShown ? Math.abs(cur.remaining) : null);
+      rollOdo(balance, from);
+      heroShown = { key: key, value: cur.remaining };
+
+      renderRuas(range, daySpend, safeDay, isRunning);
+    }
+
+    // Ruas harian: one hairline per day, height = spend; scrub or hover to read a day
+    function renderRuas(range, daySpend, safeDay, isRunning) {
+      const el = document.getElementById('ruas');
+      const cap = document.getElementById('ruasCap');
+      const past = range.days.filter((d) => d <= TODAY_ISO);
+      const max = Math.max(1, ...past.map((d) => daySpend[d] || 0));
+      el.innerHTML = range.days.map((d) => {
+        const future = d > TODAY_ISO;
+        const v = daySpend[d] || 0;
+        const h = future ? 2 : Math.max(3, Math.round((v / max) * 60));
+        const cls = (future ? 'future' : '') + (d === TODAY_ISO ? ' today' : '') + (!future && safeDay > 0 && v > safeDay ? ' over' : '');
+        return '<span class="' + cls + '" data-d="' + d + '"><b data-h="' + h + '" style="height:2px"></b></span>';
+      }).join('');
+      el.setAttribute('aria-label', 'Pengeluaran per hari, ' + range.days.length + ' hari, tertinggi ' + fmtRp(max));
+      const total = past.reduce((s, d) => s + (daySpend[d] || 0), 0);
+      const rest = '<span>' + dayLabel(range.days[0]) + '</span><span>Rata-rata <b class="num">' + fmtRp(past.length ? total / past.length : 0) + '</b> per hari</span><span>' + dayLabel(range.days[range.days.length - 1]) + '</span>';
+      cap.innerHTML = rest;
+      const bars = Array.prototype.slice.call(el.querySelectorAll('b'));
+      requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach((b, i) => {
+        b.style.transitionDelay = REDUCED ? '0ms' : Math.min(i * 18, 700) + 'ms';
+        b.style.height = b.dataset.h + 'px';
+      })));
+      const spans = Array.prototype.slice.call(el.children);
+      const pick = (e) => {
+        const r = el.getBoundingClientRect();
+        const i = Math.max(0, Math.min(range.days.length - 1, Math.floor(((e.clientX - r.left) / r.width) * range.days.length)));
+        const d = range.days[i];
+        spans.forEach((s, k) => s.classList.toggle('pick', k === i));
+        cap.innerHTML = '<span>' + dayLabel(d, true) + '</span>' + (d > TODAY_ISO
+          ? '<span>belum lewat</span>'
+          : '<span>Keluar <b class="num' + (hideNumbers ? ' pv-blur' : '') + '">' + fmtRp(daySpend[d] || 0) + '</b>' +
+            (safeDay > 0 && (daySpend[d] || 0) > safeDay ? ' <span class="st-over">lewat batas aman</span>' : '') + '</span>');
+      };
+      const clear = () => { spans.forEach((s) => s.classList.remove('pick')); cap.innerHTML = rest; applyPrivacyBlur(); };
+      el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); pick(e); };
+      el.onpointermove = (e) => { if (e.pointerType === 'mouse' || e.buttons) pick(e); };
+      el.onpointerup = (e) => { if (e.pointerType !== 'mouse') setTimeout(clear, 1400); };
+      el.onpointerleave = clear;
+    }
+
+    // ---------- Bubble calendar ----------
+    let calSel = '';
+    let calCtx = null;
+    function renderCalendar() {
+      if (!calCtx) return;
+      const range = calCtx.range, daySpend = calCtx.daySpend, safeDay = calCtx.safeDay, txByDay = calCtx.txByDay, catMap = calCtx.catMap;
+      const days = range.days;
+      const max = Math.max(1, ...days.map((d) => daySpend[d] || 0));
+      const lead = (dateOf(days[0]).getDay() + 6) % 7;
+      const cells = Array(lead).fill(null).concat(days);
+      while (cells.length % 7) cells.push(null);
+      document.getElementById('calRange').textContent = dayLabel(range.start) + ' sampai ' + dayLabel(range.end);
+
+      let html = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map((w) => '<div class="wh" aria-hidden="true">' + w + '</div>').join('') + '<div class="wh" aria-hidden="true">Minggu</div>';
+      for (let w = 0; w < cells.length / 7; w += 1) {
+        const week = cells.slice(w * 7, w * 7 + 7);
+        let weekTotal = 0;
+        week.forEach((d, idx) => {
+          if (!d) { html += '<span class="cell out-range" aria-hidden="true"></span>'; return; }
+          const future = d > TODAY_ISO;
+          const v = daySpend[d] || 0;
+          weekTotal += v;
+          const over = !future && safeDay > 0 && v > safeDay;
+          const size = !v || future ? 0 : Math.round(12 + (v / max) * 34);
+          const op = over ? 0.5 : (0.12 + (v / max) * 0.22).toFixed(2);
+          const sel = d === calSel;
+          html += '<button type="button" class="cell' + (sel ? ' sel' : '') + (over ? ' over' : '') + (d === TODAY_ISO ? ' today' : '') + '" data-day="' + d + '"' +
+            (future ? ' disabled' : '') + ' aria-pressed="' + sel + '" aria-label="' + dayLabel(d, true) + (future ? '' : ', keluar ' + fmtRp(v)) + (over ? ', lewat batas aman' : '') + '">' +
+            (size ? '<span class="bub" style="--s:' + size + 'px;--o:' + op + ';--i:' + (w * 7 + idx) + '"></span>' : '') +
+            '<span class="dn">' + Number(d.slice(8)) + '</span>' +
+            (over ? '<span class="grain-sep cal-grain"></span>' : '') +
+          '</button>';
+        });
+        html += '<span class="wk num">' + (weekTotal ? fmtRp(weekTotal, true) : '') + '</span>';
+        if (calSel && week.indexOf(calSel) !== -1) {
+          const items = (txByDay[calSel] || []).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+          html += '<div class="drawer" id="calDrawer"><div class="drawer-in">' +
+            '<div class="drawer-head"><div><div class="k">' + dayLabel(calSel, true) + '</div><div class="drawer-big num">' + fmtRp(daySpend[calSel] || 0) + '</div></div>' +
+            '<button type="button" class="textbtn" data-close-day>Tutup</button></div>' +
+            (items.length === 0
+              ? '<p class="sub" style="padding:6px 0 14px;">Tidak ada transaksi di hari ini.</p>'
+              : '<div class="rows">' + items.map((t) => {
+                  const cat = catMap[t.categoryId];
+                  const name = t.type === 'saving' ? 'Tabungan' : (cat ? cat.name : (t.type === 'income' ? 'Pemasukan' : 'Lainnya'));
+                  return '<div class="r" data-cat="' + escapeHtml(t.categoryId) + '"><span class="dot" style="background:' + catColor(cat) + '"></span>' +
+                    '<div class="t"><b>' + escapeHtml(name) + '</b><span>' + escapeHtml(t.note || '-') + '</span></div>' +
+                    '<div class="n' + (t.type === 'expense' ? '' : ' st-ok') + '">' + (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) + '</div></div>';
+                }).join('') + '</div>') +
+            '</div></div>';
+        }
+      }
+      const el = document.getElementById('calendar');
+      setHtml(el, html);
+      const drawer = document.getElementById('calDrawer');
+      if (drawer) requestAnimationFrame(() => requestAnimationFrame(() => drawer.classList.add('open')));
     }
 
     function renderPeriodView(payload) {
       const select = document.getElementById('periodSelect');
-      select.innerHTML = '';
-      computedPeriods.slice().reverse().forEach((p) => {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.label;
-        select.appendChild(opt);
-      });
+      const optsHtml = computedPeriods.slice().reverse().map((p) =>
+        '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(fmtPeriodRange(p) + (p.endDate === 'Sekarang' ? ' (berjalan)' : '')) + '</option>'
+      ).join('');
+      setHtml(select, optsHtml);
       if (!selectedPeriodId || !computedPeriods.some((p) => p.id === selectedPeriodId)) {
         selectedPeriodId = computedPeriods[computedPeriods.length - 1].id;
       }
@@ -1270,158 +1383,152 @@
 
       const summaries = computedPeriods.map((p) => summarizePeriod(p, payload));
       const idx = summaries.findIndex((s) => s.period.id === selectedPeriodId);
-      const cur = summaries[idx >= 0 ? idx : summaries.length - 1];
-      const prev = idx > 0 ? summaries[idx - 1] : null;
+      const curIdx = idx >= 0 ? idx : summaries.length - 1;
+      const cur = summaries[curIdx];
+      const prev = curIdx > 0 ? summaries[curIdx - 1] : null;
+      document.getElementById('prevPeriodBtn').disabled = curIdx <= 0;
+      document.getElementById('nextPeriodBtn').disabled = curIdx >= summaries.length - 1;
 
-      const remainPct = cur.totalIncome > 0 ? Math.max(0, Math.min(100, Math.round((cur.remaining / cur.totalIncome) * 100))) : 0;
-      const usedPct = cur.totalIncome > 0 ? Math.min(100, Math.max(0, 100 - remainPct)) : 0;
-      const slabWidth = Math.max(62, Math.min(86, remainPct || 70));
+      const catMap = {};
+      (payload.categories || []).forEach((c) => { catMap[c.id] = c; });
+      const range = periodRange(cur.period);
+      const daySpend = {};
+      const txByDay = {};
+      cur.period.transactions.forEach((t) => {
+        (txByDay[t.date] = txByDay[t.date] || []).push(t);
+        if (t.type === 'expense') daySpend[t.date] = (daySpend[t.date] || 0) + t.amount;
+      });
+      // Safe daily spend: income minus the savings target, spread over the period
+      const safeDay = cur.totalIncome > 0 ? Math.max(0, cur.totalIncome - cur.targetAmount) / Math.max(1, range.days.length) : 0;
 
-      document.getElementById('heroSlab').style.width = slabWidth + '%';
-      document.getElementById('heroRange').textContent = 'Sisa Dana · ' + cur.period.label;
-      document.getElementById('heroRemainPct').textContent = remainPct + '% sisa';
-      document.getElementById('heroUsedPct').textContent = '-' + usedPct + '% pakai';
-      document.getElementById('heroBalance').textContent = fmtRp(cur.remaining);
-      document.getElementById('heroIncome').textContent = fmtRp(cur.totalIncome, true);
-      document.getElementById('heroExpense').textContent = fmtRp(cur.totalExpense, true);
-      document.getElementById('heroSavings').textContent = fmtRp(cur.totalSavings, true);
+      renderHero(cur, range, daySpend, safeDay);
 
-      // Arus Uang Matte Slabs
+      // Cash flow
       const maxFlow = Math.max(cur.totalIncome, cur.totalExpense, 1);
-      const inH = Math.max(30, Math.round((cur.totalIncome / maxFlow) * 100));
-      const outH = Math.max(cur.totalExpense > 0 ? 30 : 12, Math.round((cur.totalExpense / maxFlow) * 100));
+      const inH = Math.max(6, Math.round((cur.totalIncome / maxFlow) * 100));
+      const outH = Math.max(cur.totalExpense > 0 ? 6 : 1, Math.round((cur.totalExpense / maxFlow) * 100));
       const expRatio = cur.totalIncome > 0 ? Math.round((cur.totalExpense / cur.totalIncome) * 100) : 0;
-      document.getElementById('flowSubtitle').textContent = expRatio + '% dari pemasukan terpakai';
-      document.getElementById('savingsRatePill').textContent = 'Tabungan ' + cur.savingsRate.toFixed(0) + '%';
-      document.getElementById('cashflowSlabs').innerHTML =
-        '<div class="flow-slab" style="height:' + inH + '%;background:#82ABFA;color:#091124;">' +
-          '<div class="num" style="font-size:15px;font-weight:700;">' + fmtRp(cur.totalIncome, true) + '</div>' +
-          '<div style="font-size:11px;font-weight:600;opacity:0.8;">masuk</div>' +
-        '</div>' +
-        '<div class="flow-slab" style="height:' + outH + '%;background:#2355B8;color:#FFFFFF;">' +
-          '<div class="num" style="font-size:15px;font-weight:700;">' + fmtRp(cur.totalExpense, true) + '</div>' +
-          '<div style="font-size:11px;font-weight:600;opacity:0.85;">keluar</div>' +
-        '</div>';
+      document.getElementById('flowSubtitle').textContent = cur.totalIncome > 0
+        ? expRatio + '% dari pemasukan sudah keluar'
+        : 'Belum ada pemasukan di periode ini';
+      const rateEl = document.getElementById('savingsRatePill');
+      rateEl.textContent = 'Tabungan ' + cur.savingsRate.toFixed(1).replace('.', ',').replace(/,0$/, '') + '% dari target ' + cur.targetPct + '%';
+      rateEl.className = 'pill ' + (cur.totalIncome > 0 && cur.savingsRate < cur.targetPct ? 'badge-warn' : 'badge-safe');
+      setHtml(document.getElementById('cashflowSlabs'),
+        '<div class="in"><span class="k">Masuk</span><span class="num">' + fmtRp(cur.totalIncome, true) + '</span><div class="bar" style="height:' + inH + '%;margin-top:8px;"></div></div>' +
+        '<div class="out"><span class="k">Keluar</span><span class="num">' + fmtRp(cur.totalExpense, true) + '</span><div class="bar" style="height:' + outH + '%;margin-top:8px;"></div></div>');
 
-      // Kategori Teratas Treemap
+      // Where the money went: stacked bar + legend rows (hover to highlight page-wide)
       const spentCats = cur.categories.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
+      const totE = Math.max(1, cur.totalExpense);
       if (spentCats.length === 0) {
-        document.getElementById('topCatSubtitle').textContent = 'Belum ada pengeluaran';
-        document.getElementById('topCatAmount').textContent = 'Rp0';
-        document.getElementById('treemapWrap').innerHTML = '<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:12px;">Belum ada pengeluaran di periode ini.</div>';
+        document.getElementById('topCatSubtitle').textContent = 'Belum ada pengeluaran di periode ini.';
+        document.getElementById('topCatAmount').textContent = '';
+        setHtml(document.getElementById('catStack'), '');
+        setHtml(document.getElementById('treemapWrap'), '');
       } else {
-        const totE = Math.max(1, cur.totalExpense);
         const top1 = spentCats[0];
-        const top2 = spentCats[1] || null;
-        const rest = spentCats.slice(2, 5);
-        const p1 = Math.round((top1.spent / totE) * 100);
-        document.getElementById('topCatSubtitle').textContent = top1.cat.name + ' · ' + p1 + '% dari pengeluaran';
-        document.getElementById('topCatAmount').textContent = fmtRp(top1.spent, true);
-
-        let leftCol =
-          '<div class="tm-tile" style="flex:1.5;background:' + TREEMAP_PALETTE[0].bg + ';color:' + TREEMAP_PALETTE[0].fg + ';">' +
-            '<div style="font-size:13px;font-weight:700;">' + escapeHtml(top1.cat.name) + '</div>' +
-            '<div class="num" style="font-size:18px;font-weight:700;">' + p1 + '%</div>' +
-          '</div>';
-        if (top2) {
-          const p2 = Math.max(1, Math.round((top2.spent / totE) * 100));
-          leftCol +=
-            '<div class="tm-tile" style="flex:1;background:' + TREEMAP_PALETTE[1].bg + ';color:' + TREEMAP_PALETTE[1].fg + ';">' +
-              '<div style="font-size:12px;font-weight:700;">' + escapeHtml(top2.cat.name) + '</div>' +
-              '<div class="num" style="font-size:14px;font-weight:700;">' + p2 + '%</div>' +
-            '</div>';
-        }
-        const rightCol = rest.map((it, i) => {
-          const pct = Math.max(1, Math.round((it.spent / totE) * 100));
-          const pal = TREEMAP_PALETTE[Math.min(i + 2, TREEMAP_PALETTE.length - 1)];
-          return '<div class="tm-tile" style="flex:1;background:' + pal.bg + ';color:' + pal.fg + ';">' +
-            '<div style="font-size:11px;font-weight:600;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(it.cat.name) + '</div>' +
-            '<div class="num" style="font-size:13px;font-weight:700;">' + pct + '%</div>' +
-          '</div>';
-        }).join('');
-
-        document.getElementById('treemapWrap').innerHTML =
-          '<div class="tm-col">' + leftCol + '</div>' +
-          (rightCol ? '<div class="tm-col">' + rightCol + '</div>' : '');
+        document.getElementById('topCatSubtitle').textContent = top1.cat.name + ' paling besar, ' + Math.round((top1.spent / totE) * 100) + '% dari pengeluaran. Arahkan kursor ke kategori untuk menyorotnya.';
+        document.getElementById('topCatAmount').textContent = fmtRp(cur.totalExpense, true) + ' keluar';
+        setHtml(document.getElementById('catStack'), spentCats.map((c) =>
+          '<span data-cat="' + escapeHtml(c.cat.id) + '" data-hl="' + escapeHtml(c.cat.id) + '" style="flex:' + c.spent + ';--c:' + catColor(c.cat) + ';" title="' + escapeHtml(c.cat.name) + '"></span>'
+        ).join(''));
+        setHtml(document.getElementById('treemapWrap'), spentCats.slice(0, 6).map((c) =>
+          '<div class="r" data-cat="' + escapeHtml(c.cat.id) + '" data-hl="' + escapeHtml(c.cat.id) + '" tabindex="0">' +
+            '<span class="dot" style="background:' + catColor(c.cat) + '"></span>' +
+            '<div class="t"><b>' + escapeHtml(c.cat.name) + '</b></div>' +
+            '<div class="n">' + fmtRp(c.spent) + '<small>' + Math.max(1, Math.round((c.spent / totE) * 100)) + '%</small></div>' +
+          '</div>'
+        ).join('') + (spentCats.length > 6
+          ? '<div class="r"><span class="dot" style="background:var(--line-2)"></span><div class="t"><b>' + (spentCats.length - 6) + ' kategori lain</b></div><div class="n">' + fmtRp(spentCats.slice(6).reduce((s, c) => s + c.spent, 0)) + '</div></div>'
+          : ''));
       }
 
-      // Period comparison bars
-      const recent = summaries.slice(-5);
+      // Calendar
+      if (!calCtx || calCtx.periodId !== cur.period.id) calSel = '';
+      calCtx = { periodId: cur.period.id, range: range, daySpend: daySpend, safeDay: safeDay, txByDay: txByDay, catMap: catMap };
+      renderCalendar();
+
+      // Period comparison (rows select that period)
+      const recent = summaries.slice(-5).reverse();
       const maxExp = Math.max(1, ...recent.map((s) => s.totalExpense));
-      document.getElementById('compareSubtitle').textContent = prev
-        ? 'Perbandingan total pengeluaran 5 periode gajian terakhir.'
-        : 'Baru ada 1 periode gajian yang tercatat.';
-      document.getElementById('periodBars').innerHTML = recent.map((s) => {
-        const w = Math.max(4, Math.round((s.totalExpense / maxExp) * 100));
+      document.getElementById('compareSubtitle').textContent = summaries.length > 1 ? 'pengeluaran, ' + recent.length + ' periode terakhir' : 'baru 1 periode';
+      setHtml(document.getElementById('periodBars'), recent.map((s) => {
+        const w = Math.max(1, Math.round((s.totalExpense / maxExp) * 100));
         const active = s.period.id === cur.period.id;
-        return '<div>' +
-          '<div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;">' +
-            '<span style="font-weight:' + (active ? '700' : '500') + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(s.period.label) + '</span>' +
-            '<span class="num" style="font-weight:700;flex-shrink:0;">' + fmtRp(s.totalExpense) + '</span>' +
-          '</div>' +
-          '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%;background:' + (active ? '#DE5B95' : '#4A4A55') + ';"></div></div>' +
-        '</div>';
-      }).join('');
+        return '<button type="button" class="r stacked" data-period="' + escapeHtml(s.period.id) + '" aria-current="' + active + '">' +
+          '<span class="dot" style="background:' + (active ? 'var(--accent)' : 'var(--line-2)') + '"></span>' +
+          '<div class="t"><b style="font-weight:' + (active ? 600 : 500) + ';">' + escapeHtml(fmtPeriodRange(s.period)) + '</b></div>' +
+          '<div class="n">' + fmtRp(s.totalExpense) + '</div>' +
+          '<div class="line slim"><b style="width:' + w + '%;' + (active ? 'background:var(--accent);' : '') + '"></b></div>' +
+        '</button>';
+      }).join(''));
 
       // Category budgets
       document.getElementById('catSummaryCount').textContent = cur.categories.length + ' kategori';
-      document.getElementById('categoryList').innerHTML = cur.categories.map((item) => {
-        const cls = item.status === 'Melebihi' ? 'badge-danger'
-          : item.status === 'Hampir habis' ? 'badge-warn'
-          : item.status === 'Aman' ? 'badge-safe' : 'badge-neutral';
-        const pct = item.limit && item.limit > 0 ? Math.min(100, Math.round((item.spent / item.limit) * 100)) : 0;
-        const limitText = item.limit !== null ? ' / ' + fmtRp(item.limit) : ' (Bebas)';
-        return '<div>' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '<strong style="font-size:13px;">' + escapeHtml(item.cat.name) + '</strong>' +
-            '<span class="pill ' + cls + '">' + item.status + '</span>' +
-          '</div>' +
-          '<div class="num" style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' +
-            fmtRp(item.spent) + limitText +
-          '</div>' +
-          (item.limit !== null
-            ? '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + (item.status === 'Melebihi' ? '#FB7185' : item.cat.color) + ';"></div></div>'
-            : '') +
-        '</div>';
-      }).join('');
+      setHtml(document.getElementById('categoryList'), cur.categories.length === 0
+        ? '<p class="sub" style="padding:14px 0;">Belum ada kategori pengeluaran.</p>'
+        : cur.categories.map((item) => {
+          const st = item.status === 'Melebihi' ? 'st-over' : item.status === 'Hampir habis' ? 'st-warn' : item.status === 'Aman' ? 'st-ok' : '';
+          const pct = item.limit && item.limit > 0 ? Math.min(100, Math.round((item.spent / item.limit) * 100)) : 0;
+          return '<div class="r stacked" data-cat="' + escapeHtml(item.cat.id) + '">' +
+            '<span class="dot" style="background:' + catColor(item.cat) + '"></span>' +
+            '<div class="t"><b>' + escapeHtml(item.cat.name) + '</b><span class="' + st + '">' + item.status + '</span></div>' +
+            '<div class="n">' + fmtRp(item.spent) + '<small>' + (item.limit !== null ? 'dari ' + fmtRp(item.limit) : 'tanpa batas') + '</small></div>' +
+            (item.limit !== null
+              ? '<div class="line slim' + (item.status === 'Melebihi' ? ' over' : '') + '"><b style="width:' + pct + '%;"></b><i style="left:80%"></i></div>'
+              : '') +
+          '</div>';
+        }).join(''));
 
-      // Audit recommendations
+      // Audit tickets
       const recs = [];
       cur.categories.filter((c) => c.status === 'Melebihi').forEach((c) => {
         recs.push({
+          tone: 'badge-danger', label: 'Lewat batas',
           title: 'Pos ' + c.cat.name + ' melebihi batas',
           body: 'Terpakai ' + fmtRp(c.spent) + ' dari batas ' + fmtRp(c.limit) + '. Kurangi pengeluaran di kategori ini pada periode berikutnya.',
+          figure: '+' + fmtRp(c.spent - c.limit),
         });
       });
       if (prev && prev.totalExpense > 0) {
         const diffPct = Math.round(((cur.totalExpense - prev.totalExpense) / prev.totalExpense) * 100);
         if (diffPct >= 15) {
           recs.push({
+            tone: 'badge-warn', label: 'Naik',
             title: 'Total pengeluaran naik ' + diffPct + '% dibanding periode lalu',
-            body: 'Periode ini ' + fmtRp(cur.totalExpense) + ' dibanding ' + fmtRp(prev.totalExpense) + ' pada periode sebelumnya.',
+            body: 'Periode ini ' + fmtRp(cur.totalExpense) + ', periode sebelumnya ' + fmtRp(prev.totalExpense) + '.',
+            figure: '+' + diffPct + '%',
           });
         }
       }
       if (cur.totalIncome > 0 && cur.savingsRate < cur.targetPct) {
         recs.push({
+          tone: 'badge-warn', label: 'Tabungan',
           title: 'Tabungan masih di bawah target ' + cur.targetPct + '%',
           body: 'Baru tersimpan ' + cur.savingsRate.toFixed(1).replace('.', ',') + '% (' + fmtRp(cur.totalSavings) + '). Kurang ' + fmtRp(Math.max(0, cur.targetAmount - cur.totalSavings)) + ' untuk memenuhi target.',
+          figure: fmtRp(Math.max(0, cur.targetAmount - cur.totalSavings)),
         });
       }
       if (recs.length === 0) {
         recs.push({
-          title: 'Kondisi keuangan periode ini terjaga baik',
-          body: 'Seluruh pos anggaran berbatas masih aman dan arus kas dalam kendali.',
+          tone: 'badge-safe', label: 'Aman', good: true,
+          title: 'Keuangan periode ini terjaga',
+          body: 'Semua pos yang punya batas masih aman dan arus kas terkendali.',
+          figure: '',
         });
       }
-      document.getElementById('recList').innerHTML = recs.map((r) =>
-        '<div class="rec-item">' +
-          '<div style="font-weight:700;font-size:13px;">' + escapeHtml(r.title) + '</div>' +
-          '<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">' + escapeHtml(r.body) + '</div>' +
-        '</div>'
-      ).join('');
+      setHtml(document.getElementById('recList'), recs.map((r, i) =>
+        '<article class="ticket' + (r.good ? ' good' : '') + '">' +
+          '<span class="pill ' + r.tone + '">' + r.label + '</span>' +
+          '<h3 style="margin-top:8px;">' + escapeHtml(r.title) + '</h3>' +
+          '<p>' + escapeHtml(r.body) + '</p>' +
+          '<div class="tear"></div>' +
+          '<div class="foot"><span>Catatan ' + (i + 1) + ' dari ' + recs.length + '</span><span class="num" style="font-size:16px;color:var(--text);">' + escapeHtml(r.figure) + '</span></div>' +
+        '</article>'
+      ).join(''));
 
-      // Savings Goals
+      // Savings goals: twenty grains, one per 5%
       const goals = (payload.savingsGoals || []).filter((g) => !g.deletedAt);
       const allSavByGoal = {};
       (payload.transactions || []).forEach((t) => {
@@ -1429,19 +1536,20 @@
           allSavByGoal[t.goalId] = (allSavByGoal[t.goalId] || 0) + t.amount;
         }
       });
-      document.getElementById('goalList').innerHTML = goals.length === 0
-        ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada target tabungan dibuat.</div>'
+      setHtml(document.getElementById('goalList'), goals.length === 0
+        ? '<p class="sub" style="padding:14px 0;">Belum ada target tabungan.</p>'
         : goals.map((g) => {
             const total = Number(g.initialSaved || 0) + (allSavByGoal[g.id] || 0);
             const pct = g.targetAmount > 0 ? Math.min(100, Math.round((total / g.targetAmount) * 100)) : 0;
-            return '<div>' +
-              '<div style="display:flex;justify-content:space-between;font-size:12px;">' +
-                '<strong>' + escapeHtml(g.name) + '</strong>' +
-                '<span class="num">' + fmtRp(total) + ' (' + pct + '%)</span>' +
-              '</div>' +
-              '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + escapeHtml(g.color || '#157A4C') + ';"></div></div>' +
+            const on = Math.floor(pct / 5);
+            let grains = '';
+            for (let i = 0; i < 20; i += 1) grains += '<i class="' + (i < on ? 'on' : '') + '" style="--i:' + i + '"></i>';
+            return '<div class="r stacked">' +
+              '<div class="t"><b>' + escapeHtml(g.name) + '</b><span>' + pct + '% dari ' + fmtRp(g.targetAmount) + '</span></div>' +
+              '<div class="n">' + fmtRp(total) + '</div>' +
+              '<div style="flex-basis:100%;"><div class="grains" role="img" aria-label="' + pct + ' persen terkumpul">' + grains + '</div></div>' +
             '</div>';
-          }).join('');
+          }).join(''));
 
       renderTxTable(cur, payload);
     }
@@ -1460,37 +1568,28 @@
       document.getElementById('mKpiHighAmt').textContent = ov.highMonth ? fmtRp(ov.highMonth.expense) : '-';
       document.getElementById('mKpiSaveRate').textContent = ov.avgSaveRate.toFixed(1).replace('.', ',') + '%';
       document.getElementById('mKpiFrugal').textContent = ov.frugalMonth
-        ? 'Terhemat: ' + ov.frugalMonth.shortLabel + ' (' + fmtRp(ov.frugalMonth.expense, true) + ')'
+        ? 'Terhemat: ' + ov.frugalMonth.fullLabel + ' (' + fmtRp(ov.frugalMonth.expense, true) + ')'
         : 'Total ditabung: ' + fmtRp(ov.totalSavings, true);
 
       if (!selectedMonthKey || !ov.months.some((m) => m.monthKey === selectedMonthKey)) {
         selectedMonthKey = ov.activeMonths[0] ? ov.activeMonths[0].monthKey : ov.months[0].monthKey;
       }
 
-      // The bar chart shows the latest 12 periods, one column each
+      // The latest 12 periods, one hairline each
       const chartMonths = ov.months.slice(-12);
       const chartEl = document.getElementById('monthBarChart');
       chartEl.style.gridTemplateColumns = 'repeat(' + chartMonths.length + ', minmax(0, 1fr))';
       const maxBar = Math.max(1, ...chartMonths.map((m) => m.expense));
-      chartEl.innerHTML = chartMonths.map((m) => {
+      setHtml(chartEl, chartMonths.map((m) => {
         const sel = m.monthKey === selectedMonthKey;
-        const h = m.expense > 0 ? Math.max(10, Math.round((m.expense / maxBar) * 100)) : 4;
-        const color = sel ? '#DE5B95' : (m.expense > 0 ? '#52525E' : 'var(--bg-surface-2)');
-        return '<button type="button" class="month-bar-btn" data-mk="' + m.monthKey + '">' +
-          '<span class="num" style="font-size:10px;color:' + (sel ? 'var(--text-primary)' : 'var(--text-muted)') + ';font-weight:' + (sel ? '700' : '500') + ';">' +
-            (m.expense > 0 ? fmtRp(m.expense, true).replace('Rp', '') : '') +
-          '</span>' +
+        const h = m.expense > 0 ? Math.max(4, Math.round((m.expense / maxBar) * 100)) : 1;
+        const color = sel ? 'var(--accent)' : (m.expense > 0 ? 'var(--text-2)' : 'var(--line-2)');
+        return '<button type="button" class="month-bar-btn" data-mk="' + escapeHtml(m.monthKey) + '" aria-pressed="' + sel + '" aria-label="' + escapeHtml(m.fullLabel + ', keluar ' + fmtRp(m.expense)) + '">' +
+          '<span class="num" style="color:' + (sel ? 'var(--text)' : 'var(--muted)') + ';">' + (m.expense > 0 ? fmtRp(m.expense, true).replace('Rp', '') : '') + '</span>' +
           '<div class="month-bar-track"><div class="month-bar-fill" style="height:' + h + '%;background:' + color + ';"></div></div>' +
-          '<span style="font-size:11px;font-weight:' + (sel ? '700' : '600') + ';color:' + (sel ? 'var(--text-primary)' : 'var(--text-muted)') + ';">' + m.shortLabel + '</span>' +
+          '<span style="font-size:11.5px;color:' + (sel ? 'var(--text)' : 'var(--muted)') + ';">' + m.shortLabel + '</span>' +
         '</button>';
-      }).join('');
-
-      document.querySelectorAll('#monthBarChart [data-mk]').forEach((btn) => {
-        btn.addEventListener('click', function () {
-          selectedMonthKey = this.getAttribute('data-mk');
-          renderMonthlyView(payload);
-        });
-      });
+      }).join(''));
 
       const activeM = ov.months.find((m) => m.monthKey === selectedMonthKey) || ov.activeMonths[0];
       if (activeM) {
@@ -1501,67 +1600,52 @@
           momEl.textContent = 'Periode awal';
         } else if (activeM.momDelta <= 0) {
           momEl.className = 'pill badge-safe';
-          momEl.textContent = '↓ ' + Math.abs(Math.round(activeM.momDelta)) + '% vs periode lalu';
+          momEl.textContent = 'Turun ' + Math.abs(Math.round(activeM.momDelta)) + '% dari periode lalu';
         } else {
           momEl.className = 'pill badge-danger';
-          momEl.textContent = '↑ ' + Math.round(activeM.momDelta) + '% vs periode lalu';
+          momEl.textContent = 'Naik ' + Math.round(activeM.momDelta) + '% dari periode lalu';
         }
         document.getElementById('mDetailIn').textContent = fmtRp(activeM.income, true);
         document.getElementById('mDetailOut').textContent = fmtRp(activeM.expense, true);
         document.getElementById('mDetailSav').textContent = fmtRp(activeM.savings, true);
         document.getElementById('mDetailVerdict').textContent = activeM.verdict;
-        document.getElementById('mDetailCats').innerHTML = activeM.topCats.length === 0
-          ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada pengeluaran di periode ini.</div>'
-          : activeM.topCats.slice(0, 5).map((c) =>
-              '<div>' +
-                '<div style="display:flex;justify-content:space-between;font-size:12.5px;">' +
-                  '<strong>' + escapeHtml(c.name) + '</strong>' +
-                  '<span class="num">' + fmtRp(c.amount) + ' (' + c.pct + '%)</span>' +
-                '</div>' +
-                '<div class="bar-track"><div class="bar-fill" style="width:' + Math.max(4, c.pct) + '%;background:' + escapeHtml(c.color) + ';"></div></div>' +
+        setHtml(document.getElementById('mDetailCats'), activeM.topCats.length === 0
+          ? '<p class="sub" style="padding:14px 0;">Belum ada pengeluaran di periode ini.</p>'
+          : activeM.topCats.slice(0, 5).map((c, i) =>
+              '<div class="r stacked">' +
+                '<span class="dot" style="background:' + catColor(c) + '"></span>' +
+                '<div class="t"><b>' + escapeHtml(c.name) + '</b></div>' +
+                '<div class="n">' + fmtRp(c.amount) + '<small>' + c.pct + '%</small></div>' +
+                '<div class="line slim"><b style="width:' + Math.max(1, c.pct) + '%;' + (i === 0 ? 'background:var(--accent);' : '') + '"></b></div>' +
               '</div>'
-            ).join('');
+            ).join(''));
       }
 
       document.getElementById('mListCount').textContent = ov.activeMonths.length + ' periode';
-      document.getElementById('mMonthList').innerHTML = ov.activeMonths.length === 0
-        ? '<div style="font-size:12px;color:var(--text-muted);">Belum ada data transaksi.</div>'
-        : ov.activeMonths.map((m) => {
-            const dom = m.topCats[0];
-            const sel = m.monthKey === selectedMonthKey;
-            const deltaHtml = m.momDelta === null
-              ? ''
-              : '<span style="font-size:11px;font-weight:700;color:' + (m.momDelta <= 0 ? 'var(--safe-fg)' : 'var(--danger-fg)') + ';">' +
-                  (m.momDelta <= 0 ? '↓' : '↑') + Math.abs(Math.round(m.momDelta)) + '%' +
-                '</span>';
-            return '<button type="button" class="month-row-btn ' + (sel ? 'selected' : '') + '" data-mk-row="' + m.monthKey + '">' +
-              '<div style="min-width:0;">' +
-                '<div style="font-family:var(--font-display);font-weight:700;font-size:14px;">' + escapeHtml(m.fullLabel) + '</div>' +
-                '<div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">' +
-                  (dom ? 'Dominan: ' + escapeHtml(dom.name) + ' (' + dom.pct + '%) · Tabungan ' + Math.round(m.saveRate) + '%' : m.txCount + ' transaksi') +
-                '</div>' +
-              '</div>' +
-              '<div style="text-align:right;flex-shrink:0;">' +
-                '<div class="num" style="font-weight:700;font-size:14px;">' + fmtRp(m.expense) + '</div>' +
-                deltaHtml +
-              '</div>' +
-            '</button>';
-          }).join('');
-
-      document.querySelectorAll('#mMonthList [data-mk-row]').forEach((btn) => {
-        btn.addEventListener('click', function () {
-          selectedMonthKey = this.getAttribute('data-mk-row');
-          renderMonthlyView(payload);
-        });
-      });
-
-      // Runs last in every render path (renderDashboard and the month click handlers)
-      applyPrivacyBlur();
+      setHtml(document.getElementById('mMonthList'), ov.activeMonths.map((m) => {
+        const dom = m.topCats[0];
+        const sel = m.monthKey === selectedMonthKey;
+        const deltaHtml = m.momDelta === null
+          ? ''
+          : '<div style="font-size:12px;font-weight:600;" class="' + (m.momDelta <= 0 ? 'st-ok' : 'st-over') + '">' +
+              (m.momDelta <= 0 ? 'turun ' : 'naik ') + Math.abs(Math.round(m.momDelta)) + '%</div>';
+        return '<button type="button" class="month-row-btn' + (sel ? ' selected' : '') + '" data-mk="' + escapeHtml(m.monthKey) + '" aria-pressed="' + sel + '">' +
+          '<div style="min-width:0;">' +
+            '<div class="month-row-title">' + escapeHtml(m.fullLabel) + '</div>' +
+            '<div class="sub" style="margin-top:2px;">' +
+              (dom ? 'Dominan ' + escapeHtml(dom.name) + ' ' + dom.pct + '%, tabungan ' + Math.round(m.saveRate) + '%' : m.txCount + ' transaksi') +
+            '</div>' +
+          '</div>' +
+          '<div style="text-align:right;flex-shrink:0;padding-right:4px;">' +
+            '<div class="num" style="font-size:16px;">' + fmtRp(m.expense) + '</div>' + deltaHtml +
+          '</div>' +
+        '</button>';
+      }).join(''));
     }
 
     function renderTxTable(cur, payload) {
       const catMap = {};
-      (payload.categories || []).forEach((c) => { catMap[c.id] = c.name; });
+      (payload.categories || []).forEach((c) => { catMap[c.id] = c; });
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
       const typeF = document.getElementById('txTypeFilter').value;
 
@@ -1573,7 +1657,7 @@
         .filter((t) => {
           if (typeF !== 'all' && t.type !== typeF) return false;
           if (!q) return true;
-          const catName = (t.type === 'saving' ? 'tabungan' : (catMap[t.categoryId] || '')).toLowerCase();
+          const catName = (t.type === 'saving' ? 'tabungan' : ((catMap[t.categoryId] && catMap[t.categoryId].name) || '')).toLowerCase();
           return (t.note || '').toLowerCase().includes(q) ||
             catName.includes(q) ||
             (labels[t.type] || '').toLowerCase().includes(q) ||
@@ -1593,8 +1677,8 @@
       const net = rows.reduce((s, t) => s + (t.type === 'expense' ? -t.amount : t.amount), 0);
       document.getElementById('txPagerInfo').textContent = rows.length === 0
         ? '0 transaksi'
-        : (startIdx + 1) + '–' + (startIdx + pageRows.length) + ' dari ' + rows.length +
-          ' transaksi · Total ' + (net < 0 ? '-' : '+') + fmtRp(Math.abs(net));
+        : (startIdx + 1) + '-' + (startIdx + pageRows.length) + ' dari ' + rows.length +
+          ' transaksi, total ' + (net < 0 ? '-' : '+') + fmtRp(Math.abs(net));
 
       const pageBtn = (label, page, opts) => {
         opts = opts || {};
@@ -1608,32 +1692,202 @@
       const windowEnd = Math.min(totalPages, windowStart + 4);
       if (windowStart > 1) {
         btns += pageBtn('1', 1);
-        if (windowStart > 2) btns += '<span>…</span>';
+        if (windowStart > 2) btns += '<span aria-hidden="true">…</span>';
       }
       for (let p = windowStart; p <= windowEnd; p += 1) {
         btns += pageBtn(String(p), p, { current: p === txPage });
       }
       if (windowEnd < totalPages) {
-        if (windowEnd < totalPages - 1) btns += '<span>…</span>';
+        if (windowEnd < totalPages - 1) btns += '<span aria-hidden="true">…</span>';
         btns += pageBtn(String(totalPages), totalPages);
       }
       btns += pageBtn('›', txPage + 1, { disabled: txPage >= totalPages, aria: 'Halaman berikutnya' });
-      document.getElementById('txPagerButtons').innerHTML = totalPages > 1 ? btns : '';
+      setHtml(document.getElementById('txPagerButtons'), totalPages > 1 ? btns : '');
 
-      document.getElementById('txTableBody').innerHTML = rows.length === 0
-        ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">Tidak ada transaksi yang cocok.</td></tr>'
-        : pageRows.map((t) =>
-            '<tr>' +
-              '<td class="num" style="white-space:nowrap;">' + escapeHtml(t.date) + '</td>' +
+      setHtml(document.getElementById('txTableBody'), rows.length === 0
+        ? '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px 0;">Tidak ada transaksi yang cocok.</td></tr>'
+        : pageRows.map((t) => {
+            const cat = catMap[t.categoryId];
+            return '<tr data-cat="' + escapeHtml(t.categoryId) + '">' +
+              '<td class="num" style="white-space:nowrap;color:var(--text-2);">' + escapeHtml(dayLabel(t.date)) + '</td>' +
               '<td>' + escapeHtml(labels[t.type] || t.type) + '</td>' +
-              '<td>' + escapeHtml(t.type === 'saving' ? 'Tabungan' : (catMap[t.categoryId] || t.categoryId)) + '</td>' +
-              '<td>' + escapeHtml(t.note || '-') + '</td>' +
-              '<td class="num" style="text-align:right;font-weight:700;white-space:nowrap;">' +
-                (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) +
-              '</td>' +
-            '</tr>'
-          ).join('');
+              '<td><span class="dot" style="background:' + catColor(cat) + ';margin-right:8px;"></span>' + escapeHtml(t.type === 'saving' ? 'Tabungan' : ((cat && cat.name) || t.categoryId)) + '</td>' +
+              '<td style="color:var(--text-2);">' + escapeHtml(t.note || '-') + '</td>' +
+              '<td class="amt-cell' + (t.type === 'expense' ? '' : ' st-ok') + '">' + (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) + '</td>' +
+            '</tr>';
+          }).join(''));
     }
+
+    // ---------- Interactions that answer input ----------
+
+    function stepPeriod(delta) {
+      if (!appData) return;
+      if (activeView === 'period') {
+        const ids = computedPeriods.map((p) => p.id);
+        const i = ids.indexOf(selectedPeriodId);
+        const next = ids[Math.max(0, Math.min(ids.length - 1, (i < 0 ? ids.length - 1 : i) + delta))];
+        if (next && next !== selectedPeriodId) {
+          selectedPeriodId = next;
+          txPage = 1;
+          renderDashboard();
+        }
+      } else {
+        const ids = computedPeriods.filter((p) => p.transactions.length > 0).map((p) => p.id);
+        const i = ids.indexOf(selectedMonthKey);
+        const next = ids[Math.max(0, Math.min(ids.length - 1, (i < 0 ? ids.length - 1 : i) + delta))];
+        if (next && next !== selectedMonthKey) {
+          selectedMonthKey = next;
+          renderDashboard();
+        }
+      }
+    }
+    document.getElementById('prevPeriodBtn').addEventListener('click', function () { stepPeriod(-1); });
+    document.getElementById('nextPeriodBtn').addEventListener('click', function () { stepPeriod(1); });
+
+    document.getElementById('calendar').addEventListener('click', function (e) {
+      if (e.target.closest('[data-close-day]')) {
+        calSel = '';
+        renderCalendar();
+        applyPrivacyBlur();
+        return;
+      }
+      const cell = e.target.closest('button[data-day]');
+      if (!cell || cell.disabled) return;
+      const d = cell.getAttribute('data-day');
+      calSel = calSel === d ? '' : d;
+      renderCalendar();
+      applyPrivacyBlur();
+      const again = document.querySelector('#calendar button[data-day="' + d + '"]');
+      if (again) again.focus();
+    });
+
+    document.getElementById('periodBars').addEventListener('click', function (e) {
+      const row = e.target.closest('[data-period]');
+      if (!row) return;
+      selectedPeriodId = row.getAttribute('data-period');
+      txPage = 1;
+      renderDashboard();
+    });
+
+    document.getElementById('monthlyView').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-mk]');
+      if (!btn) return;
+      selectedMonthKey = btn.getAttribute('data-mk');
+      renderDashboard();
+    });
+
+    // Hover or focus a category in the stack or legend: its rows light up across the page
+    (function () {
+      const view = document.getElementById('periodView');
+      let lit = '';
+      function light(id, force) {
+        if (id === lit && !force) return;
+        lit = id;
+        view.classList.toggle('hl-active', Boolean(id));
+        view.querySelectorAll('[data-cat]').forEach(function (el) {
+          el.classList.toggle('is-hl', Boolean(id) && el.getAttribute('data-cat') === id);
+        });
+      }
+      view.addEventListener('pointerover', function (e) {
+        const src = e.target.closest('[data-hl]');
+        light(src ? src.getAttribute('data-hl') : '');
+      });
+      view.addEventListener('pointerleave', function () { light(''); });
+      // Content is re-rendered on period change; drop any highlight that pointed at old rows
+      window.clearCategoryHighlight = function () { light('', true); };
+      view.addEventListener('focusin', function (e) {
+        const src = e.target.closest('[data-hl]');
+        light(src ? src.getAttribute('data-hl') : '');
+      });
+    })();
+
+    // Réka's eyes follow the pointer (only moves on input)
+    (function () {
+      const eyes = document.getElementById('rekaEyes');
+      document.addEventListener('pointermove', function (e) {
+        if (REDUCED || document.getElementById('dashView').classList.contains('hidden')) return;
+        const g = eyes.querySelector('g');
+        const r = eyes.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        const len = Math.hypot(dx, dy) || 1;
+        const reach = Math.min(1, len / 240);
+        g.style.transform = 'translate(' + ((dx / len) * 7 * reach) + 'px, ' + ((dy / len) * 6 * reach) + 'px)';
+      });
+    })();
+    function smile() {
+      const e = document.getElementById('rekaEyes');
+      e.classList.add('smile');
+      setTimeout(function () { e.classList.remove('smile'); }, 900);
+    }
+
+    function togglePrivacy() {
+      hideNumbers = !hideNumbers;
+      const btn = document.getElementById('privacyBtn');
+      btn.textContent = hideNumbers ? 'Tampilkan angka' : 'Samarkan angka';
+      btn.setAttribute('aria-pressed', String(hideNumbers));
+      forceRender = true;
+      renderDashboard();
+    }
+    document.getElementById('privacyBtn').addEventListener('click', togglePrivacy);
+
+    // Theme: a circular reveal from the button where supported, instant otherwise
+    document.getElementById('themeBtn').addEventListener('click', function (e) {
+      const btn = this;
+      const root = document.documentElement;
+      const to = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      const apply = function () {
+        root.dataset.theme = to;
+        btn.textContent = to === 'dark' ? 'Tema terang' : 'Tema gelap';
+      };
+      if (!document.startViewTransition || REDUCED) { apply(); return; }
+      const r = btn.getBoundingClientRect();
+      const x = e.clientX || (r.left + r.width / 2), y = e.clientY || (r.top + r.height / 2);
+      const rad = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      document.startViewTransition(apply).ready.then(function () {
+        root.animate(
+          { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + rad + 'px at ' + x + 'px ' + y + 'px)'] },
+          { duration: 650, easing: 'cubic-bezier(.16,1,.3,1)', pseudoElement: '::view-transition-new(root)' }
+        );
+      });
+    });
+
+    // Keyboard shortcuts and their overlay
+    const shortcutsModal = document.getElementById('shortcutsModal');
+    let shortcutsReturn = null;
+    function toggleShortcuts(open) {
+      const willOpen = open === undefined ? shortcutsModal.classList.contains('hidden') : open;
+      if (willOpen) {
+        shortcutsReturn = document.activeElement;
+        shortcutsModal.classList.remove('hidden');
+        document.getElementById('closeShortcutsBtn').focus();
+      } else {
+        shortcutsModal.classList.add('hidden');
+        if (shortcutsReturn && shortcutsReturn.focus) shortcutsReturn.focus();
+      }
+    }
+    document.getElementById('shortcutsBtn').addEventListener('click', function () { toggleShortcuts(true); });
+    document.getElementById('closeShortcutsBtn').addEventListener('click', function () { toggleShortcuts(false); });
+    shortcutsModal.addEventListener('click', function (e) { if (e.target === shortcutsModal) toggleShortcuts(false); });
+
+    document.addEventListener('keydown', function (e) {
+      if (document.getElementById('dashView').classList.contains('hidden')) return;
+      if (e.key === 'Escape' && !shortcutsModal.classList.contains('hidden')) { toggleShortcuts(false); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!document.getElementById('keysModal').classList.contains('hidden')) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return;
+      if (e.key === '?') { e.preventDefault(); toggleShortcuts(); return; }
+      if (!shortcutsModal.classList.contains('hidden')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepPeriod(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); stepPeriod(1); }
+      else if (e.key === '/') {
+        e.preventDefault();
+        if (activeView !== 'period') switchMainTab('period');
+        const s = document.getElementById('txSearch');
+        s.focus();
+        s.select();
+      } else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); togglePrivacy(); }
+    });
 
     function switchMainTab(next) {
       activeView = next;
@@ -1644,43 +1898,96 @@
       renderDashboard();
     }
 
+    // Turns google.script.run failures into advice the user can act on
+    function friendlyServerError(err) {
+      const msg = String(err && err.message ? err.message : err || '');
+      if (/permission|izin|authoriz|otorisasi/i.test(msg)) {
+        return 'Script belum diberi izin. Buka Apps Script, jalankan fungsi setupAuditKehidupan sekali dan izinkan aksesnya, lalu deploy versi baru. (' + msg + ')';
+      }
+      if (/NetworkError|network|jaringan|Failed to fetch/i.test(msg)) {
+        return 'Koneksi internet terputus. Periksa koneksi lalu coba lagi.';
+      }
+      if (/not a function|is not defined|tidak ditemukan|Script function not found/i.test(msg)) {
+        return 'Kode Apps Script belum versi terbaru. Tempel ulang Code.gs dan Dashboard.html, lalu Kelola deployment, edit, Versi baru. (' + msg + ')';
+      }
+      return msg || 'Terjadi kesalahan yang tidak diketahui.';
+    }
+
+    function showDashNotice(text) {
+      document.getElementById('dashNoticeText').textContent = text;
+      document.getElementById('dashNotice').classList.toggle('hidden', !text);
+    }
+
+    function showDashboard() {
+      document.getElementById('lockView').classList.add('hidden');
+      document.getElementById('dashView').classList.remove('hidden');
+    }
+
+    function showLockWithError(text) {
+      document.getElementById('dashView').classList.add('hidden');
+      document.getElementById('lockView').classList.remove('hidden');
+      showLockPane('unlockPane');
+      document.getElementById('lockError').textContent = text;
+      document.getElementById('keyInput').focus();
+    }
+
     // auto: the key came from the app link or this browser session, so the user sees a
-    // loading step instead of an empty key field; the form only appears if the key fails
-    function loadWithKey(key, auto) {
+    // loading step instead of an empty key field; the form only appears if the key fails.
+    // refresh: the dashboard is already open; errors show in a notice above the content.
+    function loadWithKey(key, auto, refresh) {
       const btn = document.getElementById('unlockBtn');
       const errEl = document.getElementById('lockError');
+      const refreshBtn = document.getElementById('refreshBtn');
       btn.disabled = true;
-      btn.textContent = 'Memverifikasi...';
+      btn.textContent = 'Memeriksa kunci...';
       errEl.textContent = '';
-      if (auto) {
+      if (refresh) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Memuat...';
+      } else if (auto) {
         document.getElementById('checkingText').textContent = 'Membuka dashboard...';
         showLockPane('checkingPane');
       }
 
+      const done = function () {
+        btn.disabled = false;
+        btn.textContent = 'Buka dashboard';
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'Muat ulang';
+      };
+
       google.script.run
         .withSuccessHandler(function (res) {
-          btn.disabled = false;
-          btn.textContent = 'Buka Dashboard';
-          if (!res || !res.ok) {
-            errEl.textContent = auto
-              ? 'Kunci dari aplikasi tidak cocok. Masukkan SYNC_KEY yang benar.'
-              : (res && res.message) || 'Gagal membuka dashboard.';
+          done();
+          if (res === null || res === undefined) {
+            // google.script.run hands back null when the server result cannot be sent
+            const text = 'Data dari sheet tidak bisa dibaca. Pastikan Code.gs terbaru sudah dideploy sebagai versi baru.';
+            if (refresh) showDashNotice(text);
+            else showLockWithError(text);
+            return;
+          }
+          if (!res.ok) {
             sessionStorage.removeItem('ak_sync_key');
-            if (auto) showLockPane('unlockPane');
+            currentKey = '';
+            const text = auto
+              ? 'Kunci dari aplikasi tidak cocok dengan kunci di sheet. Masukkan SYNC_KEY yang benar, lalu samakan juga di aplikasi.'
+              : (res.message || 'Gagal membuka dashboard.');
+            showLockWithError(refresh ? 'Kunci sudah diganti. Masukkan SYNC_KEY yang baru.' : text);
             return;
           }
           currentKey = key;
           sessionStorage.setItem('ak_sync_key', key);
           appData = res;
-          document.getElementById('lockView').classList.add('hidden');
-          document.getElementById('dashView').classList.remove('hidden');
+          showDashNotice('');
+          showDashboard();
           renderDashboard();
+          smile();
         })
         .withFailureHandler(function (err) {
-          btn.disabled = false;
-          btn.textContent = 'Buka Dashboard';
-          errEl.textContent = 'Gagal memuat data: ' + (err && err.message ? err.message : String(err));
-          if (auto) showLockPane('unlockPane');
+          done();
+          const text = 'Gagal memuat data. ' + friendlyServerError(err);
+          if (refresh) showDashNotice(text);
+          else showLockWithError(text);
         })
         .getDashboardData(key);
     }
@@ -1691,7 +1998,11 @@
     document.getElementById('unlockForm').addEventListener('submit', function (e) {
       e.preventDefault();
       const val = document.getElementById('keyInput').value.trim();
-      if (val) loadWithKey(val, false);
+      if (!val) {
+        document.getElementById('lockError').textContent = 'Isi SYNC_KEY dulu.';
+        return;
+      }
+      loadWithKey(val, false);
     });
 
     document.getElementById('periodSelect').addEventListener('change', function (e) {
@@ -1700,23 +2011,10 @@
       renderDashboard();
     });
 
-    document.getElementById('privacyBtn').addEventListener('click', function (e) {
-      hideNumbers = !hideNumbers;
-      e.target.textContent = hideNumbers ? 'Tampilkan Angka' : 'Sembunyikan Angka';
-      renderDashboard();
-    });
-
-    document.getElementById('themeBtn').addEventListener('click', function (e) {
-      const root = document.documentElement;
-      const toLight = root.classList.contains('dark');
-      root.classList.toggle('dark', !toLight);
-      root.classList.toggle('light', toLight);
-      e.target.textContent = toLight ? 'Tema Gelap' : 'Tema Terang';
-    });
-
     document.getElementById('refreshBtn').addEventListener('click', function () {
-      if (currentKey && typeof google !== 'undefined' && google.script) loadWithKey(currentKey, false);
+      if (currentKey && typeof google !== 'undefined' && google.script) loadWithKey(currentKey, false, true);
     });
+    document.getElementById('dashNoticeClose').addEventListener('click', function () { showDashNotice(''); });
 
     function resetTxPageAndRender() {
       txPage = 1;
@@ -1740,130 +2038,232 @@
 
     function copyTextToClipboard(text, btnEl) {
       if (!text) return;
+      const flash = function (label) {
+        const prev = btnEl.getAttribute('data-label') || btnEl.textContent;
+        btnEl.setAttribute('data-label', prev);
+        btnEl.textContent = label;
+        setTimeout(function () { btnEl.textContent = prev; }, 1800);
+      };
+      const fallback = function () {
+        // The Apps Script iframe may block the async clipboard API; select-and-copy still works
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        flash(ok ? 'Tersalin' : 'Salin manual');
+      };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          const prev = btnEl.textContent;
-          btnEl.textContent = 'Tersalin';
-          setTimeout(function () { btnEl.textContent = prev; }, 1800);
-        });
+        navigator.clipboard.writeText(text).then(function () { flash('Tersalin'); }, fallback);
+      } else {
+        fallback();
       }
     }
+
+    // Live validation for a SYNC_KEY field. Returns the normalised key, or null if invalid.
+    function checkKeyField(inputEl, hintEl, emptyText) {
+      const n = normalizeKey(inputEl.value);
+      const problem = keyProblem(n);
+      inputEl.setAttribute('aria-invalid', problem ? 'true' : 'false');
+      hintEl.classList.toggle('is-error', Boolean(problem));
+      hintEl.classList.toggle('is-ok', Boolean(n) && !problem);
+      if (problem) hintEl.textContent = problem;
+      else if (n) hintEl.textContent = n.length + ' huruf atau angka. Kunci yang disimpan: ' + groupKey(n);
+      else hintEl.textContent = emptyText;
+      return problem ? null : n;
+    }
+
+    const SETUP_HINT = 'Kalau diisi: minimal 6 huruf atau angka, maksimal 32. Huruf besar/kecil, spasi, dan tanda hubung tidak dihitung.';
+    const ROTATE_HINT = 'Kosongkan dan tekan Ganti kunci untuk dibuatkan otomatis. Huruf besar/kecil, spasi, dan tanda hubung tidak dihitung.';
+    const customKeyInput = document.getElementById('customKeyInput');
+    const customKeyHint = document.getElementById('customKeyHint');
+    customKeyInput.addEventListener('input', function () { checkKeyField(customKeyInput, customKeyHint, SETUP_HINT); });
+    document.getElementById('customKeyGenBtn').addEventListener('click', function () {
+      const k = generateKeyInBrowser();
+      customKeyInput.value = k ? groupKey(k) : '';
+      checkKeyField(customKeyInput, customKeyHint, 'Kunci akan dibuat otomatis oleh server.');
+    });
 
     document.getElementById('setupForm').addEventListener('submit', function (e) {
       e.preventDefault();
       const btn = document.getElementById('buildKeyBtn');
       const errEl = document.getElementById('setupError');
-      const customKey = document.getElementById('customKeyInput').value.trim();
+      const customKey = checkKeyField(customKeyInput, customKeyHint, SETUP_HINT);
+      if (customKey === null) {
+        errEl.textContent = 'Perbaiki SYNC_KEY dulu, atau kosongkan supaya dibuat otomatis.';
+        customKeyInput.focus();
+        return;
+      }
       const holidayKey = document.getElementById('setupHolidayKey').value.trim();
       btn.disabled = true;
-      btn.textContent = 'Membangun Sheet & Kunci...';
+      btn.textContent = 'Menyiapkan sheet...';
       errEl.textContent = '';
 
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false;
-          btn.textContent = 'Build Sheet & Create SYNC_KEY Otomatis';
+          btn.textContent = 'Siapkan sheet dan buat kunci';
           if (!res || !res.ok) {
-            errEl.textContent = (res && res.message) || 'Gagal menginisialisasi.';
+            errEl.textContent = (res && res.message) || 'Gagal menyiapkan sheet.';
             return;
           }
           newlyCreatedKey = res.syncKey;
-          cachedWebAppUrl = res.webAppUrl || window.location.href;
-          document.getElementById('createdKeyText').textContent = res.syncKey;
+          cachedWebAppUrl = res.webAppUrl || cachedWebAppUrl;
+          document.getElementById('createdKeyText').textContent = res.syncKeyDisplay || groupKey(normalizeKey(res.syncKey));
           document.getElementById('createdUrlText').textContent = cachedWebAppUrl;
           document.getElementById('createdUrlWrap').classList.toggle('hidden', !cachedWebAppUrl);
           showLockPane('createdPane');
         })
         .withFailureHandler(function (err) {
           btn.disabled = false;
-          btn.textContent = 'Build Sheet & Create SYNC_KEY Otomatis';
-          errEl.textContent = 'Gagal membuat kunci: ' + (err && err.message ? err.message : String(err));
+          btn.textContent = 'Siapkan sheet dan buat kunci';
+          errEl.textContent = 'Gagal membuat kunci. ' + friendlyServerError(err);
         })
         .initializeAuditKehidupan(customKey, holidayKey);
     });
 
     document.getElementById('copyCreatedKeyBtn').addEventListener('click', function (e) {
-      copyTextToClipboard(newlyCreatedKey, e.target);
+      copyTextToClipboard(document.getElementById('createdKeyText').textContent, e.currentTarget);
     });
     document.getElementById('copyCreatedUrlBtn').addEventListener('click', function (e) {
-      copyTextToClipboard(cachedWebAppUrl, e.target);
+      copyTextToClipboard(cachedWebAppUrl, e.currentTarget);
     });
     document.getElementById('enterDashAfterSetupBtn').addEventListener('click', function () {
-      if (newlyCreatedKey) loadWithKey(newlyCreatedKey, false);
+      if (newlyCreatedKey) loadWithKey(newlyCreatedKey, true);
     });
 
+    // Keys modal
     const keysModal = document.getElementById('keysModal');
+    let modalReturnFocus = null;
+    function setModalFeedback(text, kind) {
+      const fb = document.getElementById('modalKeyFeedback');
+      fb.textContent = text;
+      fb.className = 'feedback' + (kind === 'error' ? ' is-error' : kind === 'ok' ? ' is-ok' : '');
+    }
     function openKeysModal() {
-      document.getElementById('modalWebUrl').textContent = cachedWebAppUrl || window.location.href;
-      document.getElementById('modalKeyFeedback').textContent = '';
+      modalReturnFocus = document.activeElement;
+      document.getElementById('modalWebUrl').textContent = cachedWebAppUrl || 'URL belum terbaca. Salin dari Apps Script: Deploy, Kelola deployment.';
+      setModalFeedback('', '');
+      document.getElementById('rotateConfirm').classList.add('hidden');
       keysModal.classList.remove('hidden');
+      document.getElementById('closeKeysModalBtn').focus();
+    }
+    function closeKeysModal() {
+      keysModal.classList.add('hidden');
+      if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
     }
     document.getElementById('keysModalBtn').addEventListener('click', openKeysModal);
     document.getElementById('emptyOpenKeysBtn').addEventListener('click', openKeysModal);
-    document.getElementById('closeKeysModalBtn').addEventListener('click', function () {
-      keysModal.classList.add('hidden');
+    document.getElementById('closeKeysModalBtn').addEventListener('click', closeKeysModal);
+    keysModal.addEventListener('click', function (e) { if (e.target === keysModal) closeKeysModal(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !keysModal.classList.contains('hidden')) closeKeysModal();
     });
     document.getElementById('copyModalUrlBtn').addEventListener('click', function (e) {
-      copyTextToClipboard(cachedWebAppUrl || window.location.href, e.target);
+      copyTextToClipboard(cachedWebAppUrl, e.currentTarget);
+    });
+
+    const rotateInput = document.getElementById('rotateKeyInput');
+    const rotateHint = document.getElementById('rotateKeyHint');
+    rotateHint.textContent = ROTATE_HINT;
+    rotateInput.addEventListener('input', function () {
+      checkKeyField(rotateInput, rotateHint, ROTATE_HINT);
+      document.getElementById('rotateConfirm').classList.add('hidden');
+    });
+    document.getElementById('rotateGenBtn').addEventListener('click', function () {
+      const k = generateKeyInBrowser();
+      rotateInput.value = k ? groupKey(k) : '';
+      checkKeyField(rotateInput, rotateHint, 'Kunci akan dibuat otomatis oleh server.');
+      document.getElementById('rotateConfirm').classList.add('hidden');
     });
 
     document.getElementById('rotateKeyBtn').addEventListener('click', function () {
-      const fb = document.getElementById('modalKeyFeedback');
-      const nextVal = document.getElementById('rotateKeyInput').value.trim();
-      fb.style.color = 'var(--text-secondary)';
-      fb.textContent = 'Mengganti kunci...';
+      const next = checkKeyField(rotateInput, rotateHint, ROTATE_HINT);
+      if (next === null) {
+        rotateInput.focus();
+        return;
+      }
+      if (next && next === normalizeKey(currentKey)) {
+        rotateHint.classList.add('is-error');
+        rotateHint.textContent = 'Kunci ini sama dengan kunci yang sedang dipakai.';
+        return;
+      }
+      document.getElementById('rotateConfirmText').textContent =
+        'Ganti SYNC_KEY ' + (next ? 'menjadi ' + groupKey(next) : 'dengan kunci acak baru') +
+        '? Kunci lama langsung tidak berlaku. Aplikasi RÉKA di HP harus diisi kunci baru (Pengaturan, Cadangan), kalau tidak cadangan akan ditolak.';
+      document.getElementById('rotateConfirm').classList.remove('hidden');
+      document.getElementById('rotateResult').classList.add('hidden');
+      document.getElementById('rotateConfirmBtn').focus();
+    });
+    document.getElementById('rotateCancelBtn').addEventListener('click', function () {
+      document.getElementById('rotateConfirm').classList.add('hidden');
+      document.getElementById('rotateKeyBtn').focus();
+    });
+
+    document.getElementById('rotateConfirmBtn').addEventListener('click', function () {
+      const confirmBtn = this;
+      const next = normalizeKey(rotateInput.value);
+      confirmBtn.disabled = true;
+      setModalFeedback('Mengganti kunci...', '');
       google.script.run
         .withSuccessHandler(function (res) {
+          confirmBtn.disabled = false;
+          document.getElementById('rotateConfirm').classList.add('hidden');
           if (!res || !res.ok) {
-            fb.style.color = 'var(--danger-fg)';
-            fb.textContent = (res && res.message) || 'Gagal mengganti kunci.';
+            setModalFeedback((res && res.message) || 'Gagal mengganti kunci.', 'error');
             return;
           }
           currentKey = res.syncKey;
           sessionStorage.setItem('ak_sync_key', currentKey);
-          document.getElementById('rotateKeyInput').value = '';
-          fb.style.color = 'var(--safe-fg)';
-          fb.textContent = 'SYNC_KEY baru: ' + res.syncKey + '. Ganti juga di Pengaturan → Cadangan di HP.';
+          rotateInput.value = '';
+          checkKeyField(rotateInput, rotateHint, ROTATE_HINT);
+          document.getElementById('rotateResultKey').textContent = res.syncKeyDisplay || groupKey(normalizeKey(res.syncKey));
+          document.getElementById('rotateResult').classList.remove('hidden');
+          setModalFeedback('SYNC_KEY baru sudah aktif.', 'ok');
         })
         .withFailureHandler(function (err) {
-          fb.style.color = 'var(--danger-fg)';
-          fb.textContent = String(err && err.message ? err.message : err);
+          confirmBtn.disabled = false;
+          document.getElementById('rotateConfirm').classList.add('hidden');
+          setModalFeedback(friendlyServerError(err), 'error');
         })
-        .updateServerKeys(currentKey, { rotateSyncKey: true, newSyncKey: nextVal });
+        .updateServerKeys(currentKey, { rotateSyncKey: true, newSyncKey: next });
+    });
+    document.getElementById('copyRotateKeyBtn').addEventListener('click', function (e) {
+      copyTextToClipboard(document.getElementById('rotateResultKey').textContent, e.currentTarget);
     });
 
     document.getElementById('saveHolidayKeyBtn').addEventListener('click', function () {
-      const fb = document.getElementById('modalKeyFeedback');
       const hKey = document.getElementById('modalHolidayKey').value.trim();
-      if (!hKey) return;
-      fb.style.color = 'var(--text-secondary)';
-      fb.textContent = 'Menyimpan API Key...';
+      if (!hKey) {
+        setModalFeedback('Isi API key hari libur dulu.', 'error');
+        return;
+      }
+      setModalFeedback('Menyimpan API key...', '');
       google.script.run
         .withSuccessHandler(function (res) {
-          fb.style.color = res && res.ok ? 'var(--safe-fg)' : 'var(--danger-fg)';
-          fb.textContent = (res && res.message) || 'Selesai.';
+          setModalFeedback((res && res.message) || 'Selesai.', res && res.ok ? 'ok' : 'error');
           if (res && res.ok) document.getElementById('modalHolidayKey').value = '';
         })
         .withFailureHandler(function (err) {
-          fb.style.color = 'var(--danger-fg)';
-          fb.textContent = String(err && err.message ? err.message : err);
+          setModalFeedback(friendlyServerError(err), 'error');
         })
         .updateServerKeys(currentKey, { holidayApiKey: hKey });
     });
 
     document.getElementById('syncHolidayNowBtn').addEventListener('click', function () {
-      const fb = document.getElementById('modalKeyFeedback');
       const yr = new Date().getFullYear();
-      fb.style.color = 'var(--text-secondary)';
-      fb.textContent = 'Mengambil jadwal libur SKB 3 Menteri ' + yr + '...';
+      setModalFeedback('Mengambil jadwal libur SKB 3 Menteri ' + yr + '...', '');
       google.script.run
         .withSuccessHandler(function (res) {
-          fb.style.color = res && res.ok ? 'var(--safe-fg)' : 'var(--danger-fg)';
-          fb.textContent = (res && res.message) || 'Selesai.';
+          setModalFeedback((res && res.message) || 'Selesai.', res && res.ok ? 'ok' : 'error');
         })
         .withFailureHandler(function (err) {
-          fb.style.color = 'var(--danger-fg)';
-          fb.textContent = String(err && err.message ? err.message : err);
+          setModalFeedback(friendlyServerError(err), 'error');
         })
         .runDashboardHolidaySync(currentKey, yr, true);
     });
@@ -1876,9 +2276,17 @@
         done();
         return;
       }
+      let finished = false;
+      const finish = function () {
+        if (finished) return;
+        finished = true;
+        done();
+      };
+      // getLocation has been seen to never call back in some embedded browsers
+      setTimeout(finish, 2500);
       google.script.url.getLocation(function (loc) {
-        var hash = (loc && loc.hash) || '';
-        var m = hash.match(/(?:^|&)k=([^&]+)/);
+        const hash = String((loc && loc.hash) || '').replace(/^#/, '');
+        const m = hash.match(/(?:^|&)k=([^&]+)/);
         if (m) {
           try {
             currentKey = decodeURIComponent(m[1]);
@@ -1889,29 +2297,36 @@
             google.script.history.replace(null, {}, '');
           }
         }
-        done();
+        finish();
       });
     }
 
-    // Boot: detect whether SYNC_KEY already exists on server
+    // Boot: detect whether SYNC_KEY already exists on the server
     if (typeof google !== 'undefined' && google.script && google.script.run) {
       takeKeyFromAppLink(function () {
-      google.script.run
-        .withSuccessHandler(function (status) {
-          cachedWebAppUrl = (status && status.webAppUrl) || '';
-          if (status && !status.initialized) {
-            sessionStorage.removeItem('ak_sync_key');
-            showLockPane('setupPane');
-            return;
-          }
-          if (currentKey) loadWithKey(currentKey, true);
-          else showLockPane('unlockPane');
-        })
-        .withFailureHandler(function () {
-          if (currentKey) loadWithKey(currentKey, true);
-          else showLockPane('unlockPane');
-        })
-        .getSetupStatus();
+        google.script.run
+          .withSuccessHandler(function (status) {
+            cachedWebAppUrl = (status && status.webAppUrl) || '';
+            if (status && !status.initialized) {
+              sessionStorage.removeItem('ak_sync_key');
+              currentKey = '';
+              showLockPane('setupPane');
+              return;
+            }
+            if (currentKey) loadWithKey(currentKey, true);
+            else {
+              showLockPane('unlockPane');
+              document.getElementById('keyInput').focus();
+            }
+          })
+          .withFailureHandler(function (err) {
+            if (currentKey) loadWithKey(currentKey, true);
+            else {
+              showLockPane('unlockPane');
+              document.getElementById('lockError').textContent = 'Status sheet tidak bisa dibaca. ' + friendlyServerError(err);
+            }
+          })
+          .getSetupStatus();
       });
     } else if (window.location.search.indexOf('preview=demo') !== -1) {
       // Explicit local UI layout inspection only (never active in deployed Google Apps Script)
@@ -1948,11 +2363,13 @@
           ],
         },
       };
-      document.getElementById('lockView').classList.add('hidden');
-      document.getElementById('dashView').classList.remove('hidden');
+      showDashboard();
       renderDashboard();
     } else {
-      showLockPane('setupPane');
+      // Opened as a plain file, outside Apps Script: nothing to talk to
+      showLockPane('unlockPane');
+      document.getElementById('unlockBtn').disabled = true;
+      document.getElementById('lockError').textContent = 'Halaman ini hanya berjalan dari URL web app Apps Script (berakhiran /exec).';
     }
   </script>
 </body>

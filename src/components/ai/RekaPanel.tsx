@@ -494,25 +494,29 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                 : 'Réka';
 
   const spoken = phase === 'thinking' ? liveText : phase === 'result' && userTurn ? userTurn.text : '';
-  const subtitle = listening
-    ? liveText
-      ? ''
-      : 'Ngomong aja, misalnya "makan siang 20rb" atau "rekap minggu ini".'
+  // One quiet line under "Réka": what she is doing, or the words she is working on
+  const status = celebrate
+    ? title
     : spoken
       ? `"${spoken}"`
-      : phase === 'thinking'
-        ? 'Lagi ngecek catatan keuanganmu.'
-        : phase === 'quiet'
-          ? 'Aku nggak denger apa-apa. Ketuk aku buat ngomong lagi, atau ketik aja.'
-          : phase === 'micError'
-            ? micMessage
-            : phase === 'nokey'
-              ? 'Buat nanya-nanya, sambungkan API Key gratis (Groq atau Gemini) dulu. Nyatet pengeluaran tetap bisa tanpa key.'
-              : phase === 'typing'
-                ? 'Catat pengeluaran atau tanya soal uangmu.'
-                : phase === 'idle'
-                  ? 'Ketuk aku atau tombol mic buat ngomong.'
-                  : '';
+      : listening
+        ? 'Ngomong aja, aku dengerin.'
+        : title === 'Réka'
+          ? 'Siap bantu.'
+          : title;
+  // What Réka says in the body when there is no answer to show
+  const message =
+    phase === 'quiet'
+      ? 'Aku nggak denger apa-apa. Ketuk aku buat ngomong lagi, atau ketik aja.'
+      : phase === 'micError'
+        ? micMessage
+        : phase === 'nokey'
+          ? 'Buat nanya-nanya, sambungkan API Key gratis (Groq atau Gemini) dulu. Nyatet pengeluaran tetap bisa tanpa key.'
+          : phase === 'typing'
+            ? 'Catat pengeluaran atau tanya soal uangmu.'
+            : phase === 'idle'
+              ? 'Ketuk aku atau tombol mic buat ngomong.'
+              : '';
 
   return (
     <ModalPortal>
@@ -534,69 +538,102 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
         >
           <div
             ref={panelRef}
-            className="relative overflow-hidden rounded-b-[28px] border-x border-b"
+            className="on-surface relative overflow-hidden rounded-b-[30px]"
             style={{
               backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-              paddingTop: 'calc(var(--safe-top) + 14px)',
-              boxShadow: '0 24px 50px rgba(0,0,0,0.45)',
+              paddingTop: 'calc(var(--safe-top) + 18px)',
+              boxShadow: '0 30px 60px -24px rgba(0,0,0,0.55)',
             }}
           >
             {/* Réka and what is happening; swipe down here to ask again */}
-            <div className="flex items-center gap-3 px-4">
-              <RekaBuddy
-                mood={mood}
-                size={68}
-                levelRef={levelRef}
-                followPointer
-                onTap={tapReka}
-                label={listening ? 'Réka, ketuk untuk kirim' : 'Réka, ketuk untuk ngomong'}
-              />
+            <div className="flex items-center gap-3 pl-[18px] pr-3">
+              <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
+                <RekaBuddy
+                  mood={mood}
+                  size={44}
+                  levelRef={levelRef}
+                  followPointer
+                  onTap={tapReka}
+                  label={listening ? 'Réka, ketuk untuk kirim' : 'Réka, ketuk untuk ngomong'}
+                />
+              </span>
               <div className="min-w-0 flex-1" aria-live="polite">
-                <h2 id="reka-title" className="font-display text-[17px] font-bold leading-tight">
-                  {title}
+                <h2 id="reka-title" className="font-display text-[16px] font-medium leading-tight">
+                  <span className="sr-only">{title === 'Réka' ? '' : `${title} `}</span>
+                  Réka
                 </h2>
-                {subtitle && (
-                  <p className="mt-0.5 line-clamp-3 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-                    {subtitle}
-                  </p>
-                )}
+                <p className="mt-0.5 truncate text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {status}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup Réka"
-                className="pressable flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-full"
-                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                <AppIcon name="chevron-up" size={18} />
+                <AppIcon name="chevron-up" size={20} />
               </button>
             </div>
 
             {/* While talking: the words so far, over a wave that moves with the voice */}
             {listening && (
-              <div className="mt-3 px-4">
-                {liveText && (
-                  <p className="mb-2 font-display text-[19px] font-semibold leading-snug" aria-live="polite">
-                    {liveText}
-                    <span className="ai-caret" aria-hidden="true" />
-                  </p>
+              <div className="mt-5 px-[22px]">
+                <p
+                  className="min-h-[72px] font-display text-[29px] leading-[1.22]"
+                  style={{ fontWeight: 300, letterSpacing: '-0.02em', color: liveText ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                  aria-live="polite"
+                >
+                  {liveText || 'Lagi dengerin'}
+                  <span
+                    className="ai-caret"
+                    aria-hidden="true"
+                    style={{ width: 1.5, height: '0.95em', borderRadius: 1, background: 'var(--accent)', verticalAlign: '-0.1em' }}
+                  />
+                </p>
+                <div className="mt-3">
+                  <RekaDots mode="listening" levelRef={levelRef} size={12} />
+                </div>
+                {!liveText && (
+                  <ul className="mt-4 border-t" style={{ borderColor: 'var(--line)' }} aria-label="Contoh yang bisa kamu bilang">
+                    {['makan siang 20rb sama parkir 5rb', 'rekap pengeluaranku minggu ini', 'sisa uangku cukup sampai gajian?'].map((s) => (
+                      <li
+                        key={s}
+                        className="flex min-h-[48px] items-center border-b text-[14px]"
+                        style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
+                      >
+                        {s}
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                <RekaDots mode="listening" levelRef={levelRef} />
               </div>
             )}
 
             {phase === 'thinking' && (
-              <RekaThinking />
+              <div className="mt-5">
+                <p
+                  className="px-[22px] font-display text-[29px] leading-[1.22]"
+                  style={{ fontWeight: 300, letterSpacing: '-0.02em', color: 'var(--text-muted)' }}
+                >
+                  Bentar, aku lihat catatanmu
+                </p>
+                <RekaThinking />
+              </div>
             )}
 
-            {/* Answer, its cards, or the transactions to save */}
+            {message && (
+              <p className="mt-5 px-[22px] text-[16px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {message}
+              </p>
+            )}
+
+            {/* Answer, its figures, or the transactions to save */}
             {phase === 'result' && result && !result.thinking && (
-              <div className="mt-3 max-h-[52dvh] space-y-3 overflow-y-auto overscroll-contain px-4 text-[14.5px] leading-relaxed">
+              <div className="mt-5 max-h-[52dvh] space-y-4 overflow-y-auto overscroll-contain px-[22px] text-[16px] leading-[1.6]">
                 {result.error ? (
-                  <div className="rounded-2xl px-3.5 py-2.5" style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-fg)' }}>
-                    {result.text}
-                  </div>
+                  <p style={{ color: 'var(--over)' }}>{result.text}</p>
                 ) : (
                   <ModelText text={result.text} />
                 )}
@@ -611,7 +648,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                   onRemove={(i) => chat.removeDraft(result.id, i)}
                 />
                 {!celebrate && (
-                  <p className="pb-1 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  <p className="pb-1 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                     Mau nanya lagi? Swipe ke bawah atau ketuk Réka.
                   </p>
                 )}
@@ -621,8 +658,8 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
             {phase === 'typing' && (
               <form
                 onSubmit={submitText}
-                className="mx-4 mt-3 flex items-center gap-2 rounded-full border py-1 pl-4 pr-1"
-                style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-canvas)' }}
+                className="mx-[22px] mt-3 flex items-center gap-2 border-b focus-within:border-[color:var(--accent)]"
+                style={{ borderColor: 'var(--line-2)' }}
               >
                 <label htmlFor="reka-input" className="sr-only">
                   Pesan untuk Réka
@@ -634,14 +671,15 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                   onChange={(e) => setText(e.target.value)}
                   placeholder="makan siang 20rb"
                   autoComplete="off"
-                  className="min-h-[44px] flex-1 bg-transparent text-[15px] outline-none"
+                  className="min-h-[52px] flex-1 bg-transparent text-[18px] outline-none"
+                  style={{ caretColor: 'var(--accent)', outline: 'none' }}
                 />
                 <button
                   type="submit"
                   disabled={!text.trim()}
                   aria-label="Kirim ke Réka"
-                  className="pressable flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                  className="pressable flex h-10 w-10 items-center justify-center rounded-full disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                 >
                   <AppIcon name="send" size={16} />
                 </button>
@@ -649,7 +687,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
             )}
 
             {/* Controls */}
-            <div className="mt-3 flex items-center justify-between px-4 pb-2">
+            <div className="mt-4 flex items-center justify-between px-[22px] pb-2 pt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -658,10 +696,9 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                 }}
                 disabled={phase === 'thinking'}
                 aria-label={phase === 'typing' ? 'Tutup ketikan' : 'Ketik aja'}
-                className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-40"
-                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                className="pressable flex h-11 min-w-[76px] items-center justify-center rounded-full border px-4 text-[13.5px] font-semibold disabled:opacity-40"
+                style={{ borderColor: 'var(--line-2)' }}
               >
-                <AppIcon name={phase === 'typing' ? 'close' : 'edit'} size={14} />
                 {phase === 'typing' ? 'Batal' : 'Ketik'}
               </button>
 
@@ -670,11 +707,12 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                   onClick={listening ? () => void finishCapture() : () => void startListening()}
                   disabled={phase === 'thinking'}
                   aria-label={listening ? 'Selesai ngomong, kirim' : 'Ngomong ke Réka'}
-                  className="pressable flex h-14 w-14 items-center justify-center rounded-full disabled:opacity-50"
+                  className="pressable flex h-16 w-16 items-center justify-center rounded-full disabled:opacity-50"
                   style={{
-                    backgroundColor: listening ? 'var(--danger-fg)' : 'var(--fab-bg)',
-                    color: listening ? '#fff' : 'var(--fab-fg)',
-                    boxShadow: listening ? '0 0 0 6px color-mix(in srgb, var(--danger-fg) 22%, transparent)' : undefined,
+                    backgroundColor: 'var(--ink)',
+                    color: 'var(--on-ink)',
+                    boxShadow: listening ? '0 0 0 6px var(--bg-surface), 0 0 0 7px var(--accent)' : 'none',
+                    transition: 'box-shadow 300ms ease, transform 110ms ease',
                   }}
                 >
                   <AppIcon name={listening ? 'send' : 'mic'} size={22} />
@@ -687,10 +725,9 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
                   onOpenChat();
                 }}
                 aria-label={phase === 'nokey' ? 'Sambungkan API Key' : 'Buka chat lengkap'}
-                className="pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold"
-                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                className="pressable flex h-11 min-w-[76px] items-center justify-center rounded-full border px-4 text-[13.5px] font-semibold"
+                style={{ borderColor: 'var(--line-2)' }}
               >
-                <AppIcon name={phase === 'nokey' ? 'settings' : 'layers'} size={14} />
                 {phase === 'nokey' ? 'Sambungkan' : 'Chat'}
               </button>
             </div>
@@ -718,7 +755,7 @@ export const RekaPanel: React.FC<RekaPanelProps> = ({ open, onClose, onOpenChat,
               }}
               aria-hidden="true"
             >
-              <span className="h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
+              <span className="h-1 w-9 rounded-full" style={{ backgroundColor: 'var(--line-2)' }} />
             </div>
           </div>
         </div>

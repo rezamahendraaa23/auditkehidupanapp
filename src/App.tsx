@@ -707,32 +707,28 @@ const AppShell: React.FC = () => {
         {/* Honest dismissible banner whenever opt-in sample data is loaded (References 4-7) */}
         {state.settings.isSampleMode && (
           <div
-            className="pointer-events-none fixed inset-x-0 z-20 flex justify-center px-4"
+            className="pointer-events-none fixed left-0 z-20 px-[22px]"
             style={{
               bottom:
                 activeTab === 'pengaturan'
                   ? 'calc(var(--safe-bottom) + 16px)'
-                  : 'calc(var(--safe-bottom) + 86px)',
+                  : 'calc(var(--safe-bottom) + 92px)',
             }}
           >
+            {/* Small and quiet: it says the numbers are samples without covering the screen */}
             <div
-              className="pointer-events-auto flex w-full max-w-[360px] items-center justify-between gap-2 rounded-full border px-4 py-2 shadow-xl"
-              style={{
-                backgroundColor: 'var(--nav-bg)',
-                borderColor: 'var(--border-strong)',
-              }}
+              className="pointer-events-auto flex items-center gap-3 rounded-full py-1 pl-3.5 pr-1"
+              style={{ backgroundColor: 'var(--bg-surface-2)', border: '1px solid var(--line)' }}
             >
-              <span className="text-xs font-medium">
-                <strong>Data Contoh</strong> · Datamu aman
+              <span className="text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                Data contoh
               </span>
               <button
                 type="button"
                 onClick={clearSamplePreview}
-                className="pressable rounded-full px-3.5 py-1.5 text-xs font-bold"
-                style={{
-                  backgroundColor: 'var(--fab-bg)',
-                  color: 'var(--fab-fg)',
-                }}
+                aria-label="Matikan data contoh"
+                className="pressable min-h-[32px] rounded-full px-3 text-[11.5px] font-bold"
+                style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
               >
                 Matikan
               </button>

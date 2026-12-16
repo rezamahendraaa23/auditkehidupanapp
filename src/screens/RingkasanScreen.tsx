@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { CategoryGlyph } from '../components/icons/CategoryGlyph';
 import { FlowBreakdownSheet, type FlowKind } from '../components/modals/FlowBreakdownSheet';
 import { HomeDeckEditorModal } from '../components/modals/HomeDeckEditorModal';
 import type { QuickAddInitial } from '../components/modals/QuickAddSheet';
@@ -8,10 +7,8 @@ import { generateAuditRecommendations } from '../engine/recommendations';
 import { formatRupiah, formatShortDateId } from '../engine/date';
 import { useAppStore } from '../store/useAppStore';
 import { HeroBalanceCard } from '../components/cards/HeroBalanceCard';
-import {
-  SwipeCardDeck,
-  type DeckCardItem,
-} from '../components/cards/SwipeCardDeck';
+import { SwipeCardDeck, type DeckCardItem } from '../components/cards/SwipeCardDeck';
+import { dailyExpenseSeries, mutedColor } from '../components/cards/dailySeries';
 import { DailySafeSpendCard } from '../components/charts/DailySafeSpendCard';
 import { CashflowCompareCard } from '../components/charts/CashflowCompareCard';
 import { SpendingTrendChart } from '../components/charts/SpendingTrendChart';
@@ -21,12 +18,16 @@ import { RecommendationCard } from '../components/cards/RecommendationCard';
 import { EmptyState } from '../components/common/EmptyState';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { AppIcon } from '../components/icons/Icons';
+import { Ruas } from '../components/reka-ui/RekaUi';
+import './ringkasan.css';
 
 interface RingkasanScreenProps {
   onOpenQuickAdd: (initial?: QuickAddInitial) => void;
   onNavigateBudget: (subTab?: 'kategori' | 'tagihan' | 'tabungan') => void;
   onNavigateHistoryCategory: (categoryId: string) => void;
 }
+
+const rp = (n: number) => formatRupiah(n, true);
 
 export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
   onOpenQuickAdd,
@@ -41,102 +42,110 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     activeBills,
     goalsProgress,
     enableSamplePreview,
+    toggleBillPaid,
   } = useAppStore();
   const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
+  const [flowOrigin, setFlowOrigin] = useState<HTMLElement | null>(null);
   const [deckEditorOpen, setDeckEditorOpen] = useState(false);
+
+  const openFlow = (kind: FlowKind, origin?: HTMLElement) => {
+    setFlowOrigin(origin ?? null);
+    setFlowKind(kind);
+  };
 
   const recommendations = useMemo(() => {
     if (!selectedSummary) return [];
-    return generateAuditRecommendations(
-      selectedSummary,
-      previousSummary,
-      activeBills,
-      state.settings
-    );
+    return generateAuditRecommendations(selectedSummary, previousSummary, activeBills, state.settings);
   }, [selectedSummary, previousSummary, activeBills, state.settings]);
 
   const deckItems: DeckCardItem[] = useMemo(() => {
     if (!selectedSummary) return [];
+    // The rail only reads form/material/series; gradient/textColor/icon stay for the stack deck
+    const base = { gradient: 'none', textColor: 'inherit' };
 
-    const colorGradients: Record<string, string> = {
-      '#157A4C': 'linear-gradient(180deg, #178753 0%, #116840 100%)',
-      '#B82535': 'linear-gradient(180deg, #C72839 0%, #9E1B29 100%)',
-      '#1958B8': 'linear-gradient(180deg, #1C63CC 0%, #144CA0 100%)',
-      '#B34B1D': 'linear-gradient(180deg, #C45221 0%, #9A3B14 100%)',
-      '#0F6E7A': 'linear-gradient(180deg, #117E8C 0%, #0B5D68 100%)',
-      '#8F2D5E': 'linear-gradient(180deg, #9C3267 0%, #7A234F 100%)',
-      '#2B2E38': 'linear-gradient(180deg, #323642 0%, #232630 100%)',
-    };
+    const goalCard = (gp: (typeof goalsProgress)[number], id: string): DeckCardItem => ({
+      ...base,
+      id,
+      form: 'goal',
+      material: 'hutan',
+      eyebrow: 'Tabungan',
+      title: gp.goal.name,
+      subtitle: `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}`,
+      amount: gp.totalSaved,
+      progressPercent: gp.percent,
+      rightBottomText:
+        gp.remaining > 0
+          ? `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}`
+          : 'Target tercapai',
+      icon: gp.goal.icon,
+      actionLabel: 'Setor',
+      onAction: () => onOpenQuickAdd({ type: 'saving', goalId: gp.goal.id }),
+      onCardClick: () => onNavigateBudget('tabungan'),
+    });
 
     const buildCardById = (slotId: string): DeckCardItem | null => {
       if (slotId === 'savings') {
         const topGoal = goalsProgress[0];
-        if (topGoal) {
-          return {
-            id: `deck_goal_${topGoal.goal.id}`,
-            eyebrow: 'Target Tabungan',
-            title: topGoal.goal.name,
-            subtitle: `Terkumpul dari target Rp${topGoal.goal.targetAmount.toLocaleString('id-ID')}`,
-            amount: topGoal.totalSaved,
-            progressPercent: topGoal.percent,
-            rightTopBadge: `${Math.round(topGoal.percent)}%`,
-            rightBottomText:
-              topGoal.remaining > 0
-                ? `Sisa Rp${topGoal.remaining.toLocaleString('id-ID')}`
-                : 'Target tercapai',
-            gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
-            textColor: '#FFFFFF',
-            icon: topGoal.goal.icon,
-            actionLabel: '+ Setor',
-            onAction: () =>
-              onOpenQuickAdd({ type: 'saving', goalId: topGoal.goal.id }),
-          };
-        }
+        if (topGoal) return goalCard(topGoal, `deck_goal_${topGoal.goal.id}`);
+        const target = state.settings.savingsTargetPercent;
         return {
+          ...base,
           id: 'deck_savings_period',
-          eyebrow: 'Tabungan Periode',
-          title: `Target ${state.settings.savingsTargetPercent}% Pemasukan`,
+          form: 'goal',
+          material: 'hutan',
+          eyebrow: 'Tabungan periode',
+          title: `Target ${target}% pemasukan`,
           subtitle:
             selectedSummary.savingsGapAmount > 0
-              ? `Kurang Rp${selectedSummary.savingsGapAmount.toLocaleString('id-ID')} lagi`
-              : 'Target tabungan periode terpenuhi',
+              ? `Kurang ${rp(selectedSummary.savingsGapAmount)} lagi`
+              : 'Target periode ini terpenuhi',
           amount: selectedSummary.totalSavings,
-          progressPercent:
-            state.settings.savingsTargetPercent > 0
-              ? (selectedSummary.savingsRatePercent / state.settings.savingsTargetPercent) * 100
-              : 0,
-          rightTopBadge: `${selectedSummary.savingsRatePercent.toFixed(1).replace('.', ',')}%`,
-          rightBottomText: `Target ${state.settings.savingsTargetPercent}%`,
-          gradient: 'linear-gradient(180deg, #178552 0%, #11663E 100%)',
-          textColor: '#FFFFFF',
+          progressPercent: target > 0 ? (selectedSummary.savingsRatePercent / target) * 100 : 0,
+          rightBottomText:
+            selectedSummary.savingsGapAmount > 0
+              ? `Kurang ${rp(selectedSummary.savingsGapAmount)} lagi`
+              : 'Target periode ini terpenuhi',
           icon: 'saving',
-          actionLabel: '+ Setor',
+          actionLabel: 'Setor',
           onAction: () => onOpenQuickAdd({ type: 'saving' }),
+          onCardClick: () => onNavigateBudget('tabungan'),
         };
       }
 
       if (slotId === 'bills') {
         const unpaidBills = activeBills.filter((b) => !b.isPaid);
-        const unpaidSum = unpaidBills.reduce((s, b) => s + b.bill.amount, 0);
         const nextBill = unpaidBills[0];
+        if (!nextBill) {
+          return {
+            ...base,
+            id: 'deck_bills',
+            form: 'plain',
+            material: 'nila',
+            eyebrow: 'Tagihan periode',
+            title: 'Semua tagihan lunas',
+            subtitle: 'Tidak ada tagihan rutin yang tertunda',
+            amount: 0,
+            icon: 'bill',
+            actionLabel: 'Kelola',
+            onAction: () => onNavigateBudget('tagihan'),
+            onCardClick: () => onNavigateBudget('tagihan'),
+          };
+        }
         return {
+          ...base,
           id: 'deck_bills',
-          eyebrow: 'Tagihan Periode',
-          title: nextBill ? nextBill.bill.name : 'Semua Tagihan Lunas',
-          subtitle: nextBill
-            ? `${unpaidBills.length} tagihan belum lunas · Jatuh tempo ${formatShortDateId(nextBill.dueDate)}`
-            : 'Tidak ada tagihan rutin tertunda pada periode ini',
-          amount: unpaidSum,
-          rightTopBadge: nextBill
-            ? nextBill.daysUntilDue < 0
-              ? `Lewat ${Math.abs(nextBill.daysUntilDue)} hr`
-              : `${nextBill.daysUntilDue} hari lagi`
-            : 'Beres',
-          gradient: 'linear-gradient(180deg, #1C62CC 0%, #134BA0 100%)',
-          textColor: '#FFFFFF',
+          form: 'bill',
+          material: 'nila',
+          eyebrow: `Tagihan, jatuh tempo ${formatShortDateId(nextBill.dueDate)}`,
+          title: nextBill.bill.name,
+          subtitle: `${unpaidBills.length} tagihan belum lunas`,
+          amount: nextBill.bill.amount,
+          dueInDays: nextBill.daysUntilDue,
           icon: 'bill',
-          actionLabel: 'Kelola',
-          onAction: () => onNavigateBudget('tagihan'),
+          actionLabel: 'Tandai lunas',
+          stampOnAction: true,
+          onAction: () => toggleBillPaid(nextBill),
+          onCardClick: () => onNavigateBudget('tagihan'),
         };
       }
 
@@ -146,46 +155,43 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
           .sort((a, b) => b.spent - a.spent)[0];
         if (!topCat) {
           return {
+            ...base,
             id: 'deck_top_expense_empty',
-            eyebrow: 'Pos Pengeluaran Terbesar',
-            title: 'Belum Ada Pengeluaran',
+            form: 'plain',
+            material: 'liat',
+            eyebrow: 'Pos paling dipakai',
+            title: 'Belum ada pengeluaran',
             subtitle: 'Catat pengeluaran pertamamu di periode ini',
             amount: 0,
-            rightTopBadge: 'Aman',
-            gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
-            textColor: '#FFFFFF',
             icon: 'wallet-budget',
-            actionLabel: '+ Catat',
+            actionLabel: 'Catat',
             onAction: () => onOpenQuickAdd({ type: 'expense' }),
           };
         }
         return {
+          ...base,
           id: `deck_cat_${topCat.category.id}`,
-          eyebrow: 'Pos Pengeluaran Terbesar',
+          form: 'category',
+          material: 'liat',
+          eyebrow: 'Pos paling dipakai',
           title: topCat.category.name,
-          subtitle:
-            topCat.limit !== null
-              ? `Jatah Rp${topCat.limit.toLocaleString('id-ID')} · ${topCat.transactionCount} transaksi`
-              : `${topCat.transactionCount} transaksi · Bebas tanpa batas`,
-          amount: topCat.spent,
-          progressPercent: topCat.percentUsed ?? undefined,
-          rightTopBadge:
-            topCat.status === 'exceeded'
-              ? 'Melebihi'
-              : topCat.status === 'warning'
-                ? 'Hampir habis'
-                : 'Aman',
-          rightBottomText:
+          amountLabel:
             topCat.remaining !== null
               ? topCat.remaining < 0
-                ? `Lebih Rp${Math.abs(topCat.remaining).toLocaleString('id-ID')}`
-                : `Sisa Rp${topCat.remaining.toLocaleString('id-ID')}`
-              : undefined,
-          gradient: 'linear-gradient(180deg, #9B3065 0%, #7A234E 100%)',
-          textColor: '#FFFFFF',
+                ? 'Lewat jatah'
+                : 'Sisa jatah'
+              : 'Terpakai periode ini',
+          amount: topCat.remaining !== null ? Math.abs(topCat.remaining) : topCat.spent,
+          subtitle: `${topCat.transactionCount} transaksi`,
+          rightBottomText:
+            topCat.limit !== null
+              ? `Terpakai ${rp(topCat.spent)} dari ${rp(topCat.limit)}`
+              : `${topCat.transactionCount} transaksi, tanpa batas`,
+          dailySeries: dailyExpenseSeries(selectedSummary, topCat.category.id),
           icon: topCat.category.icon,
-          actionLabel: 'Rincian',
-          onAction: () => onNavigateHistoryCategory(topCat.category.id),
+          actionLabel: 'Catat',
+          onAction: () => onOpenQuickAdd({ type: 'expense', categoryId: topCat.category.id }),
+          onCardClick: () => onNavigateHistoryCategory(topCat.category.id),
         };
       }
 
@@ -197,18 +203,19 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
               ? 'Cepat'
               : 'Sesuai';
         return {
+          ...base,
           id: 'deck_daily_safe',
-          eyebrow: 'Batas Aman Harian',
-          title: `${Math.max(1, selectedSummary.period.remainingDays)} Hari Menuju Gajian`,
-          subtitle: `Rata-rata keluar ${formatRupiah(selectedSummary.dailyAverageSpend, true)}/hr`,
+          form: 'plain',
+          material: 'nila',
+          eyebrow: 'Batas aman harian',
+          title: `${Math.max(1, selectedSummary.period.remainingDays)} hari menuju gajian`,
+          subtitle: `Rata-rata keluar ${rp(selectedSummary.dailyAverageSpend)} per hari`,
           amount: selectedSummary.dailySafeSpend,
-          amountLabel: 'Batas aman per hari',
+          amountLabel: 'Aman per hari',
           rightTopBadge: paceLabel,
-          rightBottomText: `Ideal ${formatRupiah(selectedSummary.idealDailySpend, true)}/hr`,
-          gradient: 'linear-gradient(180deg, #117E8C 0%, #0B5D68 100%)',
-          textColor: '#FFFFFF',
+          rightBottomText: `Ideal ${rp(selectedSummary.idealDailySpend)} per hari`,
           icon: 'calendar',
-          actionLabel: '+ Catat',
+          actionLabel: 'Catat',
           onAction: () => onOpenQuickAdd({ type: 'expense' }),
         };
       }
@@ -219,22 +226,25 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
           prevExp > 0
             ? `${selectedSummary.totalExpense >= prevExp ? '+' : ''}${Math.round(
                 ((selectedSummary.totalExpense - prevExp) / prevExp) * 100
-              )}% vs periode lalu`
+              )}% dari periode lalu`
             : `${Math.round(selectedSummary.expenseRatioPercent)}% dari pemasukan`;
         return {
+          ...base,
           id: 'deck_total_expense',
-          eyebrow: 'Total Pengeluaran Periode',
+          form: 'plain',
+          material: 'liat',
+          eyebrow: 'Total keluar periode ini',
           title: selectedSummary.period.label,
           subtitle: deltaText,
           amount: selectedSummary.totalExpense,
           progressPercent: Math.min(100, selectedSummary.expenseRatioPercent),
           rightTopBadge: `${Math.round(selectedSummary.expenseRatioPercent)}%`,
-          rightBottomText: 'Rasio keluar',
-          gradient: 'linear-gradient(180deg, #C72839 0%, #9E1B29 100%)',
-          textColor: '#FFFFFF',
           icon: 'history',
           actionLabel: 'Rincian',
-          onAction: () => setFlowKind('expense'),
+          onAction: () => {
+            setFlowOrigin(null);
+            setFlowKind('expense');
+          },
         };
       }
 
@@ -245,43 +255,37 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         const dailyText =
           item.category.showDailyAllowance && item.dailyBudgetRemaining !== null
             ? item.dailyBudgetRemaining < 0
-              ? `Lewat ${formatRupiah(Math.abs(item.dailyBudgetRemaining), true)} hari ini`
-              : `Sisa hari ini ${formatRupiah(item.dailyBudgetRemaining, true)}`
+              ? `Lewat ${rp(Math.abs(item.dailyBudgetRemaining))} hari ini`
+              : `Sisa hari ini ${rp(item.dailyBudgetRemaining)}`
             : null;
         return {
+          ...base,
           id: `deck_custom_cat_${cid}`,
-          eyebrow: item.category.showDailyAllowance ? 'Pos Harian' : 'Pos Anggaran',
+          form: 'category',
+          material: 'liat',
+          eyebrow: item.category.showDailyAllowance ? 'Pos harian' : 'Pos anggaran',
           title: item.category.name,
           amountLabel:
             item.remaining !== null
               ? item.remaining < 0
-                ? 'Melebihi jatah sebesar'
-                : 'Sisa jatah periode ini'
-              : 'Total terpakai periode ini',
+                ? 'Lewat jatah'
+                : 'Sisa jatah'
+              : 'Terpakai periode ini',
           amount: item.remaining !== null ? Math.abs(item.remaining) : item.spent,
           subtitle:
             item.limit !== null
-              ? `Terpakai ${formatRupiah(item.spent, true)} / ${formatRupiah(item.limit, true)}`
-              : `${item.transactionCount} transaksi · Tanpa batas`,
-          progressPercent: item.percentUsed ?? undefined,
-          rightTopBadge:
-            item.status === 'exceeded'
-              ? 'Melebihi'
-              : item.status === 'warning'
-                ? 'Hampir habis'
-                : item.status === 'safe'
-                  ? 'Aman'
-                  : 'Bebas',
-          rightBottomText: dailyText ?? `${item.transactionCount} transaksi`,
-          gradient:
-            item.status === 'exceeded'
-              ? colorGradients['#B82535']
-              : colorGradients[item.category.color] ?? colorGradients['#2B2E38'],
-          textColor: '#FFFFFF',
+              ? `Terpakai ${rp(item.spent)} dari ${rp(item.limit)}`
+              : `${item.transactionCount} transaksi, tanpa batas`,
+          rightBottomText:
+            dailyText ??
+            (item.limit !== null
+              ? `Terpakai ${rp(item.spent)} dari ${rp(item.limit)}`
+              : `${item.transactionCount} transaksi`),
+          dailySeries: dailyExpenseSeries(selectedSummary, cid),
           icon: item.category.icon,
-          actionLabel: '+ Catat',
-          onAction: () =>
-            onOpenQuickAdd({ type: 'expense', categoryId: item.category.id }),
+          actionLabel: 'Catat',
+          onAction: () => onOpenQuickAdd({ type: 'expense', categoryId: item.category.id }),
+          onCardClick: () => onNavigateHistoryCategory(item.category.id),
         };
       }
 
@@ -289,43 +293,20 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         const gid = slotId.slice(5);
         const gp = goalsProgress.find((g) => g.goal.id === gid);
         if (!gp) return null;
-        return {
-          id: `deck_custom_goal_${gid}`,
-          eyebrow: 'Target Tabungan',
-          title: gp.goal.name,
-          subtitle: `Terkumpul dari target Rp${gp.goal.targetAmount.toLocaleString('id-ID')}`,
-          amount: gp.totalSaved,
-          progressPercent: gp.percent,
-          rightTopBadge: `${Math.round(gp.percent)}%`,
-          rightBottomText:
-            gp.remaining > 0
-              ? `Sisa Rp${gp.remaining.toLocaleString('id-ID')}`
-              : 'Target tercapai',
-          gradient: colorGradients[gp.goal.color] ?? colorGradients['#157A4C'],
-          textColor: '#FFFFFF',
-          icon: gp.goal.icon,
-          actionLabel: '+ Setor',
-          onAction: () => onOpenQuickAdd({ type: 'saving', goalId: gp.goal.id }),
-        };
+        return goalCard(gp, `deck_custom_goal_${gid}`);
       }
 
       return null;
     };
 
     const chosen =
-      Array.isArray(state.settings.homeDeckCards) &&
-      state.settings.homeDeckCards.length > 0
+      Array.isArray(state.settings.homeDeckCards) && state.settings.homeDeckCards.length > 0
         ? state.settings.homeDeckCards
         : DEFAULT_HOME_DECK_CARDS;
 
-    const built = chosen
-      .map(buildCardById)
-      .filter((c): c is DeckCardItem => c !== null);
-
+    const built = chosen.map(buildCardById).filter((c): c is DeckCardItem => c !== null);
     if (built.length > 0) return built;
-    return DEFAULT_HOME_DECK_CARDS.map(buildCardById).filter(
-      (c): c is DeckCardItem => c !== null
-    );
+    return DEFAULT_HOME_DECK_CARDS.map(buildCardById).filter((c): c is DeckCardItem => c !== null);
   }, [
     selectedSummary,
     previousSummary,
@@ -336,6 +317,7 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     onOpenQuickAdd,
     onNavigateBudget,
     onNavigateHistoryCategory,
+    toggleBillPaid,
   ]);
 
   if (!selectedSummary) return null;
@@ -356,17 +338,17 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     : [];
 
   return (
-    <div className="space-y-4 px-4 pb-32">
+    <div className="rk">
       <HeroBalanceCard
         summary={selectedSummary}
-        onQuickAddSalary={() =>
-          onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })
-        }
-        onOpenFlow={setFlowKind}
+        onQuickAddSalary={() => onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })}
+        onOpenFlow={openFlow}
+        onOpenSavings={() => onNavigateBudget('tabungan')}
       />
 
       <FlowBreakdownSheet
         kind={flowKind}
+        origin={flowOrigin}
         onClose={() => setFlowKind(null)}
         onOpenCategoryHistory={(catId) => {
           setFlowKind(null);
@@ -375,182 +357,102 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
       />
 
       {isEmpty ? (
-        <EmptyState
-          icon="salary"
-          title="Belum ada transaksi di periode ini"
-          description="Catat pemasukan Gaji untuk memulai siklus periode baru dari nol, atau langsung catat pengeluaran pertamamu."
-          actionLabel="Catat Gaji Sekarang"
-          onAction={() =>
-            onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })
-          }
-          secondaryLabel="Muat Data Contoh (Sementara)"
-          onSecondary={enableSamplePreview}
-        />
+        <div className="mt-10">
+          <EmptyState
+            icon="salary"
+            title="Belum ada transaksi di periode ini"
+            description="Catat pemasukan gaji untuk memulai periode baru dari nol, atau langsung catat pengeluaran pertamamu."
+            actionLabel="Catat gaji sekarang"
+            onAction={() => onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })}
+            secondaryLabel="Muat data contoh (sementara)"
+            onSecondary={enableSamplePreview}
+          />
+        </div>
       ) : (
         <>
-          {/* Tactile 3D swipeable stacked highlight cards + 1-tap Atur 3 Kartu */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-0.5">
-              <span
-                className="text-xs font-bold"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Kartu Sorotan
-              </span>
-              <button
-                type="button"
-                onClick={() => setDeckEditorOpen(true)}
-                className="pressable inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <AppIcon name="settings" size={12} />
-                <span>Atur Kartu</span>
-              </button>
-            </div>
-            <SwipeCardDeck items={deckItems} />
+          <div className="rk-sec">
+            <h2>Sorotan</h2>
+            <button type="button" className="rk-textbtn" onClick={() => setDeckEditorOpen(true)}>
+              Atur kartu
+            </button>
           </div>
+          <SwipeCardDeck items={deckItems} variant="rail" />
 
-          <HomeDeckEditorModal
-            open={deckEditorOpen}
-            onClose={() => setDeckEditorOpen(false)}
-          />
+          <HomeDeckEditorModal open={deckEditorOpen} onClose={() => setDeckEditorOpen(false)} />
 
-          {/* Daily Remaining Budget strip for daily-tracked categories (e.g. Konsumsi) */}
+          {/* Daily allowance for categories that track a per-day limit (e.g. makan) */}
           {dailyTrackedCategories.length > 0 && (
-            <div className="space-y-2">
+            <div className="rk-rows" style={{ marginTop: 34 }}>
               {dailyTrackedCategories.map((item) => {
                 const remToday = item.dailyBudgetRemaining ?? 0;
                 const dailyCap = item.dailyBudgetLimit ?? 0;
                 const isOver = remToday < 0;
                 const isLow = !isOver && dailyCap > 0 && remToday <= dailyCap * 0.25;
                 return (
-                  <div
-                    key={item.category.id}
-                    className="flex items-center justify-between gap-3 rounded-[20px] border px-3.5 py-3"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: isOver
-                        ? 'var(--danger-fg)'
-                        : 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
-                        style={{ backgroundColor: item.category.color }}
-                      >
-                        <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={17} />
+                  <div key={item.category.id} className="rk-r">
+                    <span
+                      className="rk-dot"
+                      style={{ backgroundColor: mutedColor(item.category.color) }}
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      className="rk-t rk-press"
+                      onClick={() => onNavigateHistoryCategory(item.category.id)}
+                    >
+                      <b>Jatah {item.category.name.toLowerCase()} hari ini</b>
+                      <span className="num-tabular">
+                        <PrivacyAmount amount={item.spentToday} compact /> dari{' '}
+                        <PrivacyAmount amount={dailyCap} compact />
                       </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-bold">
-                            Sisa Harian · {item.category.name}
-                          </span>
-                        </div>
-                        <div
-                          className="num-tabular truncate text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          Hari ini <PrivacyAmount amount={item.spentToday} compact /> /{' '}
-                          <PrivacyAmount amount={dailyCap} compact /> ·{' '}
-                          {Math.max(1, selectedSummary.period.remainingDays)} hr lagi
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div className="text-right">
-                        <div
-                          className="num-tabular font-display text-sm font-extrabold"
-                          style={{
-                            color: isOver
-                              ? 'var(--danger-fg)'
-                              : isLow
-                                ? 'var(--warn-fg)'
-                                : 'var(--safe-fg)',
-                          }}
-                        >
-                          {isOver ? '-' : ''}
-                          <PrivacyAmount amount={Math.abs(remToday)} />
-                        </div>
-                        <div
-                          className="text-[10px] font-semibold"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {isOver ? 'Lewat jatah' : 'Sisa hari ini'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenQuickAdd({
-                            type: 'expense',
-                            categoryId: item.category.id,
-                          })
-                        }
-                        aria-label={`Catat ${item.category.name}`}
-                        className="pressable flex h-9 w-9 items-center justify-center rounded-xl"
-                        style={{
-                          backgroundColor: 'var(--fab-bg)',
-                          color: 'var(--fab-fg)',
-                        }}
-                      >
-                        <AppIcon name="plus" size={16} />
-                      </button>
-                    </div>
+                    </button>
+                    <span className={`rk-n ${isOver ? 'st-over' : isLow ? 'st-warn' : 'st-ok'}`}>
+                      {isOver ? '+' : ''}
+                      <PrivacyAmount amount={Math.abs(remToday)} compact />
+                      <small>{isOver ? 'lewat jatah' : 'masih aman'}</small>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuickAdd({ type: 'expense', categoryId: item.category.id })}
+                      aria-label={`Catat ${item.category.name}`}
+                      className="rk-plus"
+                    >
+                      <AppIcon name="plus" size={18} />
+                    </button>
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* Full-bleed cumulative spending trend vs previous payday period (Reference 4) */}
-          <SpendingTrendChart
-            current={selectedSummary}
-            previous={previousSummary}
-          />
+          <SpendingTrendChart current={selectedSummary} previous={previousSummary} />
 
-          {/* Asymmetric 2-column Editorial Masonry matching Reference 4 exactly */}
-          <div className="grid grid-cols-2 items-stretch gap-3">
-            <div className="flex flex-col gap-3">
-              <CategoryTreemap
-                summary={selectedSummary}
-                onSelectCategory={onNavigateHistoryCategory}
-              />
+          <section aria-label="Rincian">
+            <div className="rk-sec">
+              <h2>Rincian</h2>
+            </div>
+            <div className="rk-quad">
+              <CategoryTreemap summary={selectedSummary} onSelectCategory={onNavigateHistoryCategory} />
+              <DailySafeSpendCard summary={selectedSummary} />
+              <CashflowCompareCard summary={selectedSummary} onOpen={(el) => openFlow('expense', el)} />
               <SavingsRateChart
                 periods={periods}
                 selectedSummary={selectedSummary}
                 targetPercent={state.settings.savingsTargetPercent}
+                onOpen={() => onNavigateBudget('tabungan')}
               />
             </div>
+          </section>
 
-            <div className="flex flex-col gap-3">
-              <DailySafeSpendCard summary={selectedSummary} />
-              <CashflowCompareCard summary={selectedSummary} />
-            </div>
-          </div>
-
-          {/* Flagged budget watch strip if any category is warning or exceeded */}
           {flaggedCategories.length > 0 && (
             <section aria-label="Pos anggaran perlu perhatian">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-display text-base font-bold">
-                  Pos Perlu Perhatian
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => onNavigateBudget('kategori')}
-                  className="min-h-[36px] text-xs font-semibold underline-offset-4 hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Lihat semua pos
+              <div className="rk-sec">
+                <h2>Perlu perhatian</h2>
+                <button type="button" onClick={() => onNavigateBudget('kategori')} className="rk-textbtn">
+                  Semua pos
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="rk-rows">
                 {flaggedCategories.map((item) => {
                   const isOver = item.status === 'exceeded';
                   return (
@@ -558,44 +460,28 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
                       key={item.category.id}
                       type="button"
                       onClick={() => onNavigateBudget('kategori')}
-                      className="pressable flex min-h-[62px] w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3 text-left"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
+                      className="rk-r is-stack rk-press"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
-                          style={{ backgroundColor: item.category.color }}
-                        >
-                          <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={18} />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">
-                            {item.category.name}
-                          </div>
-                          <div
-                            className="text-xs"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <PrivacyAmount amount={item.spent} compact /> /{' '}
-                            <PrivacyAmount amount={item.limit ?? 0} compact />
-                          </div>
-                        </div>
-                      </div>
-
                       <span
-                        className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold"
-                        style={{
-                          backgroundColor: isOver
-                            ? 'var(--danger-bg)'
-                            : 'var(--warn-bg)',
-                          color: isOver ? 'var(--danger-fg)' : 'var(--warn-fg)',
-                        }}
-                      >
-                        {isOver ? 'Melebihi' : 'Hampir habis'}
+                        className="rk-dot"
+                        style={{ backgroundColor: mutedColor(item.category.color) }}
+                        aria-hidden="true"
+                      />
+                      <span className="rk-t">
+                        <b>{item.category.name}</b>
+                        <span className="num-tabular">
+                          <PrivacyAmount amount={item.spent} compact /> dari{' '}
+                          <PrivacyAmount amount={item.limit ?? 0} compact />
+                        </span>
                       </span>
+                      <span className={`rk-n ${isOver ? 'st-over' : 'st-warn'}`}>
+                        <small style={{ color: 'inherit' }}>{isOver ? 'Lewat batas' : 'Hampir habis'}</small>
+                      </span>
+                      <Ruas
+                        pct={item.percentUsed ?? 0}
+                        tone={isOver ? 'over' : 'warn'}
+                        label={`${Math.round(item.percentUsed ?? 0)}% terpakai`}
+                      />
                     </button>
                   );
                 })}
@@ -603,21 +489,13 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
             </section>
           )}
 
-          {/* Plain-language Audit Recommendations */}
           {recommendations.length > 0 && (
             <section aria-label="Audit dan saran perbaikan">
-              <div className="mb-2.5 flex items-center justify-between">
-                <h2 className="font-display text-base font-bold">
-                  Audit & Saran Perbaikan
-                </h2>
-                <span
-                  className="text-xs"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {recommendations.length} temuan
-                </span>
+              <div className="rk-sec">
+                <h2>Dari Réka</h2>
+                <span className="rk-k">{recommendations.length} temuan</span>
               </div>
-              <div className="space-y-2.5">
+              <div>
                 {recommendations.map((rec) => (
                   <RecommendationCard key={rec.id} item={rec} />
                 ))}

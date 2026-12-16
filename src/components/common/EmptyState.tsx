@@ -12,6 +12,7 @@ interface EmptyStateProps {
   onSecondary?: () => void;
 }
 
+/** Nothing to show yet: a quiet line of type and one way forward, no box */
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon,
   title,
@@ -22,39 +23,27 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onSecondary,
 }) => {
   return (
-    <div
-      className="rounded-[22px] border p-6 text-center"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'var(--border-subtle)',
-      }}
-    >
-      <div
-        className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl"
-        style={{
-          backgroundColor: 'var(--bg-surface-2)',
-          color: 'var(--text-primary)',
-        }}
-      >
+    <div className="px-3 py-12 text-center">
+      <div className="mx-auto mb-3 flex justify-center" style={{ color: 'var(--text-muted)' }} aria-hidden="true">
         <AppIcon name={icon} size={22} />
       </div>
-      <h3 className="font-display text-lg font-semibold">{title}</h3>
+      <h3 className="text-[15px] font-semibold">{title}</h3>
       <p
-        className="mx-auto mt-1.5 max-w-[300px] text-sm"
-        style={{ color: 'var(--text-secondary)' }}
+        className="mx-auto mt-1 max-w-[300px] text-[13.5px] leading-relaxed"
+        style={{ color: 'var(--text-muted)' }}
       >
         {description}
       </p>
       {(actionLabel || secondaryLabel) && (
-        <div className="mt-5 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
+        <div className="mt-6 flex flex-col items-center justify-center gap-2 sm:flex-row">
           {actionLabel && onAction && (
             <button
               type="button"
               onClick={onAction}
-              className="pressable min-h-[48px] w-full rounded-xl px-5 text-sm font-semibold sm:w-auto"
+              className="pressable min-h-[48px] rounded-full px-6 text-[14px] font-bold"
               style={{
-                backgroundColor: 'var(--fab-bg)',
-                color: 'var(--fab-fg)',
+                backgroundColor: 'var(--ink)',
+                color: 'var(--on-ink)',
               }}
             >
               {actionLabel}
@@ -64,10 +53,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             <button
               type="button"
               onClick={onSecondary}
-              className="pressable min-h-[48px] w-full rounded-xl border px-4 text-sm font-medium sm:w-auto"
+              className="pressable min-h-[44px] rounded-full border px-5 text-[13.5px] font-semibold"
               style={{
-                backgroundColor: 'var(--bg-surface-2)',
-                borderColor: 'var(--border-subtle)',
+                borderColor: 'var(--line-2)',
                 color: 'var(--text-primary)',
               }}
             >

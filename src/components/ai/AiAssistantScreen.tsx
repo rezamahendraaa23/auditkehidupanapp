@@ -299,13 +299,15 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
           style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}
         >
           {/* Header */}
-          <div className="flex items-center gap-3 px-4 pb-2 pt-3">
-            <RekaBuddy mood={mood} size={40} levelRef={levelRef} />
+          <div className="flex items-center gap-3 pb-2 pl-[18px] pr-3 pt-4">
+            <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
+              <RekaBuddy mood={mood} size={40} levelRef={levelRef} />
+            </span>
             <div className="min-w-0 flex-1">
-              <h2 id="ai-title" className="font-display text-lg font-bold leading-tight">
+              <h2 id="ai-title" className="font-display text-[16px] font-medium leading-tight">
                 Réka
               </h2>
-              <p className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="truncate text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                 {recording
                   ? 'Réka dengerin...'
                   : busy
@@ -321,10 +323,9 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   chat.newChat();
                 }}
                 aria-label="Mulai chat baru"
-                className="pressable flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold"
-                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                className="pressable flex h-10 items-center rounded-full border px-4 text-[13px] font-semibold"
+                style={{ borderColor: 'var(--line-2)' }}
               >
-                <AppIcon name="edit" size={14} />
                 Baru
               </button>
             )}
@@ -333,36 +334,38 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 type="button"
                 onClick={() => setShowKeySetup(true)}
                 aria-label="Atur API Key Réka"
-                className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                className="pressable flex h-11 w-10 shrink-0 items-center justify-center rounded-full"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                <AppIcon name="settings" size={17} />
+                <AppIcon name="settings" size={18} />
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Tutup Réka"
-              className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-              style={{ backgroundColor: 'var(--bg-surface-2)' }}
+              className="pressable flex h-11 w-10 shrink-0 items-center justify-center rounded-full"
+              style={{ color: 'var(--text-secondary)' }}
             >
-              <AppIcon name="chevron-up" size={18} />
+              <AppIcon name="chevron-up" size={20} />
             </button>
           </div>
 
           {/* Conversation */}
-          <div ref={listRef} className="flex-1 overflow-y-auto px-4 pb-3" aria-live="polite">
+          <div ref={listRef} className="flex-1 overflow-y-auto px-[22px] pb-3" aria-live="polite">
             {needsKey ? (
-              <div className="mx-auto mt-6 max-w-[380px] space-y-3">
-                <div className="flex justify-center">
+              <div className="mx-auto mt-6 max-w-[380px] space-y-4">
+                <div className="flex justify-center" style={{ color: 'var(--text-primary)' }}>
                   <RekaBuddy mood="idle" size={88} followPointer />
                 </div>
-                <h3 className="text-center font-display text-lg font-bold">Sambungkan otak Réka</h3>
+                <h3 className="text-center font-display text-[24px]" style={{ fontWeight: 300, letterSpacing: '-0.02em' }}>
+                  Sambungkan otak Réka
+                </h3>
                 <div
                   role="tablist"
                   aria-label="Pilih penyedia AI"
-                  className="grid grid-cols-2 gap-1 rounded-xl p-1"
-                  style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                  className="grid grid-cols-2 border-b"
+                  style={{ borderColor: 'var(--line)' }}
                 >
                   {(['groq', 'gemini'] as const).map((p) => (
                     <button
@@ -378,13 +381,13 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                         setModelChecks({});
                         setCheckModels([]);
                       }}
-                      className="pressable min-h-[40px] rounded-lg text-[13px] font-bold"
+                      className="-mb-px min-h-[46px] border-b-2 text-[14px] font-semibold"
                       style={{
-                        backgroundColor: provider === p ? 'var(--bg-surface)' : 'transparent',
+                        borderColor: provider === p ? 'var(--accent)' : 'transparent',
                         color: provider === p ? 'var(--text-primary)' : 'var(--text-muted)',
                       }}
                     >
-                      {p === 'groq' ? 'Groq · paling cepat' : 'Gemini'}
+                      {p === 'groq' ? 'Groq, paling cepat' : 'Gemini'}
                     </button>
                   ))}
                 </div>
@@ -416,8 +419,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                     setKeyInput(e.target.value);
                     setKeyStatus(null);
                   }}
-                  className="min-h-[48px] w-full rounded-xl border px-3 text-sm"
-                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+                  className="min-h-[48px] w-full border-b bg-transparent text-[15px] outline-none focus:border-[color:var(--accent)]"
+                  style={{ borderColor: 'var(--line-2)', caretColor: 'var(--accent)', outline: 'none' }}
                 />
                 {findingModels && (
                   <p className="flex items-center gap-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
@@ -426,8 +429,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 )}
                 {checkModels.length > 0 && (
                   <ul
-                    className="space-y-1.5 rounded-xl border px-3 py-2.5"
-                    style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                    className="space-y-1.5 border-y py-2.5"
+                    style={{ borderColor: 'var(--line)' }}
                     aria-label="Pengecekan model Gemini"
                   >
                     {checkModels.map((model) => {
@@ -444,9 +447,9 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                                 : 'Menunggu';
                       const color =
                         st === 'ok'
-                          ? 'var(--safe-fg)'
+                          ? 'var(--ok)'
                           : st === 'failed'
-                            ? 'var(--danger-fg)'
+                            ? 'var(--over)'
                             : 'var(--text-muted)';
                       return (
                         <li key={model} className="flex items-center gap-2.5 text-[13px]" style={{ opacity: st ? 1 : 0.5 }}>
@@ -472,11 +475,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 )}
                 {keyStatus && (
                   <p
-                    className="rounded-xl px-3 py-2 text-xs"
-                    style={{
-                      backgroundColor: keyStatus.ok ? 'var(--safe-bg)' : 'var(--danger-bg)',
-                      color: keyStatus.ok ? 'var(--safe-fg)' : 'var(--danger-fg)',
-                    }}
+                    className="text-[13px] font-medium"
+                    style={{ color: keyStatus.ok ? 'var(--ok)' : 'var(--over)' }}
                   >
                     {keyStatus.text}
                   </p>
@@ -485,8 +485,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   type="button"
                   disabled={keyBusy}
                   onClick={handleSaveKey}
-                  className="pressable min-h-[48px] w-full rounded-xl text-sm font-bold disabled:opacity-70"
-                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                  className="pressable min-h-[52px] w-full rounded-full text-[14px] font-bold disabled:opacity-70"
+                  style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                 >
                   {keyBusy ? 'Mengecek key...' : 'Simpan & sambungkan'}
                 </button>
@@ -497,8 +497,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                       saveGroqApiKey('');
                       setKeyStatus({ ok: true, text: 'Key Groq dihapus dari HP ini.' });
                     }}
-                    className="pressable min-h-[44px] w-full rounded-xl text-sm font-bold"
-                    style={{ color: 'var(--danger-fg)' }}
+                    className="pressable min-h-[44px] w-full rounded-full text-[13.5px] font-semibold"
+                    style={{ color: 'var(--over)' }}
                   >
                     Hapus key Groq
                   </button>
@@ -507,7 +507,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                   <button
                     type="button"
                     onClick={() => setShowKeySetup(false)}
-                    className="pressable min-h-[44px] w-full rounded-xl text-sm font-bold"
+                    className="pressable min-h-[44px] w-full rounded-full text-[13.5px] font-semibold"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     Batal
@@ -518,21 +518,25 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 </p>
               </div>
             ) : empty ? (
-              <div className="flex min-h-full flex-col items-center justify-center pb-6 text-center">
-                <RekaBuddy mood={mood} size={120} levelRef={levelRef} followPointer onTap={() => {}} label="Réka, ketuk buat nyapa" />
-                <h3 className="mt-6 font-display text-xl font-bold">Hai, aku Réka!</h3>
-                <p className="mt-1 max-w-[300px] text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              <div className="flex min-h-full flex-col justify-center pb-6">
+                <div style={{ color: 'var(--text-primary)' }}>
+                  <RekaBuddy mood={mood} size={72} levelRef={levelRef} followPointer onTap={() => {}} label="Réka, ketuk buat nyapa" />
+                </div>
+                <h3 className="mt-4 font-display text-[29px] leading-[1.22]" style={{ fontWeight: 300, letterSpacing: '-0.02em' }}>
+                  Hai, aku Réka.
+                </h3>
+                <p className="mt-2 max-w-[320px] text-[14px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   Partner keuanganmu. Tahan mic lalu bilang <strong>"makan siang 20rb"</strong>, atau tanya
                   apa aja soal uangmu.
                 </p>
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <div className="mt-6 border-t" style={{ borderColor: 'var(--line)' }}>
                   {SUGGESTIONS.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => void send({ text: s })}
-                      className="pressable rounded-full border px-3.5 py-2 text-[12.5px] font-semibold"
-                      style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                      className="pressable block min-h-[50px] w-full border-b text-left text-[14px]"
+                      style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
                     >
                       {s}
                     </button>
@@ -540,38 +544,34 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                 </div>
               </div>
             ) : (
-              <ul className="space-y-3 pt-2">
+              <ul className="space-y-5 pt-3">
                 {messages.map((m) => (
-                  <li key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                  <li key={m.id}>
                     {m.role === 'user' ? (
                       <div
-                        className="max-w-[82%] rounded-[20px] rounded-br-md px-3.5 py-2.5 text-[14px]"
-                        style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                        className="font-display text-[22px] leading-[1.25]"
+                        style={{ fontWeight: 300, letterSpacing: '-0.015em', color: 'var(--text-primary)' }}
                       >
                         {m.voice && (
-                          <span className="mb-0.5 flex items-center gap-1 text-[10.5px] font-bold opacity-70">
+                          <span
+                            className="mb-1 flex items-center gap-1 text-[11.5px] font-semibold"
+                            style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-body)', letterSpacing: 0 }}
+                          >
                             <AppIcon name="mic" size={11} /> Suara
                           </span>
                         )}
                         {m.text}
                       </div>
                     ) : (
-                      <div className="w-full max-w-[92%] space-y-2">
+                      <div className="w-full space-y-4">
                         <div
-                          className="rounded-[20px] rounded-bl-md border px-3.5 py-2.5 text-[14px] leading-relaxed"
-                          style={{
-                            backgroundColor: m.error ? 'var(--danger-bg)' : 'var(--bg-surface)',
-                            borderColor: m.error ? 'transparent' : 'var(--border-subtle)',
-                            color: m.error ? 'var(--danger-fg)' : undefined,
-                          }}
+                          className="text-[15.5px] leading-[1.6]"
+                          style={{ color: m.error ? 'var(--over)' : undefined }}
                         >
                           {m.thinking ? (
                             <>
-                              <span className="ai-dots inline-flex py-1" style={{ color: 'var(--text-muted)' }} aria-label="Réka sedang menjawab">
-                                <span />
-                                <span />
-                                <span />
-                              </span>
+                              <RekaDots mode="thinking" size={9} />
+                              <span className="sr-only">Réka sedang menjawab</span>
                               <RekaWaitLine />
                             </>
                           ) : (
@@ -582,8 +582,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                               type="button"
                               disabled={busy}
                               onClick={() => void send(m.retry!, m.id)}
-                              className="pressable mt-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold"
-                              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                              className="pressable mt-1 flex min-h-[40px] items-center gap-1.5 text-[13.5px] font-bold underline underline-offset-4"
+                              style={{ color: 'var(--text-primary)' }}
                             >
                               <AppIcon name="sync" size={13} /> Coba lagi
                             </button>
@@ -607,19 +607,15 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
 
           {/* Composer */}
           {!needsKey && (
-            <div className="px-3 pb-3 pt-1">
+            <div className="px-[22px] pb-3 pt-1">
               {notice && (
-                <p
-                  className="mb-2 rounded-xl px-3 py-2 text-xs"
-                  style={{ backgroundColor: 'var(--warn-bg)', color: 'var(--warn-fg)' }}
-                  role="status"
-                >
+                <p className="mb-2 text-[12.5px]" style={{ color: 'var(--warn)' }} role="status">
                   {notice}
                 </p>
               )}
               <form
-                className="flex items-end gap-2 rounded-[26px] border py-1.5 pl-4 pr-1.5"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+                className="flex items-end gap-2 border-t pt-2"
+                style={{ borderColor: 'var(--line)' }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   const t = input;
@@ -629,11 +625,13 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
               >
                 {recording ? (
                   <div key="rec" className="flex min-h-[44px] flex-1 items-center gap-2.5">
-                    <RekaBuddy mood="listening" size={34} levelRef={levelRef} />
+                    <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
+                      <RekaBuddy mood="listening" size={34} levelRef={levelRef} />
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex justify-start"><RekaDots mode="listening" levelRef={levelRef} size={7} /></div>
+                      <RekaDots mode="listening" levelRef={levelRef} size={7} />
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        {latched ? 'Ketuk tombol merah untuk kirim' : 'Lepas untuk kirim'}
+                        {latched ? 'Ketuk tombol bulat untuk kirim' : 'Lepas untuk kirim'}
                       </div>
                     </div>
                     <button
@@ -641,7 +639,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                       onClick={cancelRecording}
                       aria-label="Batal rekam"
                       className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                      style={{ backgroundColor: 'var(--bg-surface-2)' }}
+                      style={{ color: 'var(--text-secondary)' }}
                     >
                       <AppIcon name="close" size={16} />
                     </button>
@@ -663,8 +661,8 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                         }
                       }}
                       placeholder="Ketik atau tahan mic..."
-                      className="max-h-28 min-h-[44px] flex-1 resize-none bg-transparent py-2.5 text-[15px] outline-none"
-                      style={{ fieldSizing: 'content' } as React.CSSProperties}
+                      className="max-h-28 min-h-[44px] flex-1 resize-none bg-transparent py-2.5 text-[15.5px] outline-none"
+                      style={{ fieldSizing: 'content', caretColor: 'var(--accent)', outline: 'none' } as React.CSSProperties}
                     />
                   </React.Fragment>
                 )}
@@ -675,7 +673,7 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                     disabled={busy}
                     aria-label="Kirim"
                     className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-60"
-                    style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                    style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                   >
                     <AppIcon name="send" size={18} />
                   </button>
@@ -695,8 +693,9 @@ export const AiAssistantScreen: React.FC<AiAssistantScreenProps> = ({ open, onCl
                     aria-label={recording ? 'Kirim pesan suara' : 'Tahan untuk bicara'}
                     className="pressable flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-full disabled:opacity-60"
                     style={{
-                      backgroundColor: recording ? 'var(--danger-fg)' : 'var(--fab-bg)',
-                      color: recording ? '#fff' : 'var(--fab-fg)',
+                      backgroundColor: 'var(--ink)',
+                      color: 'var(--on-ink)',
+                      boxShadow: recording ? '0 0 0 4px var(--bg-canvas), 0 0 0 5px var(--accent)' : 'none',
                       touchAction: 'none',
                     }}
                   >

@@ -19,6 +19,7 @@ import {
   type ApkDownloadProgress,
 } from '../engine/apkUpdater';
 import { maskApiKeyPreview } from '../engine/receiptScanner';
+import { syncKeyHint } from '../engine/syncKey';
 import { readLocalSecretsMirror, writeLocalSecretsMirror } from '../storage/db';
 import { useAppStore } from '../store/useAppStore';
 import type { Category, PaydayHolidayPolicy } from '../types/finance';
@@ -543,6 +544,12 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     e.preventDefault();
     const cleanUrl = (syncUrlInputRef.current?.value ?? endpointUrl).trim();
     const cleanKey = (syncKeyInputRef.current?.value ?? syncKey).trim();
+    const keyCheck = syncKeyHint(cleanKey);
+    if (keyCheck.level === 'error') {
+      setSyncFeedback({ ok: false, text: `SYNC_KEY belum benar. ${keyCheck.text}` });
+      syncKeyInputRef.current?.focus();
+      return;
+    }
     const hadExisting =
       Boolean(state.settings.syncEndpointUrl.trim()) ||
       Boolean(state.settings.syncKey.trim());
@@ -569,6 +576,12 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
   const handlePushNow = async () => {
     const cleanUrl = (syncUrlInputRef.current?.value ?? endpointUrl).trim();
     const cleanKey = (syncKeyInputRef.current?.value ?? syncKey).trim();
+    const keyCheck = syncKeyHint(cleanKey);
+    if (keyCheck.level === 'error') {
+      setSyncFeedback({ ok: false, text: `SYNC_KEY belum benar. ${keyCheck.text}` });
+      syncKeyInputRef.current?.focus();
+      return;
+    }
     if (
       cleanUrl !== state.settings.syncEndpointUrl ||
       cleanKey !== state.settings.syncKey
@@ -1890,6 +1903,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     onChange={(e) => setSyncKey(e.target.value)}
                     onInput={(e) => setSyncKey((e.target as HTMLInputElement).value)}
                     placeholder="Tempel SYNC_KEY pribadimu"
+                    aria-describedby="sync-key-hint"
+                    aria-invalid={syncKeyHint(syncKey).level === 'error'}
                     className="min-h-[44px] flex-1 rounded-xl border px-3 text-xs"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
@@ -1910,6 +1925,21 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     <AppIcon name={showKey ? 'eye-off' : 'eye'} size={16} />
                   </button>
                 </div>
+                {(() => {
+                  const hint = syncKeyHint(syncKey);
+                  return (
+                    <p
+                      id="sync-key-hint"
+                      className="mt-1.5 text-[11.5px] leading-relaxed"
+                      style={{
+                        color:
+                          hint.level === 'error' ? 'var(--danger-fg)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {hint.text}
+                    </p>
+                  );
+                })()}
               </div>
 
               <button

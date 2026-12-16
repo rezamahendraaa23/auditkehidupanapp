@@ -9,104 +9,122 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Dark Obsidian Theme (Default, calibrated directly to references 4, 5, 6, 7) */
+/*
+ * RÉKA "mewah minimal" (v2.0). Old variable names are kept so every screen re-skins at once;
+ * the new names (--ink, --accent, --line, --ok, --over, --warn) are for the redesigned parts.
+ * - Ink/ivory monochrome; one champagne accent for "today", the active tab, focus and Réka's light.
+ * - Status colours (ok / warn / over) are muted and only ever mark a state.
+ */
 html.dark {
   color-scheme: dark;
-  --bg-canvas: #050507;
-  --bg-surface: #121216;
-  --bg-surface-2: #1B1B21;
-  --bg-surface-3: #24242C;
-  --bg-hero-slab: #F4F4F6;
-  --bg-hero-track: #18181D;
-  --text-on-hero: #09090B;
-  --text-on-hero-muted: #4A4A52;
-  --text-primary: #F7F7FA;
-  --text-secondary: #A6A6B0;
-  --text-muted: #8E8E99;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --nav-bg: rgba(16, 16, 20, 0.96);
-  --nav-active-bg: #F7F7FA;
-  --nav-active-fg: #09090B;
-  --nav-pill-glass: rgba(255, 255, 255, 0.09);
-  --nav-pill-border: rgba(255, 255, 255, 0.14);
-  --nav-dock-shadow: 0 16px 38px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --nav-orb-shadow: 0 12px 28px rgba(0, 0, 0, 0.48), inset 0 1.5px 0 rgba(255, 255, 255, 0.72);
-  --fab-bg: #F7F7FA;
-  --fab-fg: #09090B;
-  --focus-ring: #F7F7FA;
+  --bg-canvas: #0C0C0D;
+  --bg-surface: #161617;
+  --bg-surface-2: #1F1F21;
+  --bg-surface-3: #29292C;
+  --bg-hero-slab: #161617;
+  --bg-hero-track: #1F1F21;
+  --text-on-hero: #EDEAE3;
+  --text-on-hero-muted: #ABA79E;
+  --text-primary: #EDEAE3;
+  --text-secondary: #ABA79E;
+  --text-muted: #8C887F;
+  --border-subtle: rgba(237, 234, 227, 0.09);
+  --border-strong: rgba(237, 234, 227, 0.2);
+  --nav-bg: rgba(12, 12, 13, 0.96);
+  --nav-active-bg: #EDEAE3;
+  --nav-active-fg: #0C0C0D;
+  --nav-pill-glass: rgba(237, 234, 227, 0.07);
+  --nav-pill-border: rgba(237, 234, 227, 0.12);
+  --nav-dock-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.7);
+  --nav-orb-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.7);
+  --fab-bg: #EDEAE3;
+  --fab-fg: #0C0C0D;
+  --focus-ring: #C9B37E;
 
-  /* Semantic status pills (WCAG AA verified) */
-  --safe-bg: #0D291F;
-  --safe-fg: #34D399;
-  --warn-bg: #2D2108;
-  --warn-fg: #FBBF24;
-  --danger-bg: #321118;
-  --danger-fg: #FB7185;
-  --info-bg: #11223E;
-  --info-fg: #7CB3FF;
+  --ink: #EDEAE3;
+  --on-ink: #0C0C0D;
+  --accent: #C9B37E;
+  --line: rgba(237, 234, 227, 0.09);
+  --line-2: rgba(237, 234, 227, 0.2);
+  --ok: #8EBF9F;
+  --warn: #D8B46A;
+  --over: #DE8C76;
 
-  /* Subtle matte tinted analytics surfaces matching reference 4 */
-  --card-trend-bg: #1B1217;
-  --card-trend-accent: #DE5B95;
-  --card-trend-prev: #88305B;
-  --card-cat-bg: #1C1510;
-  --card-pace-bg: #1B1810;
-  --card-pace-fill: #6E581A;
-  --card-pace-track: #2E2713;
-  --card-flow-bg: #111722;
-  --card-save-bg: #0E1B16;
-  --contour-opacity: 0.075;
+  --safe-bg: rgba(142, 191, 159, 0.13);
+  --safe-fg: #8EBF9F;
+  --warn-bg: rgba(216, 180, 106, 0.13);
+  --warn-fg: #D8B46A;
+  --danger-bg: rgba(222, 140, 118, 0.13);
+  --danger-fg: #DE8C76;
+  --info-bg: rgba(157, 179, 222, 0.13);
+  --info-fg: #9DB3DE;
+
+  --card-trend-bg: #161617;
+  --card-trend-accent: #EDEAE3;
+  --card-trend-prev: #8C887F;
+  --card-cat-bg: #161617;
+  --card-pace-bg: #161617;
+  --card-pace-fill: #C9B37E;
+  --card-pace-track: #29292C;
+  --card-flow-bg: #161617;
+  --card-save-bg: #161617;
+  --contour-opacity: 0;
 }
 
-/* Crisp Off-White Light Theme + Deep Obsidian Hero (calibrated to references 1, 8, 9) */
 html.light {
   color-scheme: light;
-  --bg-canvas: #F3F4F7;
+  --bg-canvas: #F6F4EF;
   --bg-surface: #FFFFFF;
-  --bg-surface-2: #ECEEF2;
-  --bg-surface-3: #DFE2E9;
-  --bg-hero-slab: #111622;
-  --bg-hero-track: #252C3D;
-  --text-on-hero: #FFFFFF;
-  --text-on-hero-muted: #BFC7D8;
-  --text-primary: #111318;
-  --text-secondary: #4B505C;
-  --text-muted: #595F6D;
-  --border-subtle: rgba(17, 19, 24, 0.08);
-  --border-strong: rgba(17, 19, 24, 0.16);
-  --nav-bg: rgba(255, 255, 255, 0.97);
-  --nav-active-bg: #111622;
-  --nav-active-fg: #FFFFFF;
-  --nav-pill-glass: rgba(17, 22, 34, 0.065);
-  --nav-pill-border: rgba(17, 22, 34, 0.11);
-  --nav-dock-shadow: 0 14px 32px rgba(17, 22, 34, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --nav-orb-shadow: 0 12px 24px rgba(17, 22, 34, 0.24), inset 0 1.5px 0 rgba(255, 255, 255, 0.22);
-  --fab-bg: #111622;
-  --fab-fg: #FFFFFF;
-  --focus-ring: #111622;
+  --bg-surface-2: #EEEBE4;
+  --bg-surface-3: #E2DED5;
+  --bg-hero-slab: #FFFFFF;
+  --bg-hero-track: #EEEBE4;
+  --text-on-hero: #121212;
+  --text-on-hero-muted: #48453F;
+  --text-primary: #121212;
+  --text-secondary: #48453F;
+  --text-muted: #67635B;
+  --border-subtle: rgba(18, 18, 18, 0.09);
+  --border-strong: rgba(18, 18, 18, 0.2);
+  --nav-bg: rgba(246, 244, 239, 0.97);
+  --nav-active-bg: #121212;
+  --nav-active-fg: #F6F4EF;
+  --nav-pill-glass: rgba(18, 18, 18, 0.05);
+  --nav-pill-border: rgba(18, 18, 18, 0.1);
+  --nav-dock-shadow: 0 14px 28px -14px rgba(60, 45, 20, 0.35);
+  --nav-orb-shadow: 0 14px 28px -14px rgba(60, 45, 20, 0.35);
+  --fab-bg: #121212;
+  --fab-fg: #F6F4EF;
+  --focus-ring: #7A6029;
 
-  /* Semantic status pills (WCAG AA verified) */
-  --safe-bg: #E6F6EF;
-  --safe-fg: #047857;
-  --warn-bg: #FEF3C7;
-  --warn-fg: #92400E;
-  --danger-bg: #FFE4E6;
-  --danger-fg: #BE123C;
-  --info-bg: #E8F0FE;
-  --info-fg: #1D4ED8;
+  --ink: #121212;
+  --on-ink: #F6F4EF;
+  --accent: #7A6029;
+  --line: rgba(18, 18, 18, 0.09);
+  --line-2: rgba(18, 18, 18, 0.2);
+  --ok: #2E6B4C;
+  --warn: #85600F;
+  --over: #A8432D;
 
-  /* Calm matte editorial card surfaces in Light mode */
+  --safe-bg: rgba(46, 107, 76, 0.1);
+  --safe-fg: #2E6B4C;
+  --warn-bg: rgba(133, 96, 15, 0.1);
+  --warn-fg: #85600F;
+  --danger-bg: rgba(168, 67, 45, 0.1);
+  --danger-fg: #A8432D;
+  --info-bg: rgba(52, 80, 138, 0.1);
+  --info-fg: #34508A;
+
   --card-trend-bg: #FFFFFF;
-  --card-trend-accent: #BE185D;
-  --card-trend-prev: #E3A5C2;
+  --card-trend-accent: #121212;
+  --card-trend-prev: #67635B;
   --card-cat-bg: #FFFFFF;
   --card-pace-bg: #FFFFFF;
-  --card-pace-fill: #C7B26B;
-  --card-pace-track: #EFECE0;
+  --card-pace-fill: #7A6029;
+  --card-pace-track: #EEEBE4;
   --card-flow-bg: #FFFFFF;
   --card-save-bg: #FFFFFF;
-  --contour-opacity: 0.055;
+  --contour-opacity: 0;
 }
 
 * {
@@ -454,4 +472,37 @@ button {
   * {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- RÉKA UI (v2.0 shared pieces, see components/reka-ui/RekaUi.tsx) ---------- */
+.reka-amount { font-family: var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reka-amount-in { display: inline-flex; align-items: baseline; }
+.reka-amount-prefix { font-size: 0.36em; font-weight: 400; color: var(--text-muted); margin-right: 0.18em; align-self: flex-start; margin-top: 0.12em; letter-spacing: 0; }
+.reka-odo { display: inline-flex; align-items: center; height: 1em; line-height: 1; }
+.reka-odo-d { display: inline-block; height: 1em; overflow: hidden; }
+.reka-odo-d > span { display: flex; flex-direction: column; transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.reka-odo-d i { font-style: normal; height: 1em; display: block; }
+/* The grain that sits over the É in the logo, used as a thousands separator */
+.reka-grain-sep { display: inline-block; width: 0.11em; height: 0.2em; margin: 0 0.06em; transform: translateY(0.06em) rotate(32deg); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--accent); }
+
+.reka-ruas { position: relative; height: 14px; }
+.reka-ruas::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 1px; background: var(--line-2); }
+.reka-ruas > b { position: absolute; left: 0; top: 6px; height: 2px; width: 0; border-radius: 1px; background: var(--ink); transition: width 1.1s cubic-bezier(0.16, 1, 0.3, 1); }
+.reka-ruas > i { position: absolute; top: 5px; width: 3px; height: 4px; background: var(--bg-canvas); }
+.reka-ruas > em { position: absolute; top: 1px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--accent); }
+.reka-ruas-ok > b { background: var(--ok); }
+.reka-ruas-warn > b { background: var(--warn); }
+.reka-ruas-over > b { background: var(--over); }
+.reka-ruas-muted > b { background: var(--line-2); }
+.reka-ruas.is-slim { height: 8px; }
+.reka-ruas.is-slim::before, .reka-ruas.is-slim > b { top: 3px; }
+.reka-ruas.is-slim > i { top: 2px; }
+.on-surface .reka-ruas > i { background: var(--bg-surface); }
+
+.reka-grains { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; align-items: center; }
+.reka-grains i { height: 13px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; transform: rotate(28deg) scaleX(0.55); border: 1.2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.reka-grains i.on { background: var(--accent); border-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reka-odo-d > span, .reka-ruas > b { transition: none; }
 }

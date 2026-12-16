@@ -4,7 +4,8 @@ import { formatRupiah } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 import { EmptyState } from '../common/EmptyState';
-import { AppIcon } from '../icons/Icons';
+import { Ruas } from '../reka-ui/RekaUi';
+import { Dot, ThinAmount } from '../../screens/anggaranKalenderUi';
 
 // How many periods the trend strip shows at once (the latest ones)
 const CHART_WINDOW = 6;
@@ -43,332 +44,214 @@ export const MonthlyAuditPanel: React.FC = () => {
     );
   }
 
-  const maxExpense = Math.max(1, ...chartPeriods.map((p) => p.expense));
+  const activeIdx = overview.periods.findIndex((p) => p.key === active.key);
+  const prev = activeIdx > 0 ? overview.periods[activeIdx - 1] : null;
+  const prevByCat = new Map((prev?.topCategories ?? []).map((c) => [c.categoryId, c.amount]));
+  const catMax = Math.max(
+    1,
+    ...active.topCategories.map((c) => Math.max(c.amount, prevByCat.get(c.categoryId) ?? 0))
+  );
   const domCat = active.topCategories[0] ?? null;
 
-  // Smooth SVG trend path over the chart window
+  // Thin trend line over the chart window
+  const maxExpense = Math.max(1, ...chartPeriods.map((p) => p.expense));
   const svgW = 320;
-  const svgH = 82;
-  const padX = 24;
-  const padTop = 14;
-  const padBot = 10;
-  const usableW = svgW - padX * 2;
-  const usableH = svgH - padTop - padBot;
-
-  const points = chartPeriods.map((p, idx) => {
-    const x =
-      chartPeriods.length === 1
-        ? svgW / 2
-        : padX + (idx / (chartPeriods.length - 1)) * usableW;
-    const y = padTop + usableH - (p.expense / maxExpense) * usableH;
-    return { x, y, period: p };
-  });
-
+  const svgH = 64;
+  const padX = 26;
+  const padY = 8;
+  const points = chartPeriods.map((p, idx) => ({
+    x: chartPeriods.length === 1 ? svgW / 2 : padX + (idx / (chartPeriods.length - 1)) * (svgW - padX * 2),
+    y: padY + (svgH - padY * 2) * (1 - p.expense / maxExpense),
+    period: p,
+  }));
   const linePath = points
     .map((pt, i) => {
       if (i === 0) return `M ${pt.x} ${pt.y}`;
-      const prev = points[i - 1];
-      const cx = (prev.x + pt.x) / 2;
-      return `C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
+      const p0 = points[i - 1];
+      const cx = (p0.x + pt.x) / 2;
+      return `C ${cx} ${p0.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
     })
     .join(' ');
 
-  const areaPath =
-    points.length > 0
-      ? `${linePath} L ${points[points.length - 1].x} ${svgH} L ${points[0].x} ${svgH} Z`
-      : '';
-
   return (
-    <div className="animate-fade space-y-3.5">
-      {/* 1. Spotlight: selected period, trend strip, metrics */}
-      <section
-        aria-label="Ringkasan dan tren pengeluaran per periode gajian"
-        className="overflow-hidden rounded-[24px] border text-white"
-        style={{
-          backgroundColor: '#131620',
-          borderColor: 'rgba(255,255,255,0.12)',
-          boxShadow: '0 14px 32px rgba(6, 8, 16, 0.28)',
-        }}
-      >
-        <div className="px-4 pb-2 pt-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Periode {active.fullLabel}
-                {active.isActive ? ' · berjalan' : ''}
-              </div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="num-tabular font-display text-[32px] font-bold leading-none text-white">
-                  <PrivacyAmount amount={active.expense} />
-                </span>
-              </div>
-            </div>
-
-            {active.deltaPercent !== null && (
-              <span
-                className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold"
-                style={{
-                  backgroundColor:
-                    active.deltaPercent <= 0 ? 'rgba(52, 211, 153, 0.16)' : 'rgba(251, 113, 133, 0.18)',
-                  color: active.deltaPercent <= 0 ? '#34D399' : '#FDA4AF',
-                }}
-              >
-                {active.deltaPercent <= 0 ? '↓ ' : '↑ '}
-                {Math.abs(Math.round(active.deltaPercent))}% vs periode lalu
-              </span>
-            )}
-          </div>
-
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-zinc-300">
-            {domCat ? (
-              <>
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: domCat.color }} />
-                <span className="truncate">
-                  Dominan <strong className="text-white">{domCat.name}</strong> ({domCat.sharePercent}% ·{' '}
-                  <PrivacyAmount amount={domCat.amount} compact />)
-                </span>
-              </>
-            ) : (
-              <span>Belum ada pengeluaran tercatat di periode ini</span>
-            )}
-          </div>
+    <div className="animate-fade">
+      <section aria-label="Ringkasan dan tren pengeluaran per periode gajian" className="pt-8">
+        <div className="ak-k">
+          Periode {active.fullLabel}
+          {active.isActive ? ', berjalan' : ''}
+        </div>
+        <ThinAmount value={active.expense} size={46} className="mt-2" />
+        <div className="ak-readout num-tabular">
+          {active.deltaPercent !== null && (
+            <span className={active.deltaPercent > 0 ? 'ak-over' : 'ak-ok'} style={{ fontWeight: 600 }}>
+              {active.deltaPercent > 0 ? '+' : active.deltaPercent < 0 ? '-' : ''}
+              {Math.abs(Math.round(active.deltaPercent))}% vs periode lalu.{' '}
+            </span>
+          )}
+          {domCat ? (
+            <>
+              Paling banyak ke {domCat.name}, {domCat.sharePercent}% (
+              <PrivacyAmount amount={domCat.amount} compact />)
+            </>
+          ) : (
+            'Belum ada pengeluaran tercatat di periode ini'
+          )}
         </div>
 
-        <div className="relative mt-2 px-1">
-          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="h-[84px] w-full overflow-visible" aria-hidden="true">
-            <defs>
-              <linearGradient id="akPeriodArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#E25B9A" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="#E25B9A" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-            <line
-              x1={padX}
-              x2={svgW - padX}
-              y1={padTop + usableH * 0.5}
-              y2={padTop + usableH * 0.5}
-              stroke="rgba(255,255,255,0.07)"
-              strokeDasharray="3 4"
-            />
-            {areaPath && <path d={areaPath} fill="url(#akPeriodArea)" />}
-            {linePath && (
-              <path d={linePath} fill="none" stroke="#E25B9A" strokeWidth="2.4" strokeLinecap="round" />
-            )}
-            {points.map((pt) => {
-              const selected = pt.period.key === active.key;
-              return (
-                <g key={pt.period.key}>
-                  {selected && <circle cx={pt.x} cy={pt.y} r="8" fill="#E25B9A" fillOpacity="0.22" />}
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={selected ? 4.5 : pt.period.expense > 0 ? 3 : 2}
-                    fill={selected ? '#FFFFFF' : pt.period.expense > 0 ? '#E25B9A' : 'rgba(255,255,255,0.22)'}
-                    stroke={selected ? '#E25B9A' : 'none'}
-                    strokeWidth="2"
-                  />
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* One capsule per period, under its point */}
-          <div
-            className="grid gap-1 px-3 pb-3"
-            style={{ gridTemplateColumns: `repeat(${chartPeriods.length}, minmax(0, 1fr))` }}
-          >
-            {chartPeriods.map((p) => {
-              const selected = p.key === active.key;
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  aria-label={`Periode ${p.fullLabel}`}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setFocusedKey(p.key);
-                  }}
-                  className="pressable flex min-h-[34px] flex-col items-center justify-center rounded-xl text-center transition-colors"
-                  style={
-                    selected
-                      ? { backgroundColor: '#FFFFFF', color: '#09090B' }
-                      : {
-                          backgroundColor: p.expense > 0 ? 'rgba(255,255,255,0.07)' : 'transparent',
-                          color: p.expense > 0 ? '#D4D4D8' : 'rgba(255,255,255,0.38)',
-                        }
-                  }
-                >
-                  <span className="text-[10.5px] font-bold leading-none">{p.shortLabel.slice(0, 3)}</span>
-                  {p.expense > 0 && (
-                    <span className="num-tabular mt-0.5 text-[8.5px] font-semibold opacity-80">
-                      {formatRupiah(p.expense, true).replace('Rp', '')}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="ak-trend mt-6 block h-16 w-full overflow-visible" aria-hidden="true">
+          {linePath && <path d={linePath} />}
+          {points.map((pt) => {
+            const selected = pt.period.key === active.key;
+            return (
+              <circle
+                key={pt.period.key}
+                cx={pt.x}
+                cy={pt.y}
+                r={selected ? 4 : 2.2}
+                fill={selected ? 'var(--accent)' : 'var(--text-muted)'}
+              />
+            );
+          })}
+        </svg>
 
         <div
-          className="grid grid-cols-3 border-t px-1 py-2.5"
-          style={{ borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#0D1018' }}
+          className="ak-periods mt-1"
+          style={{ gridTemplateColumns: `repeat(${chartPeriods.length}, minmax(0, 1fr))` }}
         >
-          <div className="px-2.5">
-            <div className="text-[10px] text-zinc-400">Masuk</div>
-            <div className="mt-0.5 text-[13px] font-bold text-sky-300">
-              <PrivacyAmount amount={active.income} compact />
-            </div>
-          </div>
-          <div className="px-2.5" style={{ borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
-            <div className="text-[10px] text-zinc-400">Tabungan</div>
-            <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
-              {active.savingsRatePercent.toFixed(0)}%{' '}
-              <span className="text-[10px] font-medium text-zinc-400">
-                (<PrivacyAmount amount={active.savings} compact />)
-              </span>
-            </div>
-          </div>
-          <div className="px-2.5" style={{ borderLeft: '1px solid rgba(255,255,255,0.08)' }}>
-            <div className="text-[10px] text-zinc-400">Rata-rata / periode</div>
-            <div className="mt-0.5 text-[13px] font-bold text-white">
-              <PrivacyAmount amount={overview.avgExpensePerPeriod} compact />
-            </div>
-          </div>
+          {chartPeriods.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-label={`Periode ${p.fullLabel}`}
+              aria-pressed={p.key === active.key}
+              onClick={() => setFocusedKey(p.key)}
+            >
+              {p.shortLabel.slice(0, 3)}
+              {p.expense > 0 && (
+                <small className={state.settings.privacyHidden ? 'privacy-amount is-hidden' : ''}>
+                  {formatRupiah(p.expense, true).replace('Rp', '')}
+                </small>
+              )}
+            </button>
+          ))}
         </div>
       </section>
 
-      {/* 2. Category share of the selected period, and highlights across all periods */}
-      <div className="grid grid-cols-12 gap-3">
-        <section
-          className="col-span-7 flex flex-col justify-between overflow-hidden rounded-[22px] border p-3.5"
-          style={{ backgroundColor: 'var(--card-cat-bg)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div>
-            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              Porsi pengeluaran periode ini
-            </div>
-            {active.topCategories.length > 0 && (
-              <div className="mt-2.5 flex h-3 w-full gap-[2px] overflow-hidden rounded-full">
-                {active.topCategories.slice(0, 5).map((c) => (
-                  <div
-                    key={c.categoryId}
-                    style={{ width: `${Math.max(5, c.sharePercent)}%`, backgroundColor: c.color }}
-                    title={`${c.name}: ${c.sharePercent}%`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="mt-3 space-y-2">
-            {active.topCategories.slice(0, 3).map((c) => (
-              <div key={c.categoryId} className="flex items-center justify-between gap-2 text-xs">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-[4px]" style={{ backgroundColor: c.color }} />
-                  <span className="truncate font-semibold">{c.name}</span>
-                </div>
-                <span className="num-tabular shrink-0 font-bold">{c.sharePercent}%</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section
-          className="col-span-5 flex flex-col justify-between rounded-[22px] border p-3.5"
-          style={{ backgroundColor: 'var(--card-save-bg)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div>
-            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              Sorotan {overview.periods.length} periode
-            </div>
-            <div
-              className="num-tabular mt-1 font-display text-[22px] font-bold leading-tight"
-              style={{ color: 'var(--safe-fg)' }}
-            >
-              {overview.avgSavingsRatePercent.toFixed(1).replace('.', ',')}%
-            </div>
-            <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-              rata-rata tabungan
-            </div>
-          </div>
-          <div className="mt-3 space-y-1.5 border-t pt-2 text-[10.5px]" style={{ borderColor: 'var(--border-subtle)' }}>
-            {overview.mostFrugalPeriod && (
-              <div className="flex items-center justify-between gap-1">
-                <span style={{ color: 'var(--text-muted)' }}>Hemat</span>
-                <strong className="truncate" style={{ color: 'var(--safe-fg)' }}>
-                  {overview.mostFrugalPeriod.shortLabel}
-                </strong>
-              </div>
-            )}
-            {overview.highestSpendPeriod && (
-              <div className="flex items-center justify-between gap-1">
-                <span style={{ color: 'var(--text-muted)' }}>Tertinggi</span>
-                <strong className="truncate" style={{ color: 'var(--danger-fg)' }}>
-                  {overview.highestSpendPeriod.shortLabel}
-                </strong>
-              </div>
-            )}
-            {overview.dominantCategory && (
-              <div className="flex items-center justify-between gap-1">
-                <span style={{ color: 'var(--text-muted)' }}>Top Pos</span>
-                <strong className="truncate">{overview.dominantCategory.name}</strong>
-              </div>
-            )}
-          </div>
-        </section>
+      <div className="ak-stats">
+        <div>
+          <span>Masuk</span>
+          <strong>
+            <PrivacyAmount amount={active.income} compact />
+          </strong>
+        </div>
+        <div>
+          <span>Tabungan</span>
+          <strong className="ak-ok num-tabular">{active.savingsRatePercent.toFixed(0)}%</strong>
+          <small>
+            <PrivacyAmount amount={active.savings} compact />
+          </small>
+        </div>
+        <div>
+          <span>Rata-rata</span>
+          <strong>
+            <PrivacyAmount amount={overview.avgExpensePerPeriod} compact />
+          </strong>
+          <small>per periode</small>
+        </div>
       </div>
 
-      {/* 3. Narrative audit note */}
-      <section
-        className="flex items-start gap-3 rounded-[22px] border p-4"
-        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-      >
-        <span
-          className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-          style={{ backgroundColor: 'var(--info-bg)', color: 'var(--info-fg)' }}
-        >
-          <AppIcon name="spark" size={18} />
-        </span>
-        <div className="min-w-0">
-          <div className="font-display text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Catatan audit periode {active.fullLabel}
-          </div>
-          <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-            {active.auditNote}
-          </p>
-        </div>
-      </section>
+      <div className="ak-sec">
+        <h2>Catatan audit</h2>
+      </div>
+      <p className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+        {active.auditNote}
+      </p>
 
-      {/* 4. Full category breakdown of the selected period */}
+      <div className="ak-sec">
+        <h2>Sorotan {overview.periods.length} periode</h2>
+      </div>
+      <div className="ak-rows">
+        <div className="ak-r" style={{ minHeight: 52, padding: '12px 0' }}>
+          <span className="ak-t">
+            <b style={{ fontWeight: 500 }}>Rata-rata tabungan</b>
+          </span>
+          <span className="ak-n ak-ok num-tabular">
+            {overview.avgSavingsRatePercent.toFixed(1).replace('.', ',')}%
+          </span>
+        </div>
+        {overview.mostFrugalPeriod && (
+          <div className="ak-r" style={{ minHeight: 52, padding: '12px 0' }}>
+            <span className="ak-t">
+              <b style={{ fontWeight: 500 }}>Paling hemat</b>
+            </span>
+            <span className="ak-n">{overview.mostFrugalPeriod.shortLabel}</span>
+          </div>
+        )}
+        {overview.highestSpendPeriod && (
+          <div className="ak-r" style={{ minHeight: 52, padding: '12px 0' }}>
+            <span className="ak-t">
+              <b style={{ fontWeight: 500 }}>Paling boros</b>
+            </span>
+            <span className="ak-n">{overview.highestSpendPeriod.shortLabel}</span>
+          </div>
+        )}
+        {overview.dominantCategory && (
+          <div className="ak-r" style={{ minHeight: 52, padding: '12px 0' }}>
+            <span className="ak-t">
+              <b style={{ fontWeight: 500 }}>Pos terbesar</b>
+            </span>
+            <span className="ak-n">{overview.dominantCategory.name}</span>
+          </div>
+        )}
+      </div>
+
       {active.topCategories.length > 0 && (
-        <section
-          className="space-y-2.5 rounded-[22px] border p-4"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="min-w-0 truncate font-display text-sm font-bold">Rincian pos {active.fullLabel}</h3>
-            <span className="num-tabular shrink-0 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+        <section aria-label={`Rincian pos ${active.fullLabel}`}>
+          <div className="ak-sec">
+            <h2>Rincian pos</h2>
+            <span className="num-tabular text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
               {active.txCount} transaksi
             </span>
           </div>
-          <div className="space-y-2.5">
-            {active.topCategories.map((c) => (
-              <div key={c.categoryId} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold">{c.name}</span>
-                  <span className="num-tabular font-bold">
-                    <PrivacyAmount amount={c.amount} />{' '}
-                    <span style={{ color: 'var(--text-muted)' }}>({c.sharePercent}%)</span>
+          <p className="ak-readout" style={{ marginTop: 0, marginBottom: 12 }}>
+            Garis tegas periode ini, garis redup {prev ? `periode ${prev.shortLabel}` : 'periode lalu'}.
+          </p>
+          <div className="ak-rows">
+            {active.topCategories.map((c) => {
+              const pv = prevByCat.get(c.categoryId) ?? 0;
+              const delta = prev ? (pv > 0 ? Math.round(((c.amount - pv) / pv) * 100) : null) : null;
+              return (
+                <div key={c.categoryId} className="ak-r stack">
+                  <Dot color={c.color} />
+                  <span className="ak-t">
+                    <b>{c.name}</b>
+                    <span className="num-tabular">
+                      <PrivacyAmount amount={c.amount} compact />, {c.sharePercent}%
+                      {prev && (
+                        <>
+                          , lalu <PrivacyAmount amount={pv} compact />
+                        </>
+                      )}
+                    </span>
                   </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
-                  <div
-                    className="h-full rounded-full transition-[width] duration-300"
-                    style={{ width: `${Math.max(4, c.sharePercent)}%`, backgroundColor: c.color }}
+                  {prev && (
+                    <span className={`ak-n ${delta === null ? '' : delta > 0 ? 'ak-over' : 'ak-ok'}`}>
+                      <small style={{ color: 'inherit' }}>
+                        {delta === null ? 'baru' : `${delta > 0 ? '+' : ''}${delta}%`}
+                      </small>
+                    </span>
+                  )}
+                  <Ruas
+                    slim
+                    pct={(c.amount / catMax) * 100}
+                    label={`${c.name} periode ini`}
                   />
+                  {prev && (
+                    <Ruas slim color="var(--text-muted)" pct={(pv / catMax) * 100} label={`${c.name} periode lalu`} />
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

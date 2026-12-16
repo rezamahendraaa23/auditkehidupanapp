@@ -1,184 +1,235 @@
-import React from 'react';
+import React, { useMemo, useRef } from 'react';
 import type { PeriodSummary } from '../../types/finance';
-import { formatShortDateId } from '../../engine/date';
+import { addDaysIso, formatRupiah, formatShortDateId, parseIsoDate } from '../../engine/date';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 import { useAppStore } from '../../store/useAppStore';
-import { AppIcon } from '../icons/Icons';
+import { GrainAmount } from '../reka-ui/RekaUi';
+import { dailyExpenseSeries, dayNameId } from './dailySeries';
 
 interface HeroBalanceCardProps {
   summary: PeriodSummary;
   onQuickAddSalary: () => void;
-  onOpenFlow?: (kind: 'income' | 'expense') => void;
+  /** `origin` is the tapped figure, so the sheet can grow out of it */
+  onOpenFlow?: (kind: 'income' | 'expense', origin?: HTMLElement) => void;
+  onOpenSavings?: (origin?: HTMLElement) => void;
 }
 
-// Flat cells with explicit dividers: a rounded button inside a divide-x grid drew a curved white edge
-const FLOW_CELL_CLASS =
-  'pressable block w-full px-2.5 text-left focus:outline-none focus-visible:bg-white/10';
-const CELL_DIVIDER: React.CSSProperties = { borderLeft: '1px solid rgba(255,255,255,0.1)' };
-
-// Compact, high-contrast Battery-Drain Hero showing full exact Sisa Dana with
-// pixel-exact split mirror typography (black over white fill, white over dark drained area).
+/**
+ * The money left until payday, as one big thin number. A soft light behind it says whether
+ * spending runs ahead of the calendar (money used % vs days passed %). Below it, the
+ * "ruas harian": one hairline per day of the period, press and slide to read a day.
+ */
 export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
   summary,
   onQuickAddSalary,
   onOpenFlow,
+  onOpenSavings,
 }) => {
   const { state } = useAppStore();
-  const isDark = state.settings.theme === 'dark';
+  const hidden = state.settings.privacyHidden;
+  const { period } = summary;
 
-  const remainingRatio =
+  const usedPct =
     summary.totalIncome > 0
-      ? Math.min(100, Math.max(0, (summary.remainingBalance / summary.totalIncome) * 100))
-      : 100;
+      ? ((summary.totalExpense + summary.totalSavings) / summary.totalIncome) * 100
+      : 0;
+  const dayPct = period.isActive ? (period.elapsedDays / Math.max(1, period.totalDays)) * 100 : 100;
+  const hasIncome = summary.totalIncome > 0;
+  const ahead = usedPct <= dayPct;
 
-  const fillPct = summary.totalIncome === 0 ? 100 : remainingRatio;
-  const clipRightPct = Math.max(0, Math.min(100, 100 - fillPct));
+  const series = useMemo(() => dailyExpenseSeries(summary), [summary]);
+  const max = Math.max(1, ...series.values.slice(0, series.elapsed));
 
-  const periodCaption = summary.period.isActive
-    ? `Sisa dana · ${summary.period.remainingDays} hr ke ${formatShortDateId(summary.period.nextEstimatedPayday)}`
-    : `Sisa akhir · ${summary.period.totalDays} hari`;
+  const ruasRef = useRef<HTMLDivElement>(null);
+  const capLeftRef = useRef<HTMLSpanElement>(null);
+  const capRightRef = useRef<HTMLSpanElement>(null);
+  const pickRef = useRef(-1);
+  const clearTimer = useRef(0);
 
-  const renderBatteryContent = (variant: 'dark-bg' | 'light-fill') => {
-    const isLightFill = variant === 'light-fill';
-    return (
-      <div className="flex min-h-[92px] items-stretch justify-between gap-2 px-4 py-3">
-        <div className="flex min-w-0 flex-1 flex-col justify-between">
-          <div
-            className="truncate text-[11px] font-semibold"
-            style={{ color: isLightFill ? '#52525B' : '#A1A1AA' }}
-          >
-            {periodCaption}
-          </div>
-          <div
-            className="mt-1 whitespace-nowrap text-[26px] font-bold leading-none tracking-tight"
-            style={{ color: isLightFill ? '#09090B' : '#F5F6F8' }}
-          >
-            <PrivacyAmount animate amount={summary.remainingBalance} />
-          </div>
-        </div>
+  const capLeft = `Uang terpakai ${Math.round(usedPct)}%`;
+  const capRight = period.isActive
+    ? `Hari ke-${period.elapsedDays} dari ${period.totalDays}`
+    : `Periode selesai, ${period.totalDays} hari`;
 
-        <div className="flex shrink-0 flex-col items-end justify-between text-right">
-          <span
-            className="num-tabular text-xs font-bold"
-            style={{ color: isLightFill ? '#09090B' : '#E4E4E7' }}
-          >
-            {Math.round(remainingRatio)}% sisa
-          </span>
-          {summary.period.nextPaydayReason ? (
-            <span
-              className="rounded-md px-1.5 py-0.5 text-[9.5px] font-bold"
-              style={{
-                backgroundColor: isLightFill
-                  ? 'rgba(180, 83, 9, 0.14)'
-                  : 'rgba(245, 158, 11, 0.2)',
-                color: isLightFill ? '#92400E' : '#FCD34D',
-              }}
-              title={summary.period.nextPaydayReason}
-            >
-              Tgl libur
-            </span>
-          ) : (
-            <span
-              className="num-tabular text-[10px] font-medium"
-              style={{ color: isLightFill ? '#52525B' : '#71717A' }}
-            >
-              -{Math.round(100 - remainingRatio)}% pakai
-            </span>
-          )}
-        </div>
-      </div>
-    );
+  // Scrubbing writes straight to the DOM: no React render per finger move
+  const showDay = (i: number) => {
+    const box = ruasRef.current;
+    if (!box || i === pickRef.current) return;
+    const spans = box.children;
+    if (pickRef.current >= 0) spans[pickRef.current]?.classList.remove('is-pick');
+    spans[i]?.classList.add('is-pick');
+    pickRef.current = i;
+    const iso = addDaysIso(period.startDate, i);
+    if (capLeftRef.current) {
+      capLeftRef.current.textContent = `${dayNameId(parseIsoDate(iso))}, ${formatShortDateId(iso)}`;
+    }
+    const right = capRightRef.current;
+    if (right) {
+      if (i >= series.elapsed) {
+        right.textContent = 'belum lewat';
+        right.className = '';
+      } else {
+        right.textContent = formatRupiah(series.values[i]);
+        right.className = `num-tabular ${hidden ? 'privacy-amount is-hidden' : ''}`;
+        right.style.fontWeight = '600';
+        right.style.color = 'var(--text-primary)';
+      }
+    }
   };
+  const resetCap = () => {
+    const box = ruasRef.current;
+    if (box && pickRef.current >= 0) box.children[pickRef.current]?.classList.remove('is-pick');
+    pickRef.current = -1;
+    if (capLeftRef.current) capLeftRef.current.textContent = capLeft;
+    const right = capRightRef.current;
+    if (right) {
+      right.textContent = capRight;
+      right.className = '';
+      right.style.fontWeight = '';
+      right.style.color = '';
+    }
+  };
+  const pickAt = (clientX: number) => {
+    const box = ruasRef.current;
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const n = series.values.length;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((clientX - r.left) / Math.max(1, r.width)) * n)));
+    showDay(i);
+  };
+
+  const amountText = formatRupiah(summary.remainingBalance);
+  const statusWord = !hasIncome
+    ? null
+    : ahead
+      ? 'lebih hemat dari jadwal'
+      : 'lebih cepat dari jadwal';
 
   return (
     <section
       aria-label="Ringkasan sisa dana, pemasukan, pengeluaran, dan tabungan"
-      className="overflow-hidden rounded-[22px] border"
-      style={{
-        borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.14)',
-        backgroundColor: isDark ? '#141418' : '#121726',
-        boxShadow: isDark
-          ? '0 10px 24px rgba(0, 0, 0, 0.42)'
-          : '0 10px 24px rgba(11, 18, 34, 0.16)',
-      }}
+      className={`rk-hero ${hasIncome ? (ahead ? 'is-ahead' : 'is-behind') : ''}`}
     >
-      {/* Top Battery-Drain Split-Slab with exact pixel-mirrored text colors */}
-      <div
-        className="relative overflow-hidden"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(-45deg, rgba(255,255,255,0.03) 0 4px, transparent 4px 10px)',
-        }}
-      >
-        {/* Base Layer: Dark drained surface + White text */}
-        {renderBatteryContent('dark-bg')}
-
-        {/* Clipped Overlay Layer: White battery fill + Black text (splits right through digits!) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundColor: '#F5F6F8',
-            clipPath: `inset(0 ${clipRightPct}% 0 0)`,
-            WebkitClipPath: `inset(0 ${clipRightPct}% 0 0)`,
-            transition: 'clip-path 500ms cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
-        >
-          {renderBatteryContent('light-fill')}
-        </div>
-
-        {summary.period.isActive && summary.salaryIncome === 0 && (
-          <button
-            type="button"
-            onClick={onQuickAddSalary}
-            className="pressable absolute bottom-2.5 right-3 z-20 rounded-full bg-zinc-950 px-3 py-1 text-[11px] font-bold text-white shadow-md"
-          >
-            + Catat Gaji
-          </button>
+      <div className="rk-k">
+        {period.isActive ? 'Sisa sampai gajian' : 'Sisa akhir periode'}
+        {statusWord && (
+          <span className={`rk-status ${ahead ? 'st-ok' : 'st-over'}`}>{statusWord}</span>
         )}
       </div>
 
-      {/* Compact 3-column Inflow / Outflow / Tabungan metric bar */}
+      <div className={`rk-big ${amountText.length > 13 ? 'is-long' : ''}`}>
+        {hidden ? (
+          <>
+            <span className="sr-only">Nominal disembunyikan</span>
+            <span aria-hidden="true" className="rk-blur">
+              <GrainAmount value={summary.remainingBalance} />
+            </span>
+          </>
+        ) : (
+          <GrainAmount value={summary.remainingBalance} rollOnMount roll />
+        )}
+      </div>
+
+      <div className="rk-cap">
+        {period.isActive ? (
+          <>
+            Aman dipakai <b><PrivacyAmount amount={summary.dailySafeSpend} compact /></b> per hari,{' '}
+            {Math.max(0, period.remainingDays)} hari lagi
+            {period.nextPaydayReason && (
+              <span className="block" style={{ marginTop: 4, fontSize: 12 }} title={period.nextPaydayReason}>
+                Gajian {formatShortDateId(period.nextEstimatedPayday)}. {period.nextPaydayReason}
+              </span>
+            )}
+          </>
+        ) : (
+          <>Gajian berikutnya {formatShortDateId(period.nextEstimatedPayday)}</>
+        )}
+      </div>
+
+      {period.isActive && summary.salaryIncome === 0 && (
+        <button type="button" onClick={onQuickAddSalary} className="rk-ghost rk-press">
+          Catat gaji
+        </button>
+      )}
+
       <div
-        className="grid grid-cols-3 border-t px-1 py-2.5"
-        style={{
-          borderColor: 'rgba(255,255,255,0.08)',
-          backgroundColor: isDark ? '#0D0D11' : '#0B101C',
+        ref={ruasRef}
+        className="rk-ruas"
+        data-swipe-ignore="true"
+        data-pull-ignore="true"
+        role="img"
+        aria-label={`Pengeluaran per hari, ${period.totalDays} hari periode ini`}
+        onPointerDown={(e) => {
+          window.clearTimeout(clearTimer.current);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pickAt(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse' || e.buttons) pickAt(e.clientX);
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'mouse') clearTimer.current = window.setTimeout(resetCap, 1400);
+        }}
+        onPointerCancel={resetCap}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') resetCap();
         }}
       >
+        {series.values.map((v, i) => {
+          const future = i >= series.elapsed;
+          const today = period.isActive && i === series.elapsed - 1;
+          const h = Math.max(3 / 44, v / max);
+          return (
+            <span
+              key={i}
+              className={`${future ? 'is-future' : ''} ${today ? 'is-today' : ''}`}
+              style={{ ['--h' as string]: h.toFixed(3), ['--i' as string]: i } as React.CSSProperties}
+            >
+              <b />
+            </span>
+          );
+        })}
+      </div>
+      <div className="rk-ruas-cap" aria-live="polite">
+        <span ref={capLeftRef}>{capLeft}</span>
+        <span ref={capRightRef}>{capRight}</span>
+      </div>
+
+      <div className="rk-trio">
         <button
           type="button"
-          onClick={() => onOpenFlow?.('income')}
+          onClick={(e) => onOpenFlow?.('income', e.currentTarget)}
           aria-label="Lihat sumber pemasukan"
-          className={FLOW_CELL_CLASS}
+          className="rk-press"
         >
-          <div className="flex items-center gap-0.5 text-[10px] font-medium text-zinc-400">
-            Masuk <AppIcon name="chevron-right" size={10} />
-          </div>
-          <div className="mt-0.5 text-[13px] font-bold text-blue-300">
+          <span>Masuk</span>
+          <strong>
             <PrivacyAmount animate amount={summary.totalIncome} compact />
-          </div>
+          </strong>
         </button>
         <button
           type="button"
-          onClick={() => onOpenFlow?.('expense')}
+          onClick={(e) => onOpenFlow?.('expense', e.currentTarget)}
           aria-label="Lihat pengeluaran per kategori"
-          className={FLOW_CELL_CLASS}
-          style={CELL_DIVIDER}
+          className="rk-press"
         >
-          <div className="flex items-center gap-0.5 text-[10px] font-medium text-zinc-400">
-            Keluar <AppIcon name="chevron-right" size={10} />
-          </div>
-          <div className="mt-0.5 text-[13px] font-bold text-rose-300">
+          <span>Keluar</span>
+          <strong>
             <PrivacyAmount animate amount={summary.totalExpense} compact />
-          </div>
+          </strong>
         </button>
-        <div className="px-2.5" style={CELL_DIVIDER}>
-          <div className="text-[10px] font-medium text-zinc-400">Tabungan</div>
-          <div className="mt-0.5 text-[13px] font-bold text-emerald-300">
+        <button
+          type="button"
+          onClick={(e) => onOpenSavings?.(e.currentTarget)}
+          aria-label="Lihat tabungan"
+          className="rk-press"
+          disabled={!onOpenSavings}
+        >
+          <span>Ditabung</span>
+          <strong>
             <PrivacyAmount animate amount={summary.totalSavings} compact />
-          </div>
-        </div>
+          </strong>
+        </button>
       </div>
     </section>
   );

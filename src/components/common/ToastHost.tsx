@@ -6,30 +6,37 @@ export const ToastHost: React.FC = () => {
   const { toast, dismissToast } = useToastState();
   if (!toast) return null;
 
-  const tone =
-    toast.tone === 'danger'
-      ? { bg: 'var(--danger-bg)', fg: 'var(--danger-fg)' }
-      : toast.tone === 'success'
-        ? { bg: 'var(--safe-bg)', fg: 'var(--safe-fg)' }
-        : { bg: 'var(--bg-surface)', fg: 'var(--text-primary)' };
+  // One ink pill for every toast; a small dot carries the status, colour never fills the pill
+  const dot = toast.tone === 'danger' ? 'var(--over)' : toast.tone === 'success' ? 'var(--ok)' : null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-[22px]"
       style={{ paddingTop: 'var(--safe-top)' }}
     >
       <div
         key={toast.id}
-        className="animate-toast pointer-events-auto w-full max-w-[360px] overflow-hidden rounded-2xl border shadow-xl"
-        style={{ backgroundColor: tone.bg, borderColor: 'var(--border-strong)', color: tone.fg }}
+        className="animate-toast pointer-events-auto relative w-full max-w-[380px] overflow-hidden rounded-[18px]"
+        style={{
+          backgroundColor: 'var(--ink)',
+          color: 'var(--on-ink)',
+          boxShadow: '0 16px 30px -14px rgba(0,0,0,0.6)',
+        }}
       >
-        <div className="flex items-center gap-2 py-1.5 pl-4 pr-1.5">
+        <div className="flex items-center gap-2.5 py-1.5 pl-[18px] pr-3">
+          {dot && (
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: `color-mix(in srgb, ${dot} 70%, var(--on-ink))` }}
+            />
+          )}
           <button
             type="button"
             onClick={dismissToast}
-            className="min-h-[36px] min-w-0 flex-1 text-left text-xs font-semibold"
+            className="min-h-[40px] min-w-0 flex-1 text-left text-[13.5px] font-semibold"
           >
             {toast.text}
           </button>
@@ -40,18 +47,17 @@ export const ToastHost: React.FC = () => {
                 dismissToast();
                 toast.action?.onPress();
               }}
-              className="pressable min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold"
-              style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+              className="pressable min-h-[40px] shrink-0 px-1 text-[13.5px] font-bold underline underline-offset-4"
             >
               {toast.action.label}
             </button>
           )}
         </div>
         {toast.action && (
-          <div className="h-[3px] w-full" style={{ backgroundColor: 'rgba(127,127,127,0.18)' }}>
+          <div aria-hidden="true" className="absolute inset-x-[18px] bottom-0 h-px">
             <div
               className="toast-countdown h-full origin-left"
-              style={{ backgroundColor: tone.fg, animationDuration: `${toast.durationMs}ms` }}
+              style={{ backgroundColor: 'var(--accent)', animationDuration: `${toast.durationMs}ms` }}
             />
           </div>
         )}

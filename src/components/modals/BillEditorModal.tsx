@@ -91,7 +91,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setLogoError('Butuh internet untuk mencari logo App Store, atau gunakan tombol Upload Logo.');
+      setLogoError('Butuh internet untuk mencari logo App Store, atau pakai tombol Upload logo.');
       return;
     }
     setLogoSearching(true);
@@ -100,7 +100,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
       const results = await searchOfficialAppLogos(q, 'id', 8);
       setLogoResults(results);
       if (results.length === 0) {
-        setLogoError(`Tidak menemukan logo "${q}". Coba kata kunci lain atau Upload Logo manual.`);
+        setLogoError(`Tidak menemukan logo "${q}". Coba kata kunci lain atau upload logo manual.`);
       }
     } catch (err) {
       setLogoError(
@@ -203,8 +203,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
         <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
-          <h2 id="bill-modal-title" className="font-display text-lg font-bold">
-            {editingBill ? 'Ubah Tagihan Rutin' : 'Tambah Tagihan Rutin'}
+          <h2 id="bill-modal-title" className="font-display text-lg font-medium">
+            {editingBill ? 'Ubah tagihan rutin' : 'Tambah tagihan rutin'}
           </h2>
           <div className="flex items-center gap-1.5">
             {editingBill && (
@@ -243,7 +243,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               className="mb-1 block text-xs font-semibold"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Nama Tagihan
+              Nama tagihan
             </label>
             <input
               id="bill-name"
@@ -258,8 +258,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               placeholder="Contoh: Listrik PLN, Netflix, BPJS, IndiHome"
               className="min-h-[46px] w-full rounded-xl border px-3.5 text-sm"
               style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'transparent',
+                borderColor: 'var(--line-2)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -281,8 +281,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 placeholder="Contoh: 66.500"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'var(--line-2)',
                   color: 'var(--text-primary)',
                 }}
               />
@@ -294,7 +294,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 className="mb-1 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Tanggal Jatuh Tempo (1-31)
+                Tanggal jatuh tempo (1-31)
               </label>
               <input
                 id="bill-due-day"
@@ -305,8 +305,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 onChange={(e) => setDueDay(e.target.value)}
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'var(--line-2)',
                   color: 'var(--text-primary)',
                 }}
               />
@@ -319,7 +319,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               className="mb-1 block text-xs font-semibold"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Masuk ke Kategori Pengeluaran saat Lunas
+              Masuk ke kategori pengeluaran saat lunas
             </label>
             <select
               id="bill-cat"
@@ -327,8 +327,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               onChange={(e) => setCategoryId(e.target.value)}
               className="min-h-[46px] w-full rounded-xl border px-3 text-sm"
               style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'transparent',
+                borderColor: 'var(--line-2)',
                 color: 'var(--text-primary)',
               }}
             >
@@ -346,7 +346,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 className="text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Logo Layanan & Warna Kartu
+                Logo layanan dan warna
               </span>
               <div className="flex items-center gap-1.5">
                 {customLogoDataUrl && (
@@ -356,7 +356,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                     className="text-[11px] font-semibold"
                     style={{ color: 'var(--danger-fg)' }}
                   >
-                    Hapus Logo
+                    Hapus logo
                   </button>
                 )}
                 <button
@@ -369,7 +369,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                     color: 'var(--text-primary)',
                   }}
                 >
-                  Upload Logo
+                  Upload logo
                 </button>
               </div>
               <input
@@ -394,7 +394,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
               />
               <div className="min-w-0 text-white">
                 <div className="truncate font-display text-sm font-bold">
-                  {name || 'Pratinjau Kartu Tagihan'}
+                  {name || 'Pratinjau tagihan'}
                 </div>
                 <div className="text-[11px] text-white/80">
                   {customLogoDataUrl
@@ -419,8 +419,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 placeholder="Cari logo resmi: PLN Mobile, Netflix, myXL, JKN..."
                 className="min-h-[40px] flex-1 rounded-xl border px-3 text-xs"
                 style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'var(--line-2)',
                   color: 'var(--text-primary)',
                 }}
               />
@@ -428,8 +428,8 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
                 type="button"
                 disabled={logoSearching}
                 onClick={handleSearchLogo}
-                className="pressable min-h-[40px] shrink-0 rounded-xl px-3.5 text-xs font-bold disabled:opacity-60"
-                style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                className="pressable min-h-[40px] shrink-0 rounded-full border px-4 text-xs font-semibold disabled:opacity-60"
+                style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)' }}
               >
                 {logoSearching ? 'Cari...' : 'Cari'}
               </button>
@@ -532,10 +532,10 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
         >
           <button
             type="submit"
-            className="pressable min-h-[48px] w-full rounded-xl text-sm font-bold"
-            style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+            className="pressable min-h-[48px] w-full rounded-full text-sm font-semibold"
+            style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
           >
-            {editingBill ? 'Simpan Tagihan' : 'Tambah Tagihan'}
+            {editingBill ? 'Simpan tagihan' : 'Tambah tagihan'}
           </button>
         </div>
       </form>
@@ -544,7 +544,7 @@ export const BillEditorModal: React.FC<BillEditorModalProps> = ({
         open={confirmDelete}
         title="Hapus tagihan rutin?"
         description="Tagihan ini tidak lagi muncul pada periode mendatang. Transaksi pembayaran yang sudah tercatat sebelumnya tetap tersimpan."
-        confirmLabel="Ya, Hapus"
+        confirmLabel="Ya, hapus"
         danger
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {

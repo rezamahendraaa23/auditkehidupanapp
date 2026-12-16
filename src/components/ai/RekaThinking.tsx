@@ -12,18 +12,21 @@ export const REKA_WAIT_LINES = [
   'Cicilan 0% tetap cicilan. Hitung dulu sisa per bulannya.',
 ];
 
-const DOT_COLORS = ['#7CB3FF', '#DE5B95', '#F2C063', '#5FD3A3'];
+/** How many hairline bars the voice row has */
+const BAR_COUNT = 14;
+const BARS = Array.from({ length: BAR_COUNT }, (_, i) => i);
 
 /**
- * Four soft dots in the spirit of Google Assistant: they rise with the voice while
- * listening, pulse gently in turn while thinking, and rest otherwise. Heights are
- * written straight to the dots each frame, so speaking never re-renders React.
+ * A row of thin voice-level bars: they rise with the voice while listening, ripple gently
+ * while thinking, and rest otherwise. Heights are written straight to the bars as a
+ * transform each frame, so speaking never re-renders React.
  */
 export const RekaDots: React.FC<{
   mode: 'listening' | 'thinking' | 'idle';
   levelRef?: React.MutableRefObject<number>;
   size?: number;
-}> = ({ mode, levelRef, size = 12 }) => {
+  align?: 'start' | 'center';
+}> = ({ mode, levelRef, size = 12, align = 'start' }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,14 +45,14 @@ export const RekaDots: React.FC<{
       dots.forEach((d, i) => {
         let target = 0;
         if (mode === 'listening') {
-          // Each dot reacts a little differently so the row feels alive, not mechanical
+          // Each bar reacts a little differently so the row feels alive, not mechanical
           const lvl = levelRef?.current ?? 0;
-          target = lvl * (0.7 + 0.3 * Math.sin(t * 7 + i * 1.7));
+          target = lvl * (0.55 + 0.45 * Math.abs(Math.sin(t * 7 + i * 0.7)));
         } else if (mode === 'thinking') {
-          target = 0.35 * Math.max(0, Math.sin(t * 4 - i * 0.9));
+          target = 0.3 * Math.max(0, Math.sin(t * 4 - i * 0.45));
         }
         smooth[i] += (target - smooth[i]) * 0.25;
-        const h = 1 + smooth[i] * 2.2;
+        const h = 1 + smooth[i] * 5;
         d.style.transform = `scaleY(${h.toFixed(3)})`;
       });
       raf = requestAnimationFrame(tick);
@@ -58,13 +61,26 @@ export const RekaDots: React.FC<{
     return () => cancelAnimationFrame(raf);
   }, [mode, levelRef]);
 
+  const barH = Math.max(3, Math.round(size / 3));
   return (
-    <div ref={wrapRef} className="flex items-center justify-center" style={{ gap: size * 0.6, height: size * 3.4 }} aria-hidden="true">
-      {DOT_COLORS.map((c) => (
+    <div
+      ref={wrapRef}
+      className={`flex items-center ${align === 'center' ? 'justify-center' : 'justify-start'}`}
+      style={{ gap: 3, height: barH * 6.5 }}
+      aria-hidden="true"
+    >
+      {BARS.map((i) => (
         <span
-          key={c}
+          key={i}
           className="block rounded-full"
-          style={{ width: size, height: size, backgroundColor: c, willChange: 'transform', transition: 'opacity 300ms ease', opacity: mode === 'idle' ? 0.55 : 1 }}
+          style={{
+            width: 3,
+            height: barH,
+            backgroundColor: 'var(--text-secondary)',
+            willChange: 'transform',
+            transition: 'opacity 300ms ease',
+            opacity: mode === 'idle' ? 0.45 : 1,
+          }}
         />
       ))}
     </div>
@@ -72,8 +88,8 @@ export const RekaDots: React.FC<{
 };
 
 /**
- * Siri-style light along the panel's bottom edge: dim at rest, brightening with the
- * voice, a slow drift of colour while thinking.
+ * A 1.5px champagne line along the panel's bottom edge: dim at rest, brightening with the
+ * voice, steady while thinking.
  */
 export const RekaEdgeGlow: React.FC<{
   mode: 'listening' | 'thinking' | 'idle';
@@ -99,10 +115,26 @@ export const RekaEdgeGlow: React.FC<{
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [mode, levelRef]);
-  return <div ref={ref} className="reka-edge-glow" data-mode={mode} aria-hidden="true" />;
+  return (
+    <div
+      ref={ref}
+      className="reka-edge-glow"
+      data-mode={mode}
+      aria-hidden="true"
+      style={{
+        left: 30,
+        right: 30,
+        height: 1.5,
+        borderRadius: 1,
+        background: 'linear-gradient(90deg, transparent, var(--accent), transparent)',
+        boxShadow: 'none',
+        animation: 'none',
+      }}
+    />
+  );
 };
 
-/** Thinking: the dots, plus one quiet line that changes every few seconds */
+/** Thinking: the bars ripple, plus one quiet line that changes every few seconds */
 export const RekaThinking: React.FC = () => {
   const [i, setI] = useState(() => Math.floor(Math.random() * REKA_WAIT_LINES.length));
   useEffect(() => {
@@ -110,9 +142,9 @@ export const RekaThinking: React.FC = () => {
     return () => window.clearInterval(t);
   }, []);
   return (
-    <div className="mt-2 px-4 text-center">
+    <div className="mt-1 px-[22px]">
       <RekaDots mode="thinking" />
-      <p key={i} className="animate-fade mt-1 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+      <p key={i} className="animate-fade mt-3 text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
         {REKA_WAIT_LINES[i]}
       </p>
     </div>

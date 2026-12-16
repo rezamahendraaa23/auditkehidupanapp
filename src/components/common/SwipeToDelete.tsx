@@ -11,8 +11,8 @@ interface SwipeToDeleteProps {
 
 /**
  * Bidirectional swipe row:
- * - Swipe left past 1/3 width to reveal "Hapus" (red) and delete.
- * - Swipe right (when onEdit is provided) to reveal "Edit" (cobalt) and open editor.
+ * - Swipe left past 1/3 width to reveal "Hapus" (brick) and delete.
+ * - Swipe right (when onEdit is provided) to reveal "Edit" (ink) and open editor.
  * Direct style writes keep 60fps with zero re-renders per frame while preserving vertical scroll.
  */
 export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
@@ -101,8 +101,8 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
       <div
         ref={deleteBgRef}
         aria-hidden="true"
-        className="absolute inset-0 flex items-center justify-end gap-1.5 pr-5 text-xs font-bold text-white"
-        style={{ backgroundColor: '#B82535', opacity: 0, transition: 'opacity 120ms ease' }}
+        className="absolute inset-x-0 inset-y-px flex items-center justify-end gap-1.5 pr-[22px] text-[13px] font-bold"
+        style={{ backgroundColor: 'var(--over)', color: 'var(--on-ink)', opacity: 0, transition: 'opacity 120ms ease' }}
       >
         <AppIcon name="trash" size={15} />
         {label}
@@ -113,8 +113,8 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
         <div
           ref={editBgRef}
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-start gap-1.5 pl-5 text-xs font-bold text-white"
-          style={{ backgroundColor: '#1958B8', opacity: 0, transition: 'opacity 120ms ease' }}
+          className="absolute inset-x-0 inset-y-px flex items-center justify-start gap-1.5 pl-[22px] text-[13px] font-bold"
+          style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)', opacity: 0, transition: 'opacity 120ms ease' }}
         >
           <AppIcon name="edit" size={15} />
           {editLabel}
@@ -135,7 +135,7 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
           }
         }}
         className="relative"
-        style={{ touchAction: 'pan-y', backgroundColor: 'var(--bg-surface)' }}
+        style={{ touchAction: 'pan-y', backgroundColor: 'var(--bg-canvas)' }}
       >
         {children}
       </div>

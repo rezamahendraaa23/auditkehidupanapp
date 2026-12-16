@@ -1,171 +1,166 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { PeriodSummary } from '../../types/finance';
 import {
   buildCumulativeComparisonCurve,
   computeSameWindowDelta,
 } from '../../engine/analytics';
-import { formatShortDateId } from '../../engine/date';
+import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { PrivacyAmount } from '../common/PrivacyAmount';
-import { AppIcon } from '../icons/Icons';
+import { useAppStore } from '../../store/useAppStore';
 
 interface SpendingTrendChartProps {
   current: PeriodSummary;
   previous: PeriodSummary | null;
 }
 
-export const SpendingTrendChart: React.FC<SpendingTrendChartProps> = ({
-  current,
-  previous,
-}) => {
+const W = 346;
+const H = 150;
+
+/**
+ * Cumulative spending as one thin ink line, the last period dashed behind it.
+ * Press and slide on the chart to read a day; the readout is written straight to the DOM.
+ */
+export const SpendingTrendChart: React.FC<SpendingTrendChartProps> = ({ current, previous }) => {
+  const { state } = useAppStore();
+  const hidden = state.settings.privacyHidden;
   const points = buildCumulativeComparisonCurve(current, previous);
   const cmp = computeSameWindowDelta(current, previous);
 
-  const maxY = Math.max(
-    1,
-    ...points.map((p) => Math.max(p.currentCumulative ?? 0, p.previousCumulative ?? 0))
-  );
+  const scrubRef = useRef<SVGGElement>(null);
+  const readoutRef = useRef<HTMLDivElement>(null);
+  const restText = 'Geser di grafik buat lihat per hari';
 
-  const width = 340;
-  const height = 112;
-  const padTop = 14;
-  const usableH = height - padTop;
+  const n = Math.max(2, points.length);
+  const maxY =
+    Math.max(1, ...points.map((p) => Math.max(p.currentCumulative ?? 0, p.previousCumulative ?? 0))) * 1.1;
+  const x = (i: number) => (i / (n - 1)) * W;
+  const y = (v: number) => H - 4 - (v / maxY) * (H - 12);
 
-  const toX = (idx: number) =>
-    points.length <= 1 ? 0 : (idx / (points.length - 1)) * width;
-  const toY = (val: number) => padTop + usableH - (val / maxY) * usableH;
+  const cur = points
+    .map((p, i) => (p.currentCumulative !== null ? { i, v: p.currentCumulative } : null))
+    .filter((v): v is { i: number; v: number } => v !== null);
+  const prev = points
+    .map((p, i) => (p.previousCumulative !== null ? { i, v: p.previousCumulative } : null))
+    .filter((v): v is { i: number; v: number } => v !== null);
+  const path = (pts: Array<{ i: number; v: number }>) =>
+    pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+  const curD = path(cur);
+  const last = cur[cur.length - 1];
 
-  const currentPts = points
-    .map((p, idx) =>
-      p.currentCumulative !== null ? { x: toX(idx), y: toY(p.currentCumulative) } : null
-    )
-    .filter((v): v is { x: number; y: number } => v !== null);
+  const isUp = cmp.deltaPercent !== null && cmp.deltaPercent > 0;
 
-  const prevPts = points
-    .map((p, idx) =>
-      p.previousCumulative !== null ? { x: toX(idx), y: toY(p.previousCumulative) } : null
-    )
-    .filter((v): v is { x: number; y: number } => v !== null);
-
-  const buildLinePath = (pts: Array<{ x: number; y: number }>) => {
-    if (pts.length === 0) return '';
-    return pts
-      .map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
-      .join(' ');
+  const move = (clientX: number, svg: SVGSVGElement) => {
+    if (cur.length === 0) return;
+    const r = svg.getBoundingClientRect();
+    const raw = Math.round(((clientX - r.left) / Math.max(1, r.width)) * (n - 1));
+    const i = Math.max(0, Math.min(last.i, raw));
+    const p = points[i];
+    const g = scrubRef.current;
+    if (g) {
+      g.style.opacity = '1';
+      g.style.transform = `translate(${x(i).toFixed(1)}px, 0)`;
+      const dot = g.lastElementChild as SVGCircleElement | null;
+      dot?.setAttribute('cy', y(p.currentCumulative ?? 0).toFixed(1));
+    }
+    const out = readoutRef.current;
+    if (out) {
+      const blur = hidden ? ' class="privacy-amount is-hidden"' : '';
+      const prevPart =
+        p.previousCumulative !== null
+          ? `, periode lalu <span${blur}>${formatRupiah(p.previousCumulative, true)}</span>`
+          : '';
+      out.innerHTML = `Sampai ${formatShortDateId(p.date)} <b><span${blur}>${formatRupiah(
+        p.currentCumulative ?? 0,
+        true
+      )}</span></b>${prevPart}`;
+    }
   };
-
-  const buildAreaPath = (pts: Array<{ x: number; y: number }>) => {
-    if (pts.length === 0) return '';
-    const line = buildLinePath(pts);
-    const last = pts[pts.length - 1];
-    const first = pts[0];
-    return `${line} L${last.x.toFixed(1)},${height} L${first.x.toFixed(1)},${height} Z`;
+  const leave = () => {
+    if (scrubRef.current) scrubRef.current.style.opacity = '0';
+    if (readoutRef.current) readoutRef.current.textContent = restText;
   };
-
-  const isDown = cmp.deltaPercent !== null && cmp.deltaPercent <= 0;
-  const currMonthTag = formatShortDateId(current.period.startDate).split(' ')[1] ?? 'Kini';
-  const prevMonthTag = previous
-    ? formatShortDateId(previous.period.startDate).split(' ')[1] ?? 'Lalu'
-    : '';
 
   return (
-    <article
-      className="overflow-hidden rounded-[24px] border shadow-md"
-      style={{
-        background: 'var(--card-trend-bg)',
-        borderColor: 'var(--border-subtle)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07)',
-      }}
-    >
-      <div className="px-4 pt-4">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-            Tren
-          </h2>
-          {cmp.deltaPercent !== null && previous ? (
-            <span
-              className="inline-flex items-center gap-1 text-xs font-semibold"
-              style={{
-                color: isDown ? 'var(--safe-fg)' : 'var(--danger-fg)',
-              }}
-            >
-              <AppIcon name={isDown ? 'trend-down' : 'trend-up'} size={13} />
-              <span className="num-tabular">
-                {Math.abs(cmp.deltaPercent).toFixed(1).replace('.', ',')}% vs {prevMonthTag}
-              </span>
-            </span>
-          ) : (
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Periode pertama
-            </span>
-          )}
-        </div>
-
-        <div className="mt-1 text-[30px] font-bold leading-tight">
-          <PrivacyAmount amount={current.totalExpense} compact />
-        </div>
+    <section aria-label="Tren pengeluaran">
+      <div className="rk-sec">
+        <h2>Tren keluar</h2>
+        <span className="rk-k">{previous ? 'vs periode lalu' : 'Periode pertama'}</span>
       </div>
-
-      {/* Edge-to-edge full-bleed area chart flush with bottom rounded corners (Reference 4) */}
-      <div className="relative mt-2">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="none"
-          className="block h-[112px] w-full"
-          role="img"
-          aria-label="Grafik tren kumulatif pengeluaran periode ini dibanding periode lalu"
-        >
-          <defs>
-            <linearGradient id="trendPrevFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--card-trend-prev)" stopOpacity="0.88" />
-              <stop offset="100%" stopColor="var(--card-trend-prev)" stopOpacity="0.35" />
-            </linearGradient>
-            <linearGradient id="trendCurrFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--card-trend-accent)" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="var(--card-trend-accent)" stopOpacity="0.52" />
-            </linearGradient>
-          </defs>
-
-          {prevPts.length > 0 && (
-            <>
-              <path d={buildAreaPath(prevPts)} fill="url(#trendPrevFill)" />
-              <path
-                d={buildLinePath(prevPts)}
-                fill="none"
-                stroke="var(--card-trend-accent)"
-                strokeOpacity="0.7"
-                strokeWidth="1.6"
-                strokeDasharray="4 4"
-              />
-            </>
-          )}
-
-          {currentPts.length > 0 && (
-            <>
-              <path d={buildAreaPath(currentPts)} fill="url(#trendCurrFill)" />
-              <path
-                d={buildLinePath(currentPts)}
-                fill="none"
-                stroke="#F7A8CD"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </>
-          )}
-        </svg>
-
-        {/* Inline chart labels matching Reference 4 */}
-        <div className="pointer-events-none absolute inset-x-4 bottom-2.5 flex items-center justify-between text-[11px] font-bold">
-          <span className="rounded-md bg-black/55 px-2 py-0.5 text-white">
-            {currMonthTag} (kini)
+      <div className="rk-big2">
+        <PrivacyAmount amount={current.totalExpense} compact />
+        {cmp.deltaPercent !== null && previous && (
+          <span className={`rk-delta ${isUp ? 'st-over' : 'st-ok'}`}>
+            {isUp ? '+' : ''}
+            {cmp.deltaPercent.toFixed(0)}%
           </span>
-          {previous && (
-            <span className="rounded-md bg-black/35 px-2 py-0.5 text-white/90">
-              {prevMonthTag}
-            </span>
-          )}
-        </div>
+        )}
       </div>
-    </article>
+      <div ref={readoutRef} className="rk-readout">
+        {restText}
+      </div>
+      <svg
+        className="rk-chart"
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Grafik tren kumulatif pengeluaran periode ini dibanding periode lalu"
+        data-swipe-ignore="true"
+        data-pull-ignore="true"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          move(e.clientX, e.currentTarget);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse' || e.buttons) move(e.clientX, e.currentTarget);
+        }}
+        onPointerLeave={leave}
+        onPointerCancel={leave}
+      >
+        <defs>
+          <linearGradient id="rkTrendFade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--ink)" stopOpacity="0.1" />
+            <stop offset="1" stopColor="var(--ink)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <line x1="0" x2={W} y1={H - 4} y2={H - 4} stroke="var(--line)" />
+        {prev.length > 0 && (
+          <path
+            d={path(prev)}
+            fill="none"
+            stroke="var(--text-muted)"
+            strokeWidth="1.2"
+            strokeDasharray="2 4"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+        {cur.length > 0 && (
+          <g className="rk-cur">
+            <path
+              d={`${curD} L${x(last.i).toFixed(1)} ${H - 4} L0 ${H - 4} Z`}
+              fill="url(#rkTrendFade)"
+            />
+            <path
+              d={curD}
+              fill="none"
+              stroke="var(--ink)"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx={x(last.i)} cy={y(last.v)} r="3.5" fill="var(--accent)" />
+          </g>
+        )}
+        <g ref={scrubRef} style={{ opacity: 0 }}>
+          <line x1="0" x2="0" y1="0" y2={H - 4} stroke="var(--line-2)" vectorEffect="non-scaling-stroke" />
+          <circle cx="0" r="4" fill="var(--bg-canvas)" stroke="var(--ink)" strokeWidth="1.6" />
+        </g>
+      </svg>
+      <div className="rk-axis">
+        <span>{formatShortDateId(current.period.startDate)}</span>
+        <span>{formatShortDateId(current.period.endDate)}</span>
+      </div>
+    </section>
   );
 };

@@ -66,3 +66,16 @@ export const PrivacyAmount: React.FC<PrivacyAmountProps> = React.memo(function P
     </span>
   );
 });
+
+const RP_IN_TEXT = /[-+]?Rp\s?[\d.,]+(?:\s?(?:jt|rb|juta|ribu))?/gi;
+
+/** Masks every rupiah amount inside a sentence while privacy mode is on */
+export function maskAmounts(text: string, hidden: boolean): string {
+  return hidden ? text.replace(RP_IN_TEXT, 'Rp•••') : text;
+}
+
+/** A sentence that may contain amounts ("Terpakai Rp1,1jt dari Rp1,5jt") */
+export const PrivacyText: React.FC<{ text: string }> = ({ text }) => {
+  const { state } = useAppStore();
+  return <>{maskAmounts(text, state.settings.privacyHidden)}</>;
+};

@@ -2,12 +2,13 @@
  * RÉKA (dulu Audit Kehidupan) - Google Apps Script Backend & Web Dashboard
  * Function names keep the old name on purpose: installed dashboards call them.
  *
- * Cara pemasangan ringkas (otomatis tanpa atur Script Properties manual):
- * 1. Buat Google Spreadsheet baru -> menu Ekstensi -> Apps Script.
- * 2. Tempel file ini ke Code.gs, lalu tambah file HTML bernama "Dashboard" dan tempel Dashboard.html.
- * 3. Klik Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
- * 4. Buka URL Web App di browser -> klik tombol "Build Sheet & Create SYNC_KEY Otomatis".
- * 5. Salin URL Web App dan SYNC_KEY yang tampil ke menu Pengaturan aplikasi Android.
+ * Panduan lengkap: apps-script/PANDUAN-SETUP.md. Ringkasnya:
+ * 1. Buat salinan template Google Sheet -> menu Ekstensi -> Apps Script.
+ * 2. Pastikan ada file Code.gs dan file HTML bernama "Dashboard" (isi dengan Dashboard.html).
+ * 3. Jalankan fungsi setupAuditKehidupan sekali dan izinkan aksesnya.
+ * 4. Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
+ * 5. Buka URL web app (/exec) -> isi kunci sendiri (6-32 huruf/angka) atau buat otomatis.
+ * 6. Tempel URL web app dan SYNC_KEY di aplikasi RÉKA: Pengaturan -> Cadangan.
  */
 
 const API_INDONESIA_HOLIDAY_URL = 'https://use.apiindonesia.id/api/v1/libur';
@@ -54,7 +55,7 @@ function setupAuditKehidupan() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('SYNC_KEY')) {
     Logger.log(
-      'PERINGATAN: Script Property SYNC_KEY belum diisi. Buka Project Settings -> Script Properties -> tambahkan SYNC_KEY sebelum deploy.'
+      'Tab sheet RÉKA sudah siap. SYNC_KEY belum ada: lanjutkan Deploy, lalu buka URL web app (/exec) untuk membuat kunci (6 sampai 32 huruf atau angka, atau dibuat otomatis).'
     );
   } else {
     Logger.log('Semua tab RÉKA siap digunakan dan SYNC_KEY sudah terpasang.');
@@ -85,7 +86,7 @@ function doPost(e) {
     if (!verifySyncKey_(body.syncKey)) {
       return jsonResponse_({
         ok: false,
-        message: 'Kunci Sinkronisasi tidak cocok atau SYNC_KEY belum diatur di Script Properties.',
+        message: 'SYNC_KEY tidak cocok, atau kunci belum dibuat. Samakan kunci di aplikasi dengan kunci di dashboard web.',
       });
     }
 
@@ -150,17 +151,16 @@ function initializeAuditKehidupan(customSyncKey, optionalHolidayKey) {
       };
     }
 
-    const cleanedCustom = typeof customSyncKey === 'string' ? customSyncKey.trim() : '';
-    if (cleanedCustom && cleanedCustom.length < 8) {
+    const cleanedCustom = normalizeSyncKey_(typeof customSyncKey === 'string' ? customSyncKey : '');
+    const customProblem = cleanedCustom ? syncKeyProblem_(cleanedCustom) : '';
+    if (customProblem) {
       return {
         ok: false,
-        message: 'Kunci kustom minimal 8 karakter agar tetap aman (atau kosongkan untuk dibuat otomatis).',
+        message: customProblem + ' Atau kosongkan agar kunci dibuat otomatis.',
       };
     }
 
-    const generatedKey =
-      cleanedCustom ||
-      generateSyncKey_();
+    const generatedKey = cleanedCustom || generateSyncKey_();
 
     setupAuditKehidupan();
     props.setProperty('SYNC_KEY', generatedKey);
@@ -180,9 +180,10 @@ function initializeAuditKehidupan(customSyncKey, optionalHolidayKey) {
     return {
       ok: true,
       syncKey: generatedKey,
+      syncKeyDisplay: formatSyncKey_(generatedKey),
       webAppUrl: webAppUrl,
       sheetCount: Object.keys(SHEET_SCHEMAS).length,
-      message: '8 tab Google Sheet dan SYNC_KEY berhasil dibuat otomatis.',
+      message: 'Tab Google Sheet dan SYNC_KEY sudah siap.',
     };
   } finally {
     lock.releaseLock();
@@ -205,13 +206,12 @@ function updateServerKeys(currentSyncKey, options) {
   let activeKey = currentSyncKey;
 
   if (opts.rotateSyncKey) {
-    const customNext = typeof opts.newSyncKey === 'string' ? opts.newSyncKey.trim() : '';
-    if (customNext && customNext.length < 8) {
-      return { ok: false, message: 'SYNC_KEY baru minimal 8 karakter.' };
+    const customNext = normalizeSyncKey_(typeof opts.newSyncKey === 'string' ? opts.newSyncKey : '');
+    const nextProblem = customNext ? syncKeyProblem_(customNext) : '';
+    if (nextProblem) {
+      return { ok: false, message: nextProblem };
     }
-    activeKey =
-      customNext ||
-      generateSyncKey_();
+    activeKey = customNext || generateSyncKey_();
     props.setProperty('SYNC_KEY', activeKey);
   }
 
@@ -222,9 +222,10 @@ function updateServerKeys(currentSyncKey, options) {
   return {
     ok: true,
     syncKey: activeKey,
+    syncKeyDisplay: formatSyncKey_(normalizeSyncKey_(activeKey)),
     hasHolidayKey: Boolean(props.getProperty('API_INDONESIA_KEY')),
     message: opts.rotateSyncKey
-      ? 'SYNC_KEY baru berhasil dibuat. Perbarui juga kunci di Pengaturan aplikasi HP.'
+      ? 'SYNC_KEY baru aktif. Ganti juga kunci di aplikasi RÉKA: Pengaturan, Cadangan.'
       : 'Pengaturan kunci server berhasil diperbarui.',
   };
 }
@@ -246,7 +247,7 @@ function getDashboardData(syncKey) {
   if (!verifySyncKey_(syncKey)) {
     return {
       ok: false,
-      message: 'Kunci Sinkronisasi salah. Periksa nilai SYNC_KEY pada Script Properties.',
+      message: 'SYNC_KEY salah. Cek lagi kuncinya; huruf besar/kecil, spasi, dan tanda hubung tidak berpengaruh.',
     };
   }
 
@@ -254,11 +255,14 @@ function getDashboardData(syncKey) {
   const pulled = readFullPayloadFromSheets_(ss);
   const meta = readKeyValueSheet_(ensureSheetWithHeader_(ss, 'SyncMeta', SHEET_SCHEMAS.SyncMeta));
 
-  return {
+  // google.script.run cannot return Date objects (the browser then receives null), and
+  // Sheets turns date-like text such as "2026-12-01" into dates. A JSON round trip turns
+  // every Date into an ISO string and drops undefined fields.
+  return JSON.parse(JSON.stringify({
     ok: true,
     syncedAt: meta.lastSyncedAt || null,
     payload: pulled,
-  };
+  }));
 }
 
 function handlePush_(payload) {
@@ -648,11 +652,40 @@ function readKeyValueSheet_(sheet) {
   return out;
 }
 
-// Short keys like "K7QM-3VXP-9HDT": letters and digits that cannot be mistaken for each
-// other (no 0/O, 1/I/L). 12 random characters from 31 is about 59 bits. Randomness comes
-// from Utilities.getUuid; the UUID's fixed version and variant bytes are skipped.
+// SYNC_KEY rules
+// - A key chosen by the user: 6 to 32 letters (A-Z) and/or digits (0-9).
+// - Keys are case-insensitive and spaces/dashes do not count: "abcd-1234" equals "ABCD1234".
+//   New keys are stored in that normalised form (uppercase, no spaces or dashes).
+// - An auto-generated key is 12 characters from an alphabet without look-alikes
+//   (no 0/O, 1/I/L), shown as XXXX-XXXX-XXXX; the dashes are not part of the key.
+//   12 characters from 31 is about 59 bits. Randomness comes from Utilities.getUuid,
+//   skipping the UUID's fixed version and variant bytes.
+// - Keys stored by older versions ("ak_" + 32 hex + 4 digits, "XXXX-XXXX-XXXX", or a
+//   custom key with symbols) keep working: both sides are normalised the same way, so an
+//   exact match always still matches.
 const SYNC_KEY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const SHORT_SYNC_KEY = /^[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}$/;
+const SYNC_KEY_MIN = 6;
+const SYNC_KEY_MAX = 32;
+
+function normalizeSyncKey_(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[\s-]/g, '').toUpperCase();
+}
+
+/** Returns a message in Indonesian when a new key breaks the rules, or '' when it is fine. */
+function syncKeyProblem_(normalized) {
+  if (!normalized) return 'Kunci masih kosong.';
+  if (/[^A-Z0-9]/.test(normalized)) return 'Kunci hanya boleh berisi huruf A-Z dan angka 0-9.';
+  if (normalized.length < SYNC_KEY_MIN) return 'Minimal 6 huruf atau angka.';
+  if (normalized.length > SYNC_KEY_MAX) return 'Maksimal 32 huruf atau angka.';
+  return '';
+}
+
+/** Groups a 12-character key as XXXX-XXXX-XXXX for reading; other keys are returned as is. */
+function formatSyncKey_(key) {
+  const k = String(key || '');
+  return /^[A-Z0-9]{12}$/.test(k) ? k.slice(0, 4) + '-' + k.slice(4, 8) + '-' + k.slice(8, 12) : k;
+}
 
 function generateSyncKey_() {
   let out = '';
@@ -665,19 +698,18 @@ function generateSyncKey_() {
       if (b < 248) out += SYNC_KEY_ALPHABET.charAt(b % 31);
     }
   }
-  return out.slice(0, 4) + '-' + out.slice(4, 8) + '-' + out.slice(8, 12);
+  return out;
 }
 
 function verifySyncKey_(incoming) {
-  const expected = PropertiesService.getScriptProperties().getProperty('SYNC_KEY');
-  if (!expected || typeof incoming !== 'string') return false;
-  // Short generated keys are accepted in any letter case and without stray spaces;
-  // older and custom keys are compared exactly as before
-  if (SHORT_SYNC_KEY.test(expected)) incoming = incoming.trim().toUpperCase();
-  if (expected.length !== incoming.length) return false;
+  const stored = PropertiesService.getScriptProperties().getProperty('SYNC_KEY');
+  if (!stored || typeof incoming !== 'string') return false;
+  const expected = normalizeSyncKey_(stored);
+  const given = normalizeSyncKey_(incoming);
+  if (!expected || expected.length !== given.length) return false;
   let diff = 0;
   for (let i = 0; i < expected.length; i += 1) {
-    diff |= expected.charCodeAt(i) ^ incoming.charCodeAt(i);
+    diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
   }
   return diff === 0;
 }

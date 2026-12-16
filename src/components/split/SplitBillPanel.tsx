@@ -350,7 +350,7 @@ export const SplitBillPanel: React.FC = () => {
           disabled={geminiBusy}
           onClick={handleSaveGeminiKey}
           className="pressable min-h-[40px] shrink-0 rounded-xl px-3 text-xs font-bold disabled:opacity-60"
-          style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+          style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
         >
           {geminiBusy ? 'Cek...' : 'Simpan'}
         </button>
@@ -403,7 +403,7 @@ export const SplitBillPanel: React.FC = () => {
         type="submit"
         aria-label="Tambah item"
         className="pressable flex min-h-[38px] w-10 shrink-0 items-center justify-center rounded-xl"
-        style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+        style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
       >
         <AppIcon name="plus" size={15} />
       </button>
@@ -458,7 +458,7 @@ export const SplitBillPanel: React.FC = () => {
             >
               <span
                 className="flex h-14 w-14 items-center justify-center rounded-2xl"
-                style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
               >
                 <AppIcon name="camera" size={26} />
               </span>
@@ -715,7 +715,7 @@ export const SplitBillPanel: React.FC = () => {
                     setShowPaymentNoteEdit(false);
                   }}
                   className="pressable min-h-[38px] rounded-xl px-3 text-xs font-bold"
-                  style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                  style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                 >
                   Simpan
                 </button>
@@ -726,8 +726,8 @@ export const SplitBillPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={handleShare}
-                className="pressable col-span-6 flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-white"
-                style={{ backgroundColor: '#157A4C' }}
+                className="pressable col-span-5 flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border text-[13px] font-semibold"
+                style={{ borderColor: 'var(--line-2)' }}
               >
                 <AppIcon name="send" size={14} />
                 Bagikan
@@ -736,16 +736,16 @@ export const SplitBillPanel: React.FC = () => {
                 type="button"
                 onClick={() => handleCopy(shareMessage)}
                 aria-label="Salin rincian"
-                className="pressable col-span-2 flex min-h-[44px] items-center justify-center rounded-xl border"
-                style={{ backgroundColor: 'var(--bg-surface-2)', borderColor: 'var(--border-subtle)' }}
+                className="pressable col-span-2 flex min-h-[48px] items-center justify-center rounded-full border"
+                style={{ borderColor: 'var(--line-2)' }}
               >
                 <AppIcon name="copy" size={15} />
               </button>
               <button
                 type="button"
                 onClick={handleSave}
-                className="pressable col-span-4 flex min-h-[44px] items-center justify-center gap-1 rounded-xl text-xs font-bold"
-                style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                className="pressable col-span-5 flex min-h-[48px] items-center justify-center gap-1 rounded-full text-[13px] font-bold"
+                style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
               >
                 <AppIcon name="check" size={14} />
                 {editingBillId ? 'Perbarui' : 'Simpan'}

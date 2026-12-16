@@ -15,7 +15,6 @@ import { removePendingPayments } from '../../engine/paymentBridge';
 import type { VoiceClip } from '../../engine/voiceRecorder';
 import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { AppIcon } from '../icons/Icons';
-import { CategoryGlyph } from '../icons/CategoryGlyph';
 
 /**
  * One Tanya AI conversation shared by the quick drop-down panel and the full chat
@@ -362,50 +361,45 @@ export function DraftCard({ message: m, onSave, onEdit, onRemove }: DraftCardPro
   const catById = new Map(state.categories.map((c) => [c.id, c]));
   const goalById = new Map(state.savingsGoals.map((g) => [g.id, g]));
   return (
-    <div
-      className="overflow-hidden rounded-[20px] border"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: m.draftState === 'saved' ? 'var(--safe-fg)' : 'var(--border-strong)',
-      }}
-    >
-      <ul>
+    <div>
+      <ul className="border-t" style={{ borderColor: 'var(--line)' }}>
         {m.drafts.map((d, i) => {
           const cat = catById.get(d.categoryId);
           const label =
             d.type === 'saving' ? (d.goalId && goalById.get(d.goalId)?.name) || 'Tabungan' : cat?.name ?? 'Lainnya';
-          const color =
-            d.type === 'income' ? 'var(--info-fg)' : d.type === 'saving' ? 'var(--safe-fg)' : 'var(--danger-fg)';
+          const dot = d.type === 'saving' ? 'var(--accent)' : cat?.color ?? 'var(--text-muted)';
           return (
             <li
               key={i}
-              className="flex items-center gap-2.5 border-b px-3 py-2.5 last:border-b-0"
-              style={{ borderColor: 'var(--border-subtle)' }}
+              className="flex min-h-[62px] items-center gap-3 border-b py-2.5"
+              style={{ borderColor: 'var(--line)' }}
             >
               <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
-                style={{ backgroundColor: cat?.color ?? '#2B2E38' }}
-              >
-                <CategoryGlyph icon={cat?.icon ?? 'saving'} imageUrl={cat?.customIconDataUrl} size={16} />
-              </span>
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: `color-mix(in srgb, ${dot} 75%, var(--text-muted))` }}
+              />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-bold">{d.note}</div>
-                <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {label} · {d.date === todayIso ? 'Hari ini' : formatShortDateId(d.date)}
+                <div className="truncate text-[14.5px] font-semibold">{d.note}</div>
+                <div className="truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  {label}, {d.date === todayIso ? 'hari ini' : formatShortDateId(d.date)}
                 </div>
               </div>
-              <span className="num-tabular shrink-0 text-sm font-bold" style={{ color }}>
+              <span
+                className="num-tabular shrink-0 font-display text-[16px]"
+                style={{ fontWeight: 400, color: d.type === 'income' ? 'var(--ok)' : 'var(--text-primary)' }}
+              >
                 {d.type === 'income' ? '+' : d.type === 'expense' ? '-' : ''}
                 {formatRupiah(d.amount)}
               </span>
               {m.draftState === 'pending' && (
-                <div className="flex shrink-0">
+                <div className="-mr-2 flex shrink-0">
                   <button
                     type="button"
                     onClick={() => onEdit(i)}
                     aria-label={`Ubah ${d.note}`}
-                    className="pressable flex h-9 w-9 items-center justify-center rounded-full"
-                    style={{ color: 'var(--text-secondary)' }}
+                    className="pressable flex h-10 w-9 items-center justify-center rounded-full"
+                    style={{ color: 'var(--text-muted)' }}
                   >
                     <AppIcon name="edit" size={15} />
                   </button>
@@ -413,8 +407,8 @@ export function DraftCard({ message: m, onSave, onEdit, onRemove }: DraftCardPro
                     type="button"
                     onClick={() => onRemove(i)}
                     aria-label={`Hapus ${d.note}`}
-                    className="pressable flex h-9 w-9 items-center justify-center rounded-full"
-                    style={{ color: 'var(--text-secondary)' }}
+                    className="pressable flex h-10 w-9 items-center justify-center rounded-full"
+                    style={{ color: 'var(--text-muted)' }}
                   >
                     <AppIcon name="close" size={15} />
                   </button>
@@ -428,16 +422,15 @@ export function DraftCard({ message: m, onSave, onEdit, onRemove }: DraftCardPro
         <button
           type="button"
           onClick={onSave}
-          className="pressable flex min-h-[46px] w-full items-center justify-center gap-2 text-sm font-bold"
-          style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+          className="pressable mt-4 flex min-h-[52px] w-full items-center justify-center rounded-full text-[14px] font-bold"
+          style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
         >
-          <AppIcon name="check" size={16} />
           Simpan{m.drafts.length > 1 ? ` ${m.drafts.length} transaksi` : ''}
         </button>
       ) : (
         <div
-          className="flex min-h-[40px] items-center justify-center gap-1.5 text-xs font-bold"
-          style={{ backgroundColor: 'var(--safe-bg)', color: 'var(--safe-fg)' }}
+          className="mt-3 flex min-h-[40px] items-center justify-center gap-1.5 text-[13px] font-semibold"
+          style={{ color: 'var(--ok)' }}
         >
           <AppIcon name="check" size={14} /> Tersimpan
         </div>

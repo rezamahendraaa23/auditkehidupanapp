@@ -2,16 +2,20 @@ import React from 'react';
 import type { AiVisuals as AiVisualsData } from '../../engine/financeAi';
 import { formatRupiah } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
+import { Ruas } from '../reka-ui/RekaUi';
 
 const TONE_COLOR = {
-  good: 'var(--safe-fg)',
-  bad: 'var(--danger-fg)',
+  good: 'var(--ok)',
+  bad: 'var(--over)',
   neutral: 'var(--text-primary)',
 } as const;
 
 const NUMERIC = /^[-+]?\s*(rp\s?)?[\d.,]+\s*(%|rb|jt|k)?$/i;
 
-/** Réka's answer as cards: key numbers, a bar breakdown, and a small table */
+/**
+ * Réka's answer as plain figures and hairline rows: key numbers in big thin numerals,
+ * a breakdown with slim "ruas" bars, and a small table. No filled cards.
+ */
 export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) => {
   const { state } = useAppStore();
   if (!visuals) return null;
@@ -21,24 +25,18 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
   const max = breakdown ? Math.max(...breakdown.items.map((i) => i.amount)) : 0;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-5">
       {highlights && (
-        <div className={`grid gap-2 ${highlights.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
           {highlights.map((h, i) => (
-            <div
-              key={i}
-              className="animate-pop rounded-2xl border px-3 py-2.5"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
-                animationDelay: `${i * 60}ms`,
-                transformOrigin: 'center',
-              }}
-            >
-              <div className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+            <div key={i} className="animate-fade min-w-0" style={{ animationDelay: `${i * 60}ms` }}>
+              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 {h.label}
               </div>
-              <div className="num-tabular mt-0.5 font-display text-[18px] font-bold leading-tight" style={{ color: TONE_COLOR[h.tone] }}>
+              <div
+                className="num-tabular mt-0.5 font-display text-[30px] leading-none"
+                style={{ color: TONE_COLOR[h.tone], fontWeight: 300, letterSpacing: '-0.02em' }}
+              >
                 {h.value}
               </div>
             </div>
@@ -47,36 +45,42 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
       )}
 
       {breakdown && (
-        <div className="rounded-2xl border px-3 py-3" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}>
-          {breakdown.title && <div className="mb-2 text-[12.5px] font-bold">{breakdown.title}</div>}
-          <ul className="space-y-2.5">
+        <div>
+          {breakdown.title && (
+            <div className="mb-1 text-[12.5px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+              {breakdown.title}
+            </div>
+          )}
+          <ul className="border-t" style={{ borderColor: 'var(--line)' }}>
             {breakdown.items.map((it, i) => {
-              const color = catColor.get(it.label.toLowerCase()) ?? 'var(--info-fg)';
+              const color = catColor.get(it.label.toLowerCase()) ?? 'var(--text-muted)';
               const pct = total > 0 ? Math.round((it.amount / total) * 100) : 0;
               return (
-                <li key={i}>
-                  <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                    <span className="flex min-w-0 items-center gap-1.5 font-semibold">
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                <li key={i} className="border-b py-3" style={{ borderColor: 'var(--line)' }}>
+                  <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                    <span className="flex min-w-0 items-center gap-2.5 font-semibold">
+                      <span
+                        className="h-2 w-2 shrink-0 self-center rounded-full"
+                        style={{ backgroundColor: `color-mix(in srgb, ${color} 75%, var(--text-muted))` }}
+                      />
                       <span className="truncate">{it.label}</span>
                     </span>
-                    <span className="num-tabular shrink-0 font-bold">
+                    <span className="num-tabular shrink-0 font-display text-[16px]" style={{ fontWeight: 400 }}>
                       {formatRupiah(it.amount)}
-                      <span className="ml-1.5 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                      <span
+                        className="ml-1.5 text-[11.5px] font-semibold"
+                        style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}
+                      >
                         {pct}%
                       </span>
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
-                    <div
-                      className="ai-bar-grow h-full rounded-full"
-                      style={{
-                        width: `${Math.max(3, (it.amount / max) * 100)}%`,
-                        backgroundColor: color,
-                        animationDelay: `${i * 70}ms`,
-                      }}
-                    />
-                  </div>
+                  <Ruas
+                    slim
+                    pct={max > 0 ? Math.max(2, (it.amount / max) * 100) : 0}
+                    label={`${it.label} ${pct}%`}
+                    className="ml-[18px] mt-1.5"
+                  />
                 </li>
               );
             })}
@@ -85,17 +89,21 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
       )}
 
       {table && (
-        <div className="overflow-hidden rounded-2xl border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}>
-          {table.title && <div className="px-3 pt-2.5 text-[12.5px] font-bold">{table.title}</div>}
+        <div>
+          {table.title && (
+            <div className="mb-1 text-[12.5px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+              {table.title}
+            </div>
+          )}
           <div className="overflow-x-auto" data-swipe-ignore="true">
             <table className="w-full border-collapse text-[12.5px]">
               <thead>
-                <tr>
+                <tr style={{ borderBottom: '1px solid var(--line-2)' }}>
                   {table.columns.map((c, i) => (
                     <th
                       key={i}
                       scope="col"
-                      className={`whitespace-nowrap px-3 py-2 font-semibold ${i === 0 ? 'text-left' : 'text-right'}`}
+                      className={`whitespace-nowrap py-2 font-semibold ${i === 0 ? 'pr-3 text-left' : 'pl-3 text-right'}`}
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {c}
@@ -105,7 +113,7 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
               </thead>
               <tbody>
                 {table.rows.map((r, ri) => (
-                  <tr key={ri} style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <tr key={ri} style={{ borderBottom: '1px solid var(--line)' }}>
                     {r.map((cell, ci) => {
                       const numeric = ci > 0 && NUMERIC.test(cell);
                       const neg = numeric && cell.trim().startsWith('-');
@@ -113,8 +121,8 @@ export const AiVisuals: React.FC<{ visuals?: AiVisualsData }> = ({ visuals }) =>
                       return (
                         <td
                           key={ci}
-                          className={`whitespace-nowrap px-3 py-2 ${ci === 0 ? 'text-left font-semibold' : 'num-tabular text-right'}`}
-                          style={{ color: neg ? 'var(--danger-fg)' : pos ? 'var(--safe-fg)' : undefined }}
+                          className={`whitespace-nowrap py-2.5 ${ci === 0 ? 'pr-3 text-left font-semibold' : 'num-tabular pl-3 text-right'}`}
+                          style={{ color: neg ? 'var(--over)' : pos ? 'var(--ok)' : undefined }}
                         >
                           {cell}
                         </td>

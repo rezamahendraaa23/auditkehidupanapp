@@ -1,148 +1,58 @@
 import React from 'react';
 import type { PeriodSummary } from '../../types/finance';
 import { PrivacyAmount } from '../common/PrivacyAmount';
+import { mutedColor } from '../cards/dailySeries';
 
 interface CategoryTreemapProps {
   summary: PeriodSummary;
   onSelectCategory?: (categoryId: string) => void;
 }
 
-// Matte editorial apricot-to-espresso tiles matching reference 4 (WCAG AA verified)
-const TILE_GRADIENTS = [
-  { bg: '#E69F63', fg: '#160E07' },
-  { bg: '#8B421A', fg: '#FFFFFF' },
-  { bg: '#6F3617', fg: '#FFFFFF' },
-  { bg: '#582B13', fg: '#FFFFFF' },
-  { bg: '#43210E', fg: '#FFFFFF' },
-];
-
-export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({
-  summary,
-  onSelectCategory,
-}) => {
-  const spentCats = summary.categories
-    .filter((c) => c.spent > 0)
-    .sort((a, b) => b.spent - a.spent);
+/**
+ * "Kategori teratas" figure of the Rincian grid: the biggest category, its share, and one
+ * thin stacked bar of every category in its own (muted) colour. Tap opens that category.
+ */
+export const CategoryTreemap: React.FC<CategoryTreemapProps> = ({ summary, onSelectCategory }) => {
+  const spentCats = summary.categories.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
 
   if (spentCats.length === 0) {
     return (
-      <article
-        className="flex flex-col justify-between overflow-hidden rounded-[24px] border p-4 shadow-md"
-        style={{
-          background: 'var(--card-cat-bg)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
-        <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-          Kategori Teratas
-        </h2>
-        <p className="mt-4 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <div className="rk-q">
+        <span className="rk-k">Kategori teratas</span>
+        <span className="rk-qs" style={{ marginTop: 12, whiteSpace: 'normal' }}>
           Belum ada pengeluaran di periode ini.
-        </p>
-      </article>
+        </span>
+      </div>
     );
   }
 
   const total = Math.max(1, summary.totalExpense);
-  const top1 = spentCats[0];
-  const top2 = spentCats[1] ?? null;
-  const rightList = spentCats.slice(2, 5);
-  const top1Pct = Math.round((top1.spent / total) * 100);
-  const top2Pct = top2 ? Math.max(1, Math.round((top2.spent / total) * 100)) : 0;
+  const top = spentCats[0];
+  const topPct = Math.round((top.spent / total) * 100);
 
   return (
-    <article
-      className="flex flex-1 flex-col justify-between overflow-hidden rounded-[24px] border shadow-md"
-      style={{
-        background: 'var(--card-cat-bg)',
-        borderColor: 'var(--border-subtle)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07)',
-      }}
+    <button
+      type="button"
+      className="rk-q rk-press"
+      onClick={() => onSelectCategory?.(top.category.id)}
+      aria-label={`Kategori teratas ${top.category.name}, ${topPct}%. Buka riwayatnya`}
     >
-      <div className="px-4 pb-3 pt-4">
-        <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-          Kategori Teratas
-        </h2>
-        <div className="mt-1 text-[28px] font-bold leading-tight">
-          <PrivacyAmount amount={top1.spent} compact />
-        </div>
-        <p className="mt-0.5 truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-          {top1.category.name} · {top1Pct}%
-        </p>
-      </div>
-
-      {/* Edge-to-edge geometric treemap flush with card bottom edges (exact Reference 4) */}
-      <div className="grid h-[184px] grid-cols-12 gap-[2px] bg-black/50 pt-[2px]">
-        {/* Left column: Top 1 (tall) + Top 2 (bottom) */}
-        <div
-          className={`${rightList.length > 0 ? 'col-span-7' : 'col-span-12'} flex flex-col gap-[2px]`}
-        >
-          <button
-            type="button"
-            onClick={() => onSelectCategory?.(top1.category.id)}
-            className="pressable flex flex-[1.55] flex-col justify-between p-2.5 text-left"
-            style={{
-              background: TILE_GRADIENTS[0].bg,
-              color: TILE_GRADIENTS[0].fg,
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
-            }}
-          >
-            <div>
-              <div className="line-clamp-2 text-xs font-bold leading-tight">
-                {top1.category.name}
-              </div>
-              <div className="num-tabular mt-0.5 text-sm font-bold">{top1Pct}%</div>
-            </div>
-          </button>
-
-          {top2 && (
-            <button
-              type="button"
-              onClick={() => onSelectCategory?.(top2.category.id)}
-              className="pressable flex flex-1 flex-col justify-between p-2.5 text-left"
-              style={{
-                background: TILE_GRADIENTS[1].bg,
-                color: TILE_GRADIENTS[1].fg,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16)',
-              }}
-            >
-              <div className="truncate text-[11px] font-bold leading-tight">
-                {top2.category.name}
-              </div>
-              <div className="num-tabular text-xs font-bold">{top2Pct}%</div>
-            </button>
-          )}
-        </div>
-
-        {/* Right stacked proportional percentage tiles */}
-        {rightList.length > 0 && (
-          <div className="col-span-5 flex flex-col gap-[2px]">
-            {rightList.map((item, idx) => {
-              const pct = Math.max(1, Math.round((item.spent / total) * 100));
-              const tile = TILE_GRADIENTS[Math.min(idx + 2, TILE_GRADIENTS.length - 1)];
-              return (
-                <button
-                  key={item.category.id}
-                  type="button"
-                  onClick={() => onSelectCategory?.(item.category.id)}
-                  title={`${item.category.name}: ${pct}%`}
-                  className="pressable flex flex-1 flex-col justify-center px-2 py-1 text-left"
-                  style={{
-                    background: tile.bg,
-                    color: tile.fg,
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
-                  }}
-                >
-                  <span className="truncate text-[10px] font-medium opacity-85">
-                    {item.category.name}
-                  </span>
-                  <span className="num-tabular text-xs font-bold">{pct}%</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </article>
+      <span className="rk-k">Kategori teratas</span>
+      <span className="rk-qv">
+        <PrivacyAmount amount={top.spent} compact />
+      </span>
+      <span className="rk-qs">
+        {top.category.name}, {topPct}%
+      </span>
+      <span className="rk-spacer" />
+      <span className="rk-stackbar" aria-hidden="true">
+        {spentCats.map((c) => (
+          <i
+            key={c.category.id}
+            style={{ flex: c.spent, background: mutedColor(c.category.color) }}
+          />
+        ))}
+      </span>
+    </button>
   );
 };

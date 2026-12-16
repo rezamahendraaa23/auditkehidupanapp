@@ -1,7 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { PrivacyText } from '../common/PrivacyAmount';
 import type { IconName } from '../../types/finance';
 import { CategoryGlyph } from '../icons/CategoryGlyph';
 import { PrivacyAmount } from '../common/PrivacyAmount';
+import { GrainRow, Ruas } from '../reka-ui/RekaUi';
 
 export interface DeckCardItem {
   id: string;
@@ -22,6 +24,17 @@ export interface DeckCardItem {
   onAction?: () => void;
   actionLabel?: string;
   onCardClick?: () => void;
+  /* ---- Optional, read only by the "rail" variant (mewah minimal) ---- */
+  /** Shape of the card: grains for savings, a torn ticket for a bill, daily rhythm for a category */
+  form?: 'goal' | 'bill' | 'category' | 'plain';
+  /** Deep material colour of the card */
+  material?: 'hutan' | 'nila' | 'liat';
+  /** Bill: days until due (negative = late) */
+  dueInDays?: number | null;
+  /** Category: spend per day of the period, and how many of those days have passed */
+  dailySeries?: { values: number[]; elapsed: number };
+  /** Play the LUNAS stamp before calling onAction */
+  stampOnAction?: boolean;
 }
 
 interface SwipeCardDeckProps {
@@ -29,6 +42,8 @@ interface SwipeCardDeckProps {
   activeIndex?: number;
   onActiveIndexChange?: (idx: number) => void;
   hintText?: string;
+  /** "stack" (default): the swipeable stack. "rail": a scroll-snap row of material cards. */
+  variant?: 'stack' | 'rail';
 }
 
 const CardFaceContent: React.FC<{ card: DeckCardItem; interactive: boolean }> = ({
@@ -119,7 +134,10 @@ const CardFaceContent: React.FC<{ card: DeckCardItem; interactive: boolean }> = 
 // Real-content 3D layered swipe deck:
 // The ACTUAL next/previous card content renders live behind the top card so the moment you drag,
 // the next card's real title, amount, and progress bar smoothly rise into view with zero pop-in.
-export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
+export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = (props) =>
+  props.variant === 'rail' ? <RailDeck {...props} /> : <StackDeck {...props} />;
+
+const StackDeck: React.FC<SwipeCardDeckProps> = ({
   items,
   activeIndex: controlledIndex,
   onActiveIndexChange,
@@ -340,6 +358,237 @@ export const SwipeCardDeck: React.FC<SwipeCardDeckProps> = ({
           <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
             {hintText}
           </span>
+        </div>
+      )}
+    </section>
+  );
+};
+
+/* ------------------------------------------------------------------------------------------
+ * Rail variant: a native scroll-snap row of deep material cards with a champagne hairline.
+ * Cards lean away as they leave the centre, like a deck turning. The lean is written to the
+ * DOM in one rAF per scroll event (never React state), and skipped for reduced motion.
+ * ---------------------------------------------------------------------------------------- */
+const prefersReduced = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const RailCard: React.FC<{ card: DeckCardItem }> = ({ card }) => {
+  const rootRef = useRef<HTMLElement>(null);
+  const busyRef = useRef(false);
+  const stampTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(stampTimer.current), []);
+  const form = card.form ?? 'plain';
+  const material = card.material ?? (form === 'goal' ? 'hutan' : form === 'bill' ? 'nila' : 'liat');
+
+  const runAction = () => {
+    if (!card.onAction || busyRef.current) return;
+    const el = rootRef.current;
+    if (!card.stampOnAction || !el || prefersReduced()) {
+      card.onAction();
+      return;
+    }
+    busyRef.current = true;
+    el.classList.add('is-stamped');
+    stampTimer.current = window.setTimeout(() => {
+      busyRef.current = false;
+      el.classList.remove('is-stamped');
+      card.onAction?.();
+    }, 900);
+  };
+
+  const head = (
+    <>
+      <div className="rk-k flex items-baseline justify-between gap-2">
+        <span className="truncate">{card.eyebrow}</span>
+        {card.rightTopBadge && form !== 'bill' && <span className="shrink-0">{card.rightTopBadge}</span>}
+      </div>
+      <h3>{card.title}</h3>
+      {card.amountLabel && <span className="rk-v-label">{card.amountLabel}</span>}
+      <span className="rk-v">
+        <PrivacyAmount amount={card.amount} />
+      </span>
+    </>
+  );
+
+  let visual: React.ReactNode = null;
+  if (form === 'goal' && typeof card.progressPercent === 'number') {
+    const filled = Math.max(0, Math.min(20, Math.floor(card.progressPercent / 5)));
+    visual = <GrainRow filled={filled} label={`${Math.round(card.progressPercent)}% terkumpul`} />;
+  } else if (form === 'category' && card.dailySeries) {
+    const { values, elapsed } = card.dailySeries;
+    const max = Math.max(1, ...values.slice(0, elapsed));
+    visual = (
+      <div className="rk-mini" role="img" aria-label={`Pengeluaran ${card.title} per hari`}>
+        {values.map((v, i) =>
+          i >= elapsed ? (
+            <b key={i} className="is-future" />
+          ) : (
+            <b
+              key={i}
+              style={{ ['--h' as string]: (v ? Math.max(0.1, v / max) : 0.07).toFixed(3) } as React.CSSProperties}
+            />
+          )
+        )}
+      </div>
+    );
+  } else if (form !== 'bill' && typeof card.progressPercent === 'number') {
+    visual = (
+      <Ruas
+        pct={card.progressPercent}
+        tone={card.progressPercent > 100 ? 'over' : 'ink'}
+        label={`${Math.round(card.progressPercent)}%`}
+      />
+    );
+  }
+
+  const foot =
+    form === 'bill' && typeof card.dueInDays === 'number' ? (
+      <span className="rk-due">
+        {card.dueInDays < 0 ? (
+          <>
+            <b className="num-tabular st-over">{Math.abs(card.dueInDays)}</b> hari lewat
+          </>
+        ) : card.dueInDays === 0 ? (
+          <>
+            <b>Hari ini</b> jatuh tempo
+          </>
+        ) : (
+          <>
+            <b className="num-tabular">{card.dueInDays}</b> hari lagi
+          </>
+        )}
+      </span>
+    ) : (
+      <span>{typeof (card.rightBottomText ?? card.subtitle) === 'string' ? <PrivacyText text={(card.rightBottomText ?? card.subtitle) as string} /> : card.rightBottomText ?? card.subtitle}</span>
+    );
+
+  return (
+    <article
+      ref={rootRef}
+      className={`rk-card m-${material} ${form === 'bill' && card.dueInDays != null ? 'is-ticket' : ''}`}
+      aria-label={card.title}
+    >
+      <span className="rk-mono" aria-hidden="true">
+        É
+      </span>
+      {card.onCardClick ? (
+        <button
+          type="button"
+          className="rk-open"
+          onClick={card.onCardClick}
+          aria-label={`${card.title}, buka rincian`}
+        >
+          {head}
+          {visual}
+        </button>
+      ) : (
+        <div className="rk-open">
+          {head}
+          {visual}
+        </div>
+      )}
+      {form === 'bill' && card.dueInDays != null ? (
+        <div className="rk-tear" aria-hidden="true" />
+      ) : (
+        form !== 'goal' &&
+        form !== 'category' &&
+        card.subtitle &&
+        card.rightBottomText && (
+          <div className="rk-row" style={{ marginTop: 14 }}>
+            <span>{card.subtitle}</span>
+          </div>
+        )
+      )}
+      <div className="rk-row">
+        {foot}
+        <span className="flex shrink-0 items-center">
+          {card.secondaryActionLabel && card.onSecondaryAction && (
+            <button type="button" className="rk-act" onClick={card.onSecondaryAction}>
+              {card.secondaryActionLabel}
+            </button>
+          )}
+          {card.actionLabel && card.onAction && (
+            <button type="button" className="rk-act" onClick={runAction}>
+              {card.actionLabel}
+            </button>
+          )}
+        </span>
+      </div>
+      {card.stampOnAction && (
+        <span className="rk-stamp" aria-hidden="true">
+          LUNAS
+        </span>
+      )}
+    </article>
+  );
+};
+
+const RailDeck: React.FC<SwipeCardDeckProps> = ({ items, onActiveIndexChange }) => {
+  const railRef = useRef<HTMLDivElement>(null);
+  const pipsRef = useRef<HTMLDivElement>(null);
+  const indexRef = useRef(0);
+  const onChangeRef = useRef(onActiveIndexChange);
+  useEffect(() => {
+    onChangeRef.current = onActiveIndexChange;
+  }, [onActiveIndexChange]);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const reduced = prefersReduced();
+    let raf = 0;
+    const tilt = () => {
+      raf = 0;
+      const cards = Array.from(rail.children) as HTMLElement[];
+      if (cards.length === 0) return;
+      const mid = rail.scrollLeft + rail.clientWidth / 2;
+      if (!reduced) {
+        for (const c of cards) {
+          const centre = c.offsetLeft + c.offsetWidth / 2;
+          const off = Math.max(-1, Math.min(1, (centre - mid) / Math.max(1, c.offsetWidth)));
+          c.style.transform = `rotateY(${(off * -14).toFixed(2)}deg) scale(${(1 - Math.abs(off) * 0.06).toFixed(3)})`;
+        }
+      }
+      const step = cards[0].offsetWidth + 12;
+      const maxScroll = rail.scrollWidth - rail.clientWidth;
+      const i =
+        rail.scrollLeft >= maxScroll - 2
+          ? cards.length - 1
+          : Math.max(0, Math.min(cards.length - 1, Math.round(rail.scrollLeft / Math.max(1, step))));
+      if (i !== indexRef.current) {
+        indexRef.current = i;
+        onChangeRef.current?.(i);
+      }
+      const pips = pipsRef.current?.children;
+      if (pips) for (let k = 0; k < pips.length; k += 1) pips[k].classList.toggle('is-on', k === i);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(tilt);
+    };
+    rail.addEventListener('scroll', onScroll, { passive: true });
+    tilt();
+    return () => {
+      rail.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [items.length]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <section aria-label="Kartu sorotan" className="select-none">
+      <div ref={railRef} className="rk-rail" data-swipe-ignore="true" data-pull-ignore="true">
+        {items.map((card) => (
+          <RailCard key={card.id} card={card} />
+        ))}
+      </div>
+      {items.length > 1 && (
+        <div ref={pipsRef} className="rk-pips" aria-hidden="true">
+          {items.map((card, i) => (
+            <i key={card.id} className={i === 0 ? 'is-on' : ''} />
+          ))}
         </div>
       )}
     </section>

@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberInput';
-import { CategoryGlyph } from '../icons/CategoryGlyph';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
 import { findCategoryByKeyword } from '../../engine/voiceParser';
@@ -293,7 +292,6 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     return found;
   })();
 
-  const activeSelectedGoal = activeGoals.find((g) => g.id === goalId) ?? null;
 
   return (
     <div
@@ -302,62 +300,56 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
       aria-modal="true"
       aria-labelledby="quick-add-title"
     >
-      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/70" style={sheet.overlayStyle} onClick={onClose} />
+      <div ref={sheet.overlayRef} aria-hidden="true" className="absolute inset-0 bg-black/50" style={sheet.overlayStyle} onClick={onClose} />
       <form
         ref={sheet.panelRef as React.Ref<HTMLFormElement>}
         onSubmit={handleSubmit}
-        className="relative flex max-h-[92%] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+        className="relative flex max-h-[92%] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-strong)',
           paddingBottom: 'var(--safe-bottom)',
+          boxShadow: '0 -20px 50px -24px rgba(0,0,0,0.5)',
           ...sheet.panelStyle,
         }}
       >
         {/* Drag handle + header: pull down to close */}
-        <div {...sheet.dragHandleProps} className="shrink-0 px-4 pb-2 pt-2">
-          <div aria-hidden="true" className="mx-auto mb-1.5 h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
-          <div className="flex items-center justify-between">
-          <h2 id="quick-add-title" className="font-display text-lg font-bold">
-            {editing ? 'Ubah Transaksi' : 'Catat Transaksi'}
-          </h2>
-          <div className="flex items-center gap-1.5">
-            {editing && (
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                aria-label="Hapus transaksi ini"
-                className="pressable flex h-11 w-11 items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: 'var(--danger-bg)',
-                  color: 'var(--danger-fg)',
-                }}
-              >
-                <AppIcon name="trash" size={18} />
-              </button>
-            )}
+        <div {...sheet.dragHandleProps} className="shrink-0 px-[22px] pb-1 pt-3">
+          <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full" style={{ backgroundColor: 'var(--line-2)' }} />
+          <div className="relative flex min-h-[44px] items-center justify-center">
+            <div className="absolute left-0 top-0 flex -ml-3">
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  aria-label="Hapus transaksi ini"
+                  className="pressable flex h-11 w-11 items-center justify-center rounded-full"
+                  style={{ color: 'var(--over)' }}
+                >
+                  <AppIcon name="trash" size={18} />
+                </button>
+              )}
+            </div>
+            <h2 id="quick-add-title" className="font-display text-[17px] font-medium">
+              {editing ? 'Ubah transaksi' : 'Catat transaksi'}
+            </h2>
             <button
               type="button"
               onClick={onClose}
               aria-label="Tutup form catat transaksi"
-              className="pressable flex h-11 w-11 items-center justify-center rounded-full"
-              style={{
-                backgroundColor: 'var(--bg-surface-2)',
-                color: 'var(--text-primary)',
-              }}
+              className="pressable absolute right-0 top-0 -mr-3 flex h-11 w-11 items-center justify-center rounded-full"
+              style={{ color: 'var(--text-secondary)' }}
             >
               <AppIcon name="close" size={18} />
             </button>
           </div>
-          </div>
         </div>
 
         {/* Scrollable body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-1">
-          {/* Type segmented tabs */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-[22px] pb-1">
+          {/* Type: three words, the active one underlined in the accent */}
           <div
-            className="grid grid-cols-3 gap-1.5 rounded-2xl p-1"
-            style={{ backgroundColor: 'var(--bg-surface-2)' }}
+            className="flex justify-center gap-6 border-b"
+            style={{ borderColor: 'var(--line)' }}
             role="tablist"
             aria-label="Jenis transaksi"
           >
@@ -376,10 +368,10 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleSwitchType(tab.id)}
-                  className="pressable min-h-[42px] rounded-xl text-xs font-semibold transition-colors"
+                  className="-mb-px min-h-[44px] border-b-2 text-[13.5px] font-semibold transition-colors"
                   style={{
-                    backgroundColor: active ? 'var(--fab-bg)' : 'transparent',
-                    color: active ? 'var(--fab-fg)' : 'var(--text-secondary)',
+                    borderColor: active ? 'var(--accent)' : 'transparent',
+                    color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                   }}
                 >
                   {tab.label}
@@ -389,25 +381,19 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
           </div>
 
           {/* Giant Rupiah display + keyboard input support */}
-          <div
-            className="mt-3 rounded-2xl border px-4 py-3"
-            style={{
-              backgroundColor: 'var(--bg-canvas)',
-              borderColor: errorMsg ? 'var(--danger-fg)' : 'var(--border-subtle)',
-            }}
-          >
-            <label
-              htmlFor="quick-amount-input"
-              className="block text-xs"
-              style={{ color: 'var(--text-muted)' }}
-            >
+          {/* Big thin numerals, typed with the phone's own number keyboard */}
+          <div className="mt-5">
+            <label htmlFor="quick-amount-input" className="sr-only">
               Nominal (Rp)
             </label>
-            <div className="mt-1 flex items-baseline gap-1">
+            <div
+              className="flex min-h-[64px] items-baseline justify-center gap-1.5 font-display"
+              onClick={() => amountInputRef.current?.focus()}
+            >
               <span
                 aria-hidden="true"
-                className="text-[32px] font-bold leading-tight"
-                style={{ color: computedAmount > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                className="text-[20px]"
+                style={{ color: 'var(--text-muted)', fontWeight: 400, transform: 'translateY(-0.55em)' }}
               >
                 Rp
               </span>
@@ -428,261 +414,58 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                     e.currentTarget.blur();
                   }
                 }}
-                className="num-tabular min-w-0 flex-1 bg-transparent text-[32px] font-bold leading-tight outline-none"
-                style={{ color: 'var(--text-primary)' }}
+                className="num-tabular min-w-[1ch] max-w-[290px] bg-transparent text-center text-[56px] leading-none outline-none placeholder:text-[color:var(--text-muted)]"
+                style={
+                  {
+                    color: 'var(--text-primary)',
+                    caretColor: 'var(--accent)',
+                    fontWeight: 250,
+                    letterSpacing: '-0.035em',
+                    fieldSizing: 'content',
+                  } as React.CSSProperties
+                }
               />
             </div>
             {errorMsg && (
-              <p className="mt-1 text-xs font-medium" style={{ color: 'var(--danger-fg)' }}>
+              <p className="mt-1 text-center text-[12.5px] font-medium" style={{ color: 'var(--over)' }} role="alert">
                 {errorMsg}
               </p>
             )}
           </div>
 
-          {/* Preset amount chips for 2-tap speed */}
-          <div className="mt-2.5 flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {/* Quick amounts, added onto what was typed */}
+          <div className="mt-1 flex justify-center gap-5">
             {PRESETS.map((p) => (
               <button
                 key={p.value}
                 type="button"
                 onClick={() => handlePresetAdd(p.value)}
-                className="pressable num-tabular min-h-[38px] shrink-0 rounded-full border px-3 text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-surface-2)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
+                className="pressable num-tabular min-h-[40px] shrink-0 text-[13.5px]"
+                style={{ color: 'var(--text-muted)', fontWeight: 400 }}
               >
                 {p.label}
               </button>
             ))}
           </div>
 
-          {/* Category / Goal Dropdown Selector (Zero bank or cash fields! Auto-selects from VN!) */}
-          {txType !== 'saving' ? (
-            <div className="mt-3">
-              <div className="mb-1.5 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="quick-category-select"
-                  className="font-semibold"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {txType === 'expense' ? 'Kategori Pengeluaran' : 'Sumber Pemasukan'}
-                </label>
-                {vnAutoSelected ? (
-                  <span
-                    className="rounded-full px-2 py-0.5 text-[10.5px] font-bold"
-                    style={{
-                      backgroundColor: 'var(--safe-bg)',
-                      color: 'var(--safe-fg)',
-                    }}
-                  >
-                    Terpilih otomatis
-                  </span>
-                ) : txType === 'expense' ? (
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    Bawaan otomatis terpilih
-                  </span>
-                ) : null}
-              </div>
-
-              <div
-                className="relative flex min-h-[48px] items-center gap-2.5 rounded-2xl border px-3 transition-colors"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: vnAutoSelected
-                    ? 'var(--safe-fg)'
-                    : 'var(--border-subtle)',
-                }}
-              >
-                {activeSelectedCategory && (
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
-                    style={{ backgroundColor: activeSelectedCategory.color }}
-                  >
-                    <CategoryGlyph icon={activeSelectedCategory.icon} imageUrl={activeSelectedCategory.customIconDataUrl} size={15} />
-                  </span>
-                )}
-                <select
-                  id="quick-category-select"
-                  value={activeSelectedCategory?.id ?? categoryId}
-                  onChange={(e) => {
-                    setCategoryId(e.target.value);
-                    setVnAutoSelected(false);
-                  }}
-                  className="min-h-[46px] w-full flex-1 appearance-none bg-transparent pr-7 text-sm font-bold outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {categoriesToShow.map((cat) => (
-                    <option
-                      key={cat.id}
-                      value={cat.id}
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <AppIcon name="chevron-down" size={16} />
-                </span>
-              </div>
-
-              {selectedCategoryDailyInfo &&
-                selectedCategoryDailyInfo.dailyBudgetRemaining !== null && (
-                  <div
-                    className="mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor:
-                        selectedCategoryDailyInfo.dailyBudgetRemaining < 0
-                          ? 'var(--danger-bg)'
-                          : 'var(--safe-bg)',
-                      color:
-                        selectedCategoryDailyInfo.dailyBudgetRemaining < 0
-                          ? 'var(--danger-fg)'
-                          : 'var(--safe-fg)',
-                    }}
-                  >
-                    <span>
-                      {selectedCategoryDailyInfo.dailyBudgetRemaining < 0
-                        ? `Lewat ${formatRupiah(Math.abs(selectedCategoryDailyInfo.dailyBudgetRemaining))} hari ini`
-                        : `Sisa hari ini: ${formatRupiah(selectedCategoryDailyInfo.dailyBudgetRemaining)}`}
-                    </span>
-                    <span className="num-tabular opacity-85">
-                      Jatah {formatRupiah(selectedCategoryDailyInfo.dailyBudgetLimit ?? 0, true)}/hr
-                    </span>
-                  </div>
-                )}
-            </div>
-          ) : (
-            <div className="mt-3">
-              <label
-                htmlFor="quick-goal-select"
-                className="mb-1.5 block text-xs font-semibold"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Pos Tujuan Tabungan
-              </label>
-              <div
-                className="relative flex min-h-[48px] items-center gap-2.5 rounded-2xl border px-3"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
-                  style={{ backgroundColor: activeSelectedGoal?.color ?? '#157A4C' }}
-                >
-                  <AppIcon name={activeSelectedGoal?.icon ?? 'saving'} size={15} />
-                </span>
-                <select
-                  id="quick-goal-select"
-                  value={goalId ?? ''}
-                  onChange={(e) => {
-                    setGoalId(e.target.value || null);
-                  }}
-                  className="min-h-[46px] w-full flex-1 appearance-none bg-transparent pr-7 text-sm font-bold outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <option
-                    value=""
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    Tabungan Umum
-                  </option>
-                  {activeGoals.map((g) => (
-                    <option
-                      key={g.id}
-                      value={g.id}
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <AppIcon name="chevron-down" size={16} />
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Explicit Gaji period-trigger notice */}
-          {willTriggerNewPeriod && !editing && (
-            <div
-              className="mt-2.5 rounded-xl px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--safe-bg)',
-                color: 'var(--safe-fg)',
-              }}
-            >
-              Mencatat pemasukan berkategori Gaji akan memulai periode gajian baru dari nol mulai tanggal ini.
-            </div>
-          )}
-
-          {/* Note + Date row */}
-          <div className="mt-3 grid grid-cols-12 gap-2">
-            <div className="col-span-7">
-              <label
-                htmlFor="quick-note-input"
-                className="sr-only"
-              >
-                Catatan singkat
-              </label>
-              <input
-                id="quick-note-input"
-                type="text"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Catatan singkat (opsional)"
-                className="min-h-[44px] w-full rounded-xl border px-3 text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-            <div className="col-span-5">
-              <label htmlFor="quick-date-input" className="sr-only">
-                Tanggal transaksi
-              </label>
-              <input
-                id="quick-date-input"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border px-2.5 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-          </div>
+          {/* Note: one underline, centred under the amount */}
+          <label htmlFor="quick-note-input" className="sr-only">
+            Catatan singkat
+          </label>
+          <input
+            id="quick-note-input"
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Buat apa? (boleh kosong)"
+            autoComplete="off"
+            className="mt-2 h-[46px] w-full border-b bg-transparent text-center text-[15px] outline-none placeholder:text-[color:var(--text-muted)] focus:border-[color:var(--accent)]"
+            style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)', caretColor: 'var(--accent)' }}
+          />
 
           {/* Quick-tap favorite notes for expenses */}
           {txType === 'expense' && state.settings.quickNotes.length > 0 && (
-            <div className="mt-2 flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="no-scrollbar -mx-[22px] mt-1 flex gap-4 overflow-x-auto px-[22px]">
               {state.settings.quickNotes.map((qn) => (
                 <button
                   key={qn}
@@ -696,49 +479,149 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                       setVnAutoSelected(true);
                     }
                   }}
-                  className="pressable min-h-[34px] shrink-0 rounded-full border px-2.5 text-[11px] font-medium"
-                  style={{
-                    backgroundColor:
-                      note === qn ? 'var(--fab-bg)' : 'var(--bg-surface-2)',
-                    borderColor: 'var(--border-subtle)',
-                    color:
-                      note === qn ? 'var(--fab-fg)' : 'var(--text-secondary)',
-                  }}
+                  className="pressable min-h-[40px] shrink-0 text-[12.5px] font-semibold"
+                  style={{ color: note === qn ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                  aria-pressed={note === qn}
                 >
                   {qn}
                 </button>
               ))}
             </div>
           )}
+
+          {/* Category or savings goal: a row of dot + name words */}
+          <div className="mt-3 flex items-center justify-between text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            <span id="quick-category-label">
+              {txType === 'expense' ? 'Kategori' : txType === 'income' ? 'Sumber pemasukan' : 'Pos tabungan'}
+            </span>
+            {vnAutoSelected && (
+              <span className="font-semibold" style={{ color: 'var(--ok)' }}>
+                Terpilih otomatis
+              </span>
+            )}
+          </div>
+          <div
+            role="group"
+            aria-labelledby="quick-category-label"
+            className="no-scrollbar -mx-[22px] flex gap-[22px] overflow-x-auto px-[22px]"
+          >
+            {txType !== 'saving'
+              ? categoriesToShow.map((cat) => {
+                  const on = (activeSelectedCategory?.id ?? categoryId) === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setCategoryId(cat.id);
+                        setVnAutoSelected(false);
+                      }}
+                      className="flex min-h-[44px] shrink-0 items-center gap-2 text-[13.5px] font-semibold"
+                      style={{ color: on ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${cat.color} 72%, var(--text-muted))`,
+                          boxShadow: on ? '0 0 0 3px var(--bg-surface), 0 0 0 4px var(--text-primary)' : 'none',
+                        }}
+                      />
+                      {cat.name}
+                    </button>
+                  );
+                })
+              : [{ id: '', name: 'Tabungan umum', color: '#82A98E' }, ...activeGoals].map((g) => {
+                  const on = (goalId ?? '') === g.id;
+                  return (
+                    <button
+                      key={g.id || 'umum'}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setGoalId(g.id || null)}
+                      className="flex min-h-[44px] shrink-0 items-center gap-2 text-[13.5px] font-semibold"
+                      style={{ color: on ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${g.color} 72%, var(--text-muted))`,
+                          boxShadow: on ? '0 0 0 3px var(--bg-surface), 0 0 0 4px var(--text-primary)' : 'none',
+                        }}
+                      />
+                      {g.name}
+                    </button>
+                  );
+                })}
+          </div>
+
+          {txType !== 'saving' &&
+            selectedCategoryDailyInfo &&
+            selectedCategoryDailyInfo.dailyBudgetRemaining !== null && (
+              <div className="mt-1 flex items-center justify-between gap-2 text-[12px] font-semibold">
+                <span
+                  style={{
+                    color: selectedCategoryDailyInfo.dailyBudgetRemaining < 0 ? 'var(--over)' : 'var(--ok)',
+                  }}
+                >
+                  {selectedCategoryDailyInfo.dailyBudgetRemaining < 0
+                    ? `Lewat ${formatRupiah(Math.abs(selectedCategoryDailyInfo.dailyBudgetRemaining))} hari ini`
+                    : `Sisa hari ini ${formatRupiah(selectedCategoryDailyInfo.dailyBudgetRemaining)}`}
+                </span>
+                <span className="num-tabular" style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                  Jatah {formatRupiah(selectedCategoryDailyInfo.dailyBudgetLimit ?? 0, true)}/hr
+                </span>
+              </div>
+            )}
+
+          {/* Explicit Gaji period-trigger notice */}
+          {willTriggerNewPeriod && !editing && (
+            <p className="mt-2 text-[12.5px] font-medium leading-relaxed" style={{ color: 'var(--ok)' }}>
+              Mencatat pemasukan berkategori Gaji akan memulai periode gajian baru dari nol mulai tanggal ini.
+            </p>
+          )}
+
+          {/* Date: a quiet hairline row */}
+          <div
+            className="mt-2 flex min-h-[48px] items-center justify-between border-t"
+            style={{ borderColor: 'var(--line)' }}
+          >
+            <label htmlFor="quick-date-input" className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+              Tanggal transaksi
+            </label>
+            <input
+              id="quick-date-input"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="min-h-[44px] bg-transparent text-right text-[13.5px] font-semibold outline-none"
+              style={{ color: 'var(--text-primary)' }}
+            />
+          </div>
         </div>
 
-        {/* Sticky one-handed bottom thumb dock */}
-        <div
-          className="shrink-0 space-y-2 border-t px-4 py-2.5"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          {/* Dock: Simpan (voice notes now go through Réka) */}
-          <div className="flex gap-2">
+        {/* Save: one full-width ink pill within thumb reach */}
+        <div className="shrink-0 px-[22px] pb-4 pt-2" style={{ backgroundColor: 'var(--bg-surface)' }}>
+          <div className="flex">
             <button
               type="submit"
-              className="pressable min-h-[52px] flex-1 rounded-2xl px-3 text-[15px] font-bold"
+              className="pressable min-h-[54px] flex-1 rounded-full px-3 text-[14.5px] font-bold"
               style={{
-                backgroundColor: 'var(--fab-bg)',
-                color: 'var(--fab-fg)',
+                backgroundColor: 'var(--ink)',
+                color: 'var(--on-ink)',
               }}
             >
               {editing
-                ? 'Simpan Perubahan'
+                ? 'Simpan perubahan'
                 : txType === 'expense'
-                  ? 'Simpan Pengeluaran'
+                  ? 'Simpan pengeluaran'
                   : txType === 'income'
                     ? willTriggerNewPeriod
-                      ? 'Catat Gaji & Periode Baru'
-                      : 'Simpan Pemasukan'
-                    : 'Simpan ke Tabungan'}
+                      ? 'Catat gaji & periode baru'
+                      : 'Simpan pemasukan'
+                    : 'Simpan ke tabungan'}
             </button>
 
           </div>
@@ -749,7 +632,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
         open={confirmDeleteOpen}
         title="Hapus transaksi ini?"
         description="Transaksi akan dihapus dari riwayat dan ringkasan periode akan dihitung ulang secara otomatis."
-        confirmLabel="Ya, Hapus"
+        confirmLabel="Ya, hapus"
         danger
         onCancel={() => setConfirmDeleteOpen(false)}
         onConfirm={() => {

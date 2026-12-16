@@ -7,6 +7,8 @@ import { formatDayGroupLabel } from '../../engine/date';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import { PrivacyAmount } from '../common/PrivacyAmount';
+import { Ruas } from '../reka-ui/RekaUi';
+import { ThinAmount } from '../../screens/anggaranKalenderUi';
 
 interface CategorySpendingSheetProps {
   item: CategoryBudgetProgress | null;
@@ -82,6 +84,10 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
 
   const spent = item.spent;
   const topMax = topNotes[0]?.total ?? 0;
+  const statusTone =
+    item.status === 'exceeded' ? 'over' : item.status === 'warning' ? 'warn' : item.status === 'safe' ? 'ok' : 'ink';
+  const { elapsedDays, totalDays } = selectedSummary.period;
+  const periodTick = selectedSummary.period.isActive ? (elapsedDays / Math.max(1, totalDays)) * 100 : null;
 
   return (
     <ModalPortal>
@@ -103,20 +109,20 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
         }}
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
-        <div {...sheet.dragHandleProps} className="flex items-start justify-between gap-3 px-4 pb-3 pt-2">
+        <div {...sheet.dragHandleProps} className="flex items-start justify-between gap-3 px-5 pb-1 pt-2">
           <div className="flex min-w-0 items-center gap-3">
             <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
-              style={{ backgroundColor: item.category.color }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+              style={{ color: item.category.color, border: '1px solid var(--line-2)' }}
             >
-              <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={20} />
+              <CategoryGlyph icon={item.category.icon} imageUrl={item.category.customIconDataUrl} size={17} />
             </span>
             <div className="min-w-0">
-              <h2 id="cat-spend-title" className="truncate font-display text-lg font-bold">
+              <h2 id="cat-spend-title" className="truncate font-display text-lg font-medium">
                 {item.category.name}
               </h2>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                {selectedSummary.period.label} · {txs.length} transaksi
+                {selectedSummary.period.label}, {txs.length} transaksi
               </p>
             </div>
           </div>
@@ -124,123 +130,98 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Tutup rincian"
-            className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            style={{ backgroundColor: 'var(--bg-surface-2)' }}
+            className="pressable -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+            style={{ color: 'var(--text-secondary)' }}
           >
             <AppIcon name="close" size={18} />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 px-4 pb-3">
-          <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Terpakai
-            </div>
-            <div className="font-display text-base font-bold">
-              <PrivacyAmount amount={spent} />
-            </div>
+        <div className="on-surface px-5 pb-4 pt-4">
+          <div className="ak-k">
+            {item.limit === null
+              ? 'Keluar periode ini, tanpa batas'
+              : item.remaining !== null && item.remaining < 0
+                ? 'Lewat batas'
+                : 'Sisa jatah'}
           </div>
-          <div className="rounded-2xl p-3" style={{ backgroundColor: 'var(--bg-surface-2)' }}>
-            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {item.limit === null
-                ? 'Tanpa batas'
-                : item.remaining !== null && item.remaining < 0
-                  ? 'Lewat batas'
-                  : 'Sisa jatah'}
-            </div>
-            <div
-              className="font-display text-base font-bold"
-              style={{
-                color:
-                  item.remaining !== null && item.remaining < 0
-                    ? 'var(--danger-fg)'
-                    : undefined,
-              }}
-            >
-              {item.remaining === null ? '-' : <PrivacyAmount amount={Math.abs(item.remaining)} />}
-            </div>
-          </div>
+          <ThinAmount
+            value={item.remaining === null ? spent : Math.abs(item.remaining)}
+            size={40}
+            className={`mt-2 ${item.remaining !== null && item.remaining < 0 ? 'ak-over' : ''}`}
+          />
+          {item.limit !== null && (
+            <>
+              <Ruas
+                pct={item.percentUsed ?? 0}
+                tone={statusTone}
+                tick={periodTick}
+                className="mt-5"
+                label={`Terpakai ${Math.round(item.percentUsed ?? 0)}%`}
+              />
+              <div className="mt-1.5 flex justify-between text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="num-tabular">
+                  Terpakai <PrivacyAmount amount={spent} compact /> dari{' '}
+                  <PrivacyAmount amount={item.limit} compact />
+                </span>
+                <span>Garis emas: hari ini</span>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
+        <div className="flex-1 overflow-y-auto px-5 pb-4">
           {txs.length === 0 ? (
             <p className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
               Belum ada pengeluaran di kategori ini selama periode ini.
             </p>
           ) : (
             <>
-              <h3
-                className="mb-2 text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Paling banyak dipakai untuk
-              </h3>
-              <ul className="mb-4 space-y-2">
+              <h3 className="mb-2 mt-3 font-display text-[15px] font-medium">Paling banyak dipakai untuk</h3>
+              <ul className="ak-rows on-surface mb-6">
                 {topNotes.map((n) => (
-                  <li key={n.label}>
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate font-semibold">
+                  <li key={n.label} className="ak-r stack no-indent" style={{ minHeight: 0, padding: '12px 0' }}>
+                    <span className="ak-t">
+                      <b style={{ fontWeight: 500 }}>
                         {n.label}
                         {n.count > 1 && (
                           <span className="font-normal" style={{ color: 'var(--text-muted)' }}>
                             {' '}
-                            ×{n.count}
+                            {n.count} kali
                           </span>
                         )}
-                      </span>
-                      <PrivacyAmount amount={n.total} className="shrink-0 font-semibold" />
-                    </div>
-                    <div
-                      className="mt-1 h-1.5 w-full overflow-hidden rounded-full"
-                      style={{ backgroundColor: 'var(--bg-surface-2)' }}
-                    >
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${topMax > 0 ? Math.max(4, (n.total / topMax) * 100) : 0}%`,
-                          backgroundColor: item.category.color,
-                        }}
-                      />
-                    </div>
+                      </b>
+                    </span>
+                    <PrivacyAmount amount={n.total} className="ak-n shrink-0" />
+                    <Ruas
+                      slim
+                      pct={topMax > 0 ? (n.total / topMax) * 100 : 0}
+                      color={item.category.color}
+                    />
                   </li>
                 ))}
               </ul>
 
-              <h3
-                className="mb-2 text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Semua transaksi
-              </h3>
-              <div className="space-y-3">
+              <h3 className="mb-2 font-display text-[15px] font-medium">Semua transaksi</h3>
+              <div className="space-y-4">
                 {dayGroups.map((g) => (
                   <div key={g.date}>
                     <div
-                      className="mb-1 flex items-center justify-between text-[11px] font-semibold"
+                      className="mb-1 flex items-center justify-between text-[12px] font-semibold"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <span>{formatDayGroupLabel(g.date, todayIso)}</span>
                       <PrivacyAmount amount={g.total} compact />
                     </div>
-                    <ul
-                      className="divide-y rounded-2xl border"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        backgroundColor: 'var(--bg-surface-2)',
-                      }}
-                    >
+                    <ul className="ak-rows">
                       {g.items.map((t) => (
-                        <li
-                          key={t.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
-                          style={{ borderColor: 'var(--border-subtle)' }}
-                        >
-                          <span className="min-w-0 truncate">
+                        <li key={t.id} className="ak-r" style={{ minHeight: 0, padding: '11px 0' }}>
+                          <span className="ak-t text-sm">
                             {t.note.trim() || (
                               <span style={{ color: 'var(--text-muted)' }}>Tanpa catatan</span>
                             )}
                           </span>
-                          <PrivacyAmount amount={t.amount} className="shrink-0 font-semibold" />
+                          <PrivacyAmount amount={t.amount} className="ak-n shrink-0" />
                         </li>
                       ))}
                     </ul>
@@ -252,27 +233,24 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
         </div>
 
         <div
-          className="flex gap-2 border-t px-4 pt-3"
-          style={{ borderColor: 'var(--border-subtle)', paddingBottom: '12px' }}
+          className="flex gap-2 border-t px-5 pt-3"
+          style={{ borderColor: 'var(--line)', paddingBottom: '12px' }}
         >
           <button
             type="button"
             onClick={onEditCategory}
-            className="pressable min-h-[48px] flex-1 rounded-xl border text-sm font-semibold"
-            style={{
-              backgroundColor: 'var(--bg-surface-2)',
-              borderColor: 'var(--border-subtle)',
-            }}
+            className="pressable min-h-[48px] flex-1 rounded-full border text-sm font-semibold"
+            style={{ borderColor: 'var(--line-2)' }}
           >
             Atur kategori
           </button>
           <button
             type="button"
             onClick={onAddExpense}
-            className="pressable min-h-[48px] flex-1 rounded-xl text-sm font-bold"
-            style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+            className="pressable min-h-[48px] flex-1 rounded-full text-sm font-semibold"
+            style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
           >
-            + Catat
+            Catat
           </button>
         </div>
       </div>

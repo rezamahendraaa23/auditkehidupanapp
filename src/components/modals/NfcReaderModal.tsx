@@ -437,7 +437,7 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                     type="button"
                     onClick={() => openAndroidNfcSettings()}
                     className="pressable flex-1 rounded-xl px-3 py-2 text-xs font-bold"
-                    style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                    style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                   >
                     Buka Pengaturan NFC
                   </button>
@@ -561,7 +561,7 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                           );
                         }}
                         className="pressable shrink-0 rounded-xl px-3 py-2 text-xs font-bold"
-                        style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+                        style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
                       >
                         + Catat
                       </button>
@@ -597,7 +597,7 @@ export const NfcReaderModal: React.FC<NfcReaderModalProps> = ({
                           className="border-b px-3.5 py-2 text-xs font-bold"
                           style={{
                             borderColor: 'var(--border-subtle)',
-                            color: 'var(--accent-fg, #3B82F6)',
+                            color: 'var(--text-muted)',
                           }}
                         >
                           {group.dateHeader}

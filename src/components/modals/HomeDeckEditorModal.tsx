@@ -4,7 +4,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { ModalPortal } from '../common/ModalPortal';
 import { AppIcon } from '../icons/Icons';
-import { CategoryGlyph } from '../icons/CategoryGlyph';
+import { mutedColor } from '../cards/dailySeries';
 import type { IconName } from '../../types/finance';
 
 interface HomeDeckEditorModalProps {
@@ -24,36 +24,36 @@ interface CardOption {
 const SMART_OPTIONS: CardOption[] = [
   {
     id: 'savings',
-    title: 'Tabungan Periode',
+    title: 'Tabungan periode',
     subtitle: 'Progres target tabungan atau target utama',
     icon: 'saving',
     color: '#157A4C',
   },
   {
     id: 'bills',
-    title: 'Tagihan Rutin',
+    title: 'Tagihan rutin',
     subtitle: 'Sisa tagihan belum lunas periode ini',
     icon: 'bill',
     color: '#1958B8',
   },
   {
     id: 'top_expense',
-    title: 'Pengeluaran Terbesar',
+    title: 'Pengeluaran terbesar',
     subtitle: 'Pos otomatis dengan pengeluaran tertinggi',
     icon: 'wallet-budget',
     color: '#8F2D5E',
   },
   {
     id: 'daily_safe',
-    title: 'Batas Aman Harian',
+    title: 'Batas aman harian',
     subtitle: 'Batas belanja aman per hari hingga gajian',
     icon: 'calendar',
     color: '#0F6E7A',
   },
   {
     id: 'total_expense',
-    title: 'Total Pengeluaran',
-    subtitle: 'Total keluar & perbandingan periode lalu',
+    title: 'Total pengeluaran',
+    subtitle: 'Total keluar dan perbandingan periode lalu',
     icon: 'history',
     color: '#B82535',
   },
@@ -95,7 +95,7 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
           title: c.name,
           subtitle:
             c.budgetType === 'fixed'
-              ? `Batas Rp${c.budgetValue.toLocaleString('id-ID')}${c.showDailyAllowance ? ' · Harian' : ''}`
+              ? `Batas Rp${c.budgetValue.toLocaleString('id-ID')}${c.showDailyAllowance ? ', harian' : ''}`
               : c.budgetType === 'percentage'
                 ? `Jatah ${c.budgetValue}%`
                 : 'Kategori bebas tanpa batas',
@@ -164,13 +164,10 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
     if (options.length === 0) return null;
     return (
       <div className="space-y-1.5">
-        <div
-          className="text-[11px] font-bold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
+        <div className="pt-2 text-[12.5px] font-semibold" style={{ color: 'var(--text-muted)' }}>
           {heading}
         </div>
-        <div className="space-y-1.5">
+        <div style={{ borderTop: '1px solid var(--line)' }}>
           {options.map((opt) => {
             const slotIdx = selectedIds.indexOf(opt.id);
             const active = slotIdx >= 0;
@@ -179,27 +176,20 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => toggleCard(opt.id)}
-                className="pressable flex w-full items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-colors"
-                style={{
-                  backgroundColor: active ? 'var(--bg-surface-2)' : 'var(--bg-canvas)',
-                  borderColor: active ? 'var(--text-primary)' : 'var(--border-subtle)',
-                }}
+                aria-pressed={active}
+                className="flex min-h-[56px] w-full items-center justify-between gap-3 py-2.5 text-left active:opacity-60"
+                style={{ borderBottom: '1px solid var(--line)' }}
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
-                    style={{ backgroundColor: opt.color }}
-                  >
-                    <CategoryGlyph
-                      icon={opt.icon}
-                      imageUrl={opt.customIconDataUrl}
-                      size={15}
-                    />
-                  </span>
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: mutedColor(opt.color) }}
+                    aria-hidden="true"
+                  />
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-bold">{opt.title}</div>
+                    <div className="truncate text-[14px] font-semibold">{opt.title}</div>
                     <div
-                      className="truncate text-[10.5px]"
+                      className="truncate text-[12px]"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {opt.subtitle}
@@ -207,14 +197,11 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
                   </div>
                 </div>
                 <span
-                  className="num-tabular flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-full px-2 text-[11px] font-bold"
+                  className="num-tabular flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-full px-2 text-[12px] font-semibold"
                   style={
                     active
-                      ? { backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }
-                      : {
-                          backgroundColor: 'var(--bg-surface-2)',
-                          color: 'var(--text-muted)',
-                        }
+                      ? { backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }
+                      : { border: '1px solid var(--line-2)', color: 'var(--text-muted)' }
                   }
                 >
                   {active ? `#${slotIdx + 1}` : '+'}
@@ -238,72 +225,65 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
         <div
           ref={sheet.overlayRef}
           aria-hidden="true"
-          className="absolute inset-0 bg-black/70"
+          className="absolute inset-0 bg-black/60"
           style={sheet.overlayStyle}
           onClick={onClose}
         />
         <div
           ref={sheet.panelRef as React.Ref<HTMLDivElement>}
-          className="relative flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] border sm:rounded-[26px]"
+          className="relative flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] sm:rounded-[26px]"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-strong)',
             paddingBottom: 'calc(var(--safe-bottom) + 8px)',
             ...sheet.panelStyle,
           }}
         >
           <div
             aria-hidden="true"
-            className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full"
-            style={{ backgroundColor: 'var(--border-strong)' }}
+            className="mx-auto mt-3 h-1 w-9 shrink-0 rounded-full"
+            style={{ backgroundColor: 'var(--line-2)' }}
           />
           {/* Header (draggable handle) */}
-          <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
+          <div {...sheet.dragHandleProps} className="flex items-center justify-between px-[22px] pb-2 pt-3">
           <div>
-            <h2 id="home-deck-editor-title" className="font-display text-base font-bold">
-              Atur 3 Kartu Sorotan Depan
+            <h2 id="home-deck-editor-title" className="font-display text-[17px] font-medium">
+              Atur kartu sorotan
             </h2>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Pilih hingga 3 kartu favorit untuk muncul di halaman Ringkasan.
+            <p className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+              Pilih sampai 3 kartu yang muncul di Ringkasan.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup pengaturan kartu"
-            className="pressable flex h-10 w-10 items-center justify-center rounded-full"
-            style={{
-              backgroundColor: 'var(--bg-surface-2)',
-              color: 'var(--text-primary)',
-            }}
+            className="pressable -mr-2 flex h-11 w-11 items-center justify-center rounded-full"
+            style={{ color: 'var(--text-secondary)' }}
           >
             <AppIcon name="close" size={17} />
           </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pb-4 pt-1">
+        <div className="flex-1 space-y-4 overflow-y-auto px-[22px] pb-4 pt-1">
           {/* Active Slots Order */}
           <div
-            className="space-y-1.5 rounded-2xl border p-3"
-            style={{
-              backgroundColor: 'var(--bg-canvas)',
-              borderColor: 'var(--border-subtle)',
-            }}
+            className="space-y-1.5 rounded-[18px] p-3"
+            style={{ border: '1px solid color-mix(in srgb, var(--accent) 28%, transparent)' }}
           >
-            <div className="flex items-center justify-between text-[11px] font-bold">
+            <div className="flex items-center justify-between text-[12.5px] font-semibold">
               <span style={{ color: 'var(--text-secondary)' }}>
-                Kartu Terpilih ({selectedIds.length}/3)
+                Kartu terpilih ({selectedIds.length}/3)
               </span>
               <button
                 type="button"
                 onClick={() => {
                   setSelectedIds([...DEFAULT_HOME_DECK_CARDS]);
                 }}
-                className="font-semibold underline"
-                style={{ color: 'var(--text-muted)' }}
+                className="min-h-[36px] font-semibold"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                Reset Bawaan
+                Kembalikan bawaan
               </button>
             </div>
 
@@ -322,23 +302,17 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
                   return (
                     <div
                       key={id}
-                      className="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
+                      className="flex items-center justify-between gap-2 py-1"
+                      style={idx > 0 ? { borderTop: '1px solid var(--line)' } : undefined}
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className="num-tabular flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-                          style={{
-                            backgroundColor: 'var(--fab-bg)',
-                            color: 'var(--fab-fg)',
-                          }}
+                          className="num-tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-display text-[13px]"
+                          style={{ color: 'var(--accent)' }}
                         >
                           {idx + 1}
                         </span>
-                        <span className="truncate text-xs font-bold">{opt.title}</span>
+                        <span className="truncate text-[14px] font-semibold">{opt.title}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <button
@@ -378,24 +352,24 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
             )}
           </div>
 
-          {renderOptionGroup('Ringkasan Pintar', SMART_OPTIONS)}
-          {renderOptionGroup('Kategori Pengeluaran', categoryOptions)}
-          {renderOptionGroup('Target Tabungan', goalOptions)}
+          {renderOptionGroup('Ringkasan pintar', SMART_OPTIONS)}
+          {renderOptionGroup('Kategori pengeluaran', categoryOptions)}
+          {renderOptionGroup('Target tabungan', goalOptions)}
         </div>
 
         {/* Footer Save Button */}
         <div
-          className="shrink-0 border-t px-4 py-3"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="shrink-0 border-t px-[22px] py-3"
+          style={{ borderColor: 'var(--line)' }}
         >
           <button
             type="button"
             disabled={selectedIds.length === 0}
             onClick={handleSave}
-            className="pressable min-h-[48px] w-full rounded-xl text-sm font-bold disabled:opacity-45"
-            style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+            className="pressable min-h-[52px] w-full rounded-full text-sm font-bold disabled:opacity-45"
+            style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
           >
-            Simpan {selectedIds.length} Kartu Depan
+            Simpan {selectedIds.length} kartu
           </button>
         </div>
       </div>

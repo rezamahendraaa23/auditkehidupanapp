@@ -116,8 +116,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full" style={{ backgroundColor: 'var(--border-strong)' }} />
         <div {...sheet.dragHandleProps} className="flex items-center justify-between px-4 pb-2 pt-2">
-          <h2 id="goal-modal-title" className="font-display text-lg font-bold">
-            {editingGoal ? 'Ubah Target Tabungan' : 'Tambah Target Tabungan'}
+          <h2 id="goal-modal-title" className="font-display text-lg font-medium">
+            {editingGoal ? 'Ubah target tabungan' : 'Tambah target tabungan'}
           </h2>
           <div className="flex items-center gap-1.5">
             {editingGoal && (
@@ -156,7 +156,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               className="mb-1 block text-xs font-semibold"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Nama Target
+              Nama target
             </label>
             <input
               id="goal-name"
@@ -166,8 +166,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               placeholder="Contoh: Dana Darurat 6 Bulan"
               className="min-h-[46px] w-full rounded-xl border px-3.5 text-sm"
               style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'transparent',
+                borderColor: 'var(--line-2)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -180,7 +180,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 className="mb-1 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Target Nominal (Rp)
+                Target nominal (Rp)
               </label>
               <NumberField
                 id="goal-target"
@@ -189,8 +189,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 placeholder="30.000.000"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'var(--line-2)',
                   color: 'var(--text-primary)',
                 }}
               />
@@ -202,7 +202,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 className="mb-1 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Saldo Awal (Rp)
+                Saldo awal (Rp)
               </label>
               <NumberField
                 id="goal-initial"
@@ -211,8 +211,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 placeholder="0"
                 className="num-tabular min-h-[46px] w-full rounded-xl border px-3 text-sm font-semibold"
                 style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  borderColor: 'var(--line-2)',
                   color: 'var(--text-primary)',
                 }}
               />
@@ -225,7 +225,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               className="mb-1 block text-xs font-semibold"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Target Tanggal (opsional)
+              Target tanggal (opsional)
             </label>
             <input
               id="goal-date"
@@ -234,8 +234,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               onChange={(e) => setTargetDate(e.target.value)}
               className="min-h-[46px] w-full rounded-xl border px-3.5 text-sm"
               style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'transparent',
+                borderColor: 'var(--line-2)',
                 color: 'var(--text-primary)',
               }}
             />
@@ -243,7 +243,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
 
           <div>
             <div className="mb-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              Ikon & Warna Kartu
+              Ikon dan warna
             </div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex gap-1.5">
@@ -303,10 +303,10 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         >
           <button
             type="submit"
-            className="pressable min-h-[48px] w-full rounded-xl text-sm font-bold"
-            style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }}
+            className="pressable min-h-[48px] w-full rounded-full text-sm font-semibold"
+            style={{ backgroundColor: 'var(--ink)', color: 'var(--on-ink)' }}
           >
-            {editingGoal ? 'Simpan Target' : 'Buat Target Tabungan'}
+            {editingGoal ? 'Simpan target' : 'Buat target tabungan'}
           </button>
         </div>
       </form>
@@ -315,7 +315,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         open={confirmDelete}
         title="Hapus target tabungan?"
         description="Riwayat setoran tabungan yang sudah tercatat tetap aman di halaman Riwayat."
-        confirmLabel="Ya, Hapus"
+        confirmLabel="Ya, hapus"
         danger
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {

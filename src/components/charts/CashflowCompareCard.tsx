@@ -4,74 +4,47 @@ import { PrivacyAmount } from '../common/PrivacyAmount';
 
 interface CashflowCompareCardProps {
   summary: PeriodSummary;
+  onOpen?: (origin?: HTMLElement) => void;
 }
 
-export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({
-  summary,
-}) => {
-  const maxVal = Math.max(summary.totalIncome, summary.totalExpense, 1);
-  const inHeight = Math.max(26, Math.round((summary.totalIncome / maxVal) * 100));
-  const outHeight = Math.max(
-    summary.totalExpense > 0 ? 28 : 10,
-    Math.round((summary.totalExpense / maxVal) * 100)
+/**
+ * "Arus uang" figure of the Rincian grid: money in, and one thin bar split into what went
+ * out, what was saved, and what is left.
+ */
+export const CashflowCompareCard: React.FC<CashflowCompareCardProps> = ({ summary, onOpen }) => {
+  const income = Math.max(0, summary.totalIncome);
+  const outPct = income > 0 ? Math.round((summary.totalExpense / income) * 100) : 0;
+  const savePct = income > 0 ? Math.round((summary.totalSavings / income) * 100) : 0;
+  const left = Math.max(0, income - summary.totalExpense - summary.totalSavings);
+
+  const body = (
+    <>
+      <span className="rk-k">Arus uang</span>
+      <span className="rk-qv">
+        <PrivacyAmount amount={summary.totalIncome} compact />
+      </span>
+      <span className="rk-qs">
+        {outPct}% keluar, {savePct}% ditabung
+      </span>
+      <span className="rk-spacer" />
+      <span className="rk-stackbar" aria-hidden="true">
+        <i style={{ flex: Math.max(0, summary.totalExpense), background: 'var(--over)' }} />
+        <i style={{ flex: Math.max(0, summary.totalSavings), background: 'var(--ok)' }} />
+        <i style={{ flex: income > 0 ? left : 1, background: 'var(--line-2)' }} />
+      </span>
+    </>
   );
 
-  return (
-    <article
-      className="flex flex-1 flex-col justify-between overflow-hidden rounded-[24px] border shadow-md"
-      style={{
-        background: 'var(--card-flow-bg)',
-        borderColor: 'var(--border-subtle)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07)',
-      }}
+  return onOpen ? (
+    <button
+      type="button"
+      className="rk-q rk-press"
+      onClick={(e) => onOpen(e.currentTarget)}
+      aria-label={`Arus uang, ${outPct}% keluar, ${savePct}% ditabung. Lihat pengeluaran per kategori`}
     >
-      <div className="px-4 pb-3 pt-4">
-        <h2 className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-          Arus Uang
-        </h2>
-        <div className="mt-1 flex items-baseline gap-1">
-          <span className="text-[26px] font-bold leading-tight">
-            <PrivacyAmount amount={summary.totalIncome} compact />
-          </span>
-          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-            masuk
-          </span>
-        </div>
-        <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-          {Math.round(summary.expenseRatioPercent)}% terpakai
-        </p>
-      </div>
-
-      {/* Edge-to-edge wide side-by-side 3D beveled cashflow slabs (exact Reference 4) */}
-      <div className="grid h-[186px] grid-cols-2 items-end gap-[2px] px-0 pt-2">
-        <div
-          className="flex flex-col justify-start p-2.5 transition-[height,width,flex-grow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            height: `${inHeight}%`,
-            backgroundColor: '#82ABFA',
-            color: '#091124',
-          }}
-        >
-          <span className="num-tabular text-[11px] font-bold leading-tight">
-            <PrivacyAmount amount={summary.totalIncome} compact />
-          </span>
-          <span className="text-[10px] font-semibold opacity-80">masuk</span>
-        </div>
-
-        <div
-          className="flex flex-col justify-start p-2.5 transition-[height,width,flex-grow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            height: `${outHeight}%`,
-            backgroundColor: '#2355B8',
-            color: '#FFFFFF',
-          }}
-        >
-          <span className="num-tabular text-[11px] font-bold leading-tight">
-            <PrivacyAmount amount={summary.totalExpense} compact />
-          </span>
-          <span className="text-[10px] font-semibold text-white/85">keluar</span>
-        </div>
-      </div>
-    </article>
+      {body}
+    </button>
+  ) : (
+    <div className="rk-q">{body}</div>
   );
 };

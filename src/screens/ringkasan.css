@@ -1,0 +1,159 @@
+/*
+ * Ringkasan, "mewah minimal". The number is the design; sections are separated by space and
+ * 1px hairlines, not boxes. Only the Sorotan cards are raised. Motion is transform/opacity/
+ * clip-path only. Shared pieces (GrainAmount, Ruas, GrainRow) live in index.css "RÉKA UI".
+ */
+.rk { --rk-ease: cubic-bezier(0.16, 1, 0.3, 1); padding: 0 22px 132px; }
+.rk-k { font-size: 13px; color: var(--text-muted); }
+.rk-press { transition: opacity 120ms ease; }
+.rk-press:active { opacity: 0.6; }
+
+/* ---------- Hero ---------- */
+.rk-hero { position: relative; isolation: isolate; padding-top: 18px; }
+.rk-hero::before {
+  content: ''; position: absolute; z-index: -1; left: -60px; top: 20px; width: 360px; height: 200px;
+  background: radial-gradient(closest-side, var(--rk-aura, transparent), transparent); opacity: 0.22; pointer-events: none;
+}
+html.light .rk-hero::before { opacity: 0.13; }
+.rk-hero.is-ahead { --rk-aura: var(--ok); }
+.rk-hero.is-behind { --rk-aura: var(--over); }
+.rk-status { display: inline-block; margin-left: 8px; font-size: 12.5px; font-weight: 600; }
+.rk-big { display: block; margin-top: 12px; font-family: var(--font-display); font-weight: 250; font-size: clamp(44px, 15.4vw, 60px); letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
+.rk-big.is-long { font-size: clamp(38px, 12.6vw, 50px); }
+.rk-big .reka-amount-prefix { font-size: 20px; margin-right: 6px; margin-top: 0.15em; }
+.rk-blur { filter: blur(14px); transition: filter 250ms ease; }
+.rk-cap { margin-top: 14px; font-size: 13.5px; color: var(--text-muted); }
+.rk-cap b { color: var(--text-primary); font-weight: 600; }
+.rk-ghost { display: inline-flex; align-items: center; min-height: 40px; margin-top: 12px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line-2); font-size: 13px; font-weight: 600; color: var(--text-primary); }
+
+/* Ruas harian: one hairline per day of the pay period, height = what was spent that day */
+.rk-ruas { display: flex; align-items: flex-end; height: 46px; margin-top: 26px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.rk-ruas > span { flex: 1; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
+.rk-ruas > span > b { width: 2px; height: 44px; border-radius: 1px; background: var(--text-secondary); transform-origin: bottom; transform: scaleY(var(--h, 0.07)); animation: rkRise 0.9s var(--rk-ease) both; animation-delay: calc(var(--i, 0) * 18ms); }
+.rk-ruas > span.is-future > b { height: 2px; transform: none; background: var(--line-2); animation: none; }
+.rk-ruas > span.is-today > b { background: var(--accent); }
+.rk-ruas > span.is-pick > b { background: var(--text-primary); }
+@keyframes rkRise { from { transform: scaleY(0); } }
+.rk-ruas-cap { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; min-height: 16px; font-size: 11.5px; color: var(--text-muted); }
+.rk-ruas-cap b { color: var(--text-primary); font-weight: 600; }
+
+.rk-trio { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 30px; border-top: 1px solid var(--line); }
+.rk-trio > button { min-height: 64px; padding: 14px 0 4px; text-align: left; }
+.rk-trio > button + button { padding-left: 14px; border-left: 1px solid var(--line); }
+.rk-trio > button > span:first-child { display: block; font-size: 12px; color: var(--text-muted); }
+.rk-trio strong { display: block; margin-top: 4px; font-family: var(--font-display); font-weight: 400; font-size: 19px; }
+
+/* ---------- Sections ---------- */
+.rk-sec { display: flex; align-items: baseline; justify-content: space-between; margin: 54px 0 14px; }
+.rk-sec h2 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 17px; letter-spacing: -0.01em; }
+.rk-textbtn { min-height: 40px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.rk-textbtn:active { opacity: 0.6; }
+
+/* Rows: the main building block */
+.rk-rows { border-top: 1px solid var(--line); }
+.rk-r { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 66px; padding: 16px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.rk-r .rk-t { flex: 1; min-width: 0; text-align: left; }
+.rk-r .rk-t > b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14.5px; font-weight: 600; }
+.rk-r .rk-t > span { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-muted); }
+.rk-r .rk-n { text-align: right; white-space: nowrap; font-family: var(--font-display); font-size: 17px; font-weight: 400; }
+.rk-r .rk-n small { display: block; margin-top: 2px; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.rk-r.is-stack { flex-wrap: wrap; }
+.rk-r.is-stack .reka-ruas { flex-basis: 100%; margin: 4px 0 0 22px; }
+.rk-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; }
+.rk-plus { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-2); color: var(--text-primary); }
+.rk-plus:active { transform: scale(0.94); }
+.st-ok { color: var(--ok) !important; }
+.st-warn { color: var(--warn) !important; }
+.st-over { color: var(--over) !important; }
+
+/* ---------- Sorotan rail ---------- */
+.rk-rail { display: flex; gap: 12px; margin: 0 -22px; padding: 4px 22px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 22px; scrollbar-width: none; perspective: 900px; overscroll-behavior-x: contain; }
+.rk-rail::-webkit-scrollbar { display: none; }
+.rk-card {
+  position: relative; flex: 0 0 86%; min-height: 220px; overflow: hidden; scroll-snap-align: start; border-radius: 22px; padding: 20px 20px 14px;
+  display: flex; flex-direction: column; background: var(--bg-surface); color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); transform-style: preserve-3d; will-change: transform;
+}
+.rk-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), transparent 40%); }
+html.dark .rk-card.m-hutan { background: #13241B; }
+html.dark .rk-card.m-nila { background: #151B2B; }
+html.dark .rk-card.m-liat { background: #29190F; }
+html.light .rk-card.m-hutan { background: #E3EEE6; }
+html.light .rk-card.m-nila { background: #E4E8F3; }
+html.light .rk-card.m-liat { background: #F3E6DC; }
+.rk-card .reka-ruas > i { background: transparent; }
+.rk-mono { position: absolute; right: -10px; bottom: -46px; font-family: var(--font-display); font-weight: 200; font-size: 180px; line-height: 1; color: var(--text-primary); opacity: 0.045; pointer-events: none; }
+.rk-open { position: relative; z-index: 1; display: block; width: 100%; flex: 1; text-align: left; }
+.rk-card .rk-k { font-size: 12.5px; }
+.rk-card h3 { margin: 3px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--font-display); font-weight: 500; font-size: 17px; }
+.rk-card .rk-v { display: block; margin-top: 20px; font-family: var(--font-display); font-weight: 250; font-size: 38px; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
+.rk-card .rk-v-label { display: block; margin-top: 14px; font-size: 12px; color: var(--text-muted); }
+.rk-card .rk-v-label + .rk-v { margin-top: 6px; }
+.rk-card .reka-grains { margin-top: 22px; }
+.rk-card .reka-grains i.on { animation: rkGrainIn 0.5s var(--rk-ease) both; animation-delay: calc(var(--i) * 35ms); }
+@keyframes rkGrainIn { from { opacity: 0; transform: rotate(28deg) scaleX(0.55) translateY(-6px); } }
+.rk-card .reka-ruas { margin-top: 22px; }
+.rk-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 12.5px; color: var(--text-muted); }
+.rk-row > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rk-act { flex-shrink: 0; min-height: 44px; padding-left: 12px; font-weight: 700; font-size: 13px; color: var(--text-primary); }
+.rk-act:active { opacity: 0.6; }
+
+/* Bill: a ticket with notches and a tear line */
+.rk-card.is-ticket {
+  -webkit-mask: radial-gradient(circle 11px at 0 calc(100% - 74px), transparent 98%, #000), radial-gradient(circle 11px at 100% calc(100% - 74px), transparent 98%, #000);
+  -webkit-mask-composite: source-in;
+  mask: radial-gradient(circle 11px at 0 calc(100% - 74px), transparent 98%, #000), radial-gradient(circle 11px at 100% calc(100% - 74px), transparent 98%, #000);
+  mask-composite: intersect;
+}
+.rk-tear { position: relative; z-index: 1; margin: 14px -8px 0; border-top: 1.5px dashed color-mix(in srgb, var(--text-primary) 22%, transparent); }
+.rk-due { font-size: 13px; color: var(--text-muted); }
+.rk-due b { margin-right: 4px; font-family: var(--font-display); font-weight: 300; font-size: 26px; color: var(--text-primary); }
+.rk-due b.st-over { color: var(--over); }
+.rk-stamp { position: absolute; z-index: 2; right: 26px; top: 40px; padding: 6px 14px; border: 2px solid var(--ok); border-radius: 10px; color: var(--ok); font-family: var(--font-display); font-weight: 600; font-size: 22px; letter-spacing: 0.12em; transform: rotate(-12deg) scale(2.2); opacity: 0; pointer-events: none; }
+.rk-card.is-stamped .rk-stamp { animation: rkStamp 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
+@keyframes rkStamp { to { transform: rotate(-12deg) scale(1); opacity: 0.9; } }
+
+/* Category: its own daily rhythm */
+.rk-mini { display: flex; align-items: flex-end; height: 32px; margin-top: 20px; }
+.rk-mini b { flex: 1; height: 30px; margin: 0 1.5px; border-radius: 1px; background: var(--text-secondary); transform-origin: bottom; transform: scaleY(var(--h, 0.07)); animation: rkRise 0.8s var(--rk-ease) both; }
+.rk-mini b.is-future { height: 2px; transform: none; background: var(--line-2); animation: none; }
+
+.rk-pips { display: flex; margin-top: 16px; }
+.rk-pips i { width: 28px; height: 2px; border-radius: 1px; background: var(--line-2); transform-origin: left; transform: scaleX(0.5); transition: background-color 0.3s, transform 0.4s var(--rk-ease); }
+.rk-pips i.is-on { background: var(--ink); transform: scaleX(1); }
+.rk-pips i + i { margin-left: 6px; }
+
+/* ---------- Trend: one thin line ---------- */
+.rk-big2 { font-family: var(--font-display); font-weight: 250; font-size: 42px; letter-spacing: -0.03em; line-height: 1; margin-top: 8px; }
+.rk-delta { margin-left: 10px; font-family: var(--font-body); font-size: 13px; font-weight: 600; letter-spacing: 0; vertical-align: 0.9em; }
+.rk-readout { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: var(--text-muted); }
+.rk-readout b { color: var(--text-primary); font-weight: 600; }
+.rk-chart { display: block; width: 100%; height: 150px; margin-top: 16px; overflow: visible; touch-action: pan-y; cursor: ew-resize; }
+.rk-chart .rk-cur { animation: rkReveal 1.2s var(--rk-ease) both; }
+@keyframes rkReveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.rk-axis { display: flex; justify-content: space-between; margin-top: 10px; font-size: 11.5px; color: var(--text-muted); }
+
+/* ---------- Rincian: four plain figures in a hairline grid ---------- */
+.rk-quad { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.rk-q { display: flex; flex-direction: column; min-width: 0; min-height: 124px; padding: 18px 0 20px; border-bottom: 1px solid var(--line); text-align: left; }
+.rk-q:nth-child(odd) { padding-right: 16px; border-right: 1px solid var(--line); }
+.rk-q:nth-child(even) { padding-left: 16px; }
+.rk-q .rk-qv { margin-top: 8px; font-family: var(--font-display); font-weight: 300; font-size: 27px; letter-spacing: -0.02em; white-space: nowrap; }
+.rk-q .rk-qv small { font-size: 13px; font-weight: 400; color: var(--text-muted); letter-spacing: 0; }
+.rk-q .rk-qs { margin-top: 4px; font-size: 12px; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rk-q .reka-ruas { margin-top: auto; }
+.rk-stackbar { display: flex; gap: 3px; height: 3px; }
+.rk-stackbar i { height: 3px; border-radius: 2px; }
+.rk-q .rk-spacer { flex: 1; min-height: 12px; }
+
+/* ---------- Dari Réka ---------- */
+.rk-note { padding: 18px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
+.rk-note-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
+.rk-note-head b { color: var(--text-primary); font-weight: 600; }
+.rk-note-head span { flex-shrink: 0; font-size: 12px; font-weight: 600; }
+.rk-empty { padding: 28px 0; text-align: center; font-size: 13.5px; line-height: 1.6; color: var(--text-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rk-ruas > span > b, .rk-mini b, .rk-chart .rk-cur, .rk-card .reka-grains i.on, .rk-card.is-stamped .rk-stamp { animation: none !important; }
+  .rk-card.is-stamped .rk-stamp { transform: rotate(-12deg); opacity: 0.9; }
+}
