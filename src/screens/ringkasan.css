@@ -157,3 +157,31 @@ html.light .rk-card.m-liat { background: #F3E6DC; }
   .rk-ruas > span > b, .rk-mini b, .rk-chart .rk-cur, .rk-card .reka-grains i.on, .rk-card.is-stamped .rk-stamp { animation: none !important; }
   .rk-card.is-stamped .rk-stamp { transform: rotate(-12deg); opacity: 0.9; }
 }
+
+/* Compact pass (v2.0.1): the user found too much empty space; tighter rhythm, same tap sizes */
+.rk-hero { padding-top: 6px; }
+.rk-big { margin-top: 6px; font-size: clamp(40px, 13.6vw, 54px); }
+.rk-cap { margin-top: 8px; }
+.rk-ruas { height: 34px; margin-top: 14px; }
+.rk-ruas > span > b { height: 32px; }
+.rk-ruas-cap { margin-top: 6px; }
+.rk-trio { margin-top: 16px; }
+.rk-trio > button { min-height: 54px; padding: 10px 0 2px; }
+.rk-trio strong { font-size: 18px; margin-top: 2px; }
+.rk-sec { margin: 30px 0 8px; }
+.rk-r { min-height: 52px; padding: 10px 0; gap: 12px; }
+.rk-card { min-height: 0; padding: 16px 16px 10px; }
+.rk-card .rk-v { margin-top: 12px; font-size: 34px; }
+.rk-card .rk-v-label { margin-top: 10px; }
+.rk-card .reka-grains, .rk-card .reka-ruas { margin-top: 14px; }
+.rk-mini { height: 26px; margin-top: 12px; }
+.rk-mini b { height: 24px; }
+.rk-tear { margin-top: 10px; }
+.rk-pips { margin-top: 10px; }
+.rk-big2 { font-size: 36px; margin-top: 4px; }
+.rk-readout { margin-top: 6px; }
+.rk-chart { height: 118px; margin-top: 10px; }
+.rk-axis { margin-top: 6px; }
+.rk-q { min-height: 96px; padding: 12px 0 14px; }
+.rk-q .rk-qv { margin-top: 4px; font-size: 24px; }
+.rk-card.is-ticket { -webkit-mask: radial-gradient(circle 11px at 0 calc(100% - 66px), transparent 98%, #000), radial-gradient(circle 11px at 100% calc(100% - 66px), transparent 98%, #000); -webkit-mask-composite: source-in; mask: radial-gradient(circle 11px at 0 calc(100% - 66px), transparent 98%, #000), radial-gradient(circle 11px at 100% calc(100% - 66px), transparent 98%, #000); mask-composite: intersect; }

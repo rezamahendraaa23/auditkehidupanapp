@@ -8,6 +8,7 @@ import {
   listenPayments,
   paymentNotificationsSupported,
   removePendingPayments,
+  PAYMENTS_REMOVED_EVENT,
 } from '../../engine/paymentBridge';
 import type { RekaOffer } from './RekaPanel';
 
@@ -16,6 +17,9 @@ import type { RekaOffer } from './RekaPanel';
  * kept live while it is open, and turned into drafts Réka can offer. A notice the
  * detailed reader rejects (a promo that slipped through) is dropped from the queue.
  */
+/** Ids saved or crossed out in the last few seconds, kept out of any read still in flight */
+const recentlyRemoved = new Map<string, number>();
+
 export function usePaymentSuggestions(categories: Category[], defaultExpenseCategoryId: string) {
   const [notices, setNotices] = useState<PaymentNotice[]>([]);
   const [launchId, setLaunchId] = useState<string | null>(null);
@@ -24,7 +28,10 @@ export function usePaymentSuggestions(categories: Category[], defaultExpenseCate
 
   const refresh = useCallback(async () => {
     const res = await getPendingPayments();
-    setNotices(res.items);
+    // A read that started before a removal reached the phone must not bring those back
+    const now = Date.now();
+    for (const [id, at] of recentlyRemoved) if (now - at > 15000) recentlyRemoved.delete(id);
+    setNotices(res.items.filter((n) => !recentlyRemoved.has(n.id)));
     if (res.launchId) setLaunchId(res.launchId);
     setLoaded(true);
   }, []);
@@ -47,7 +54,15 @@ export function usePaymentSuggestions(categories: Category[], defaultExpenseCate
       else u();
     });
     const resume = CapApp.addListener('resume', () => void refresh());
+    // Saved or crossed out in the Réka panel: gone here too, so it is not offered again
+    const onRemovedHere = (e: Event) => {
+      const ids = new Set((e as CustomEvent<string[]>).detail ?? []);
+      ids.forEach((id) => recentlyRemoved.set(id, Date.now()));
+      setNotices((prev) => prev.filter((p) => !ids.has(p.id)));
+    };
+    window.addEventListener(PAYMENTS_REMOVED_EVENT, onRemovedHere);
     return () => {
+      window.removeEventListener(PAYMENTS_REMOVED_EVENT, onRemovedHere);
       active = false;
       unlisten?.();
       resume.then((h) => h.remove()).catch(() => {});

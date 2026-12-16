@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Ruas } from '../reka-ui/RekaUi';
 import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberInput';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { formatRupiah } from '../../engine/date';
@@ -292,6 +293,19 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     return found;
   })();
 
+  // Live: what is left of today's allowance once this amount is saved (new entries for today only)
+  const dailyLive =
+    selectedCategoryDailyInfo &&
+    selectedCategoryDailyInfo.dailyBudgetRemaining !== null &&
+    !editing &&
+    date === todayIso
+      ? {
+          name: selectedCategoryDailyInfo.category.name,
+          limit: selectedCategoryDailyInfo.dailyBudgetLimit ?? 0,
+          remaining: selectedCategoryDailyInfo.dailyBudgetRemaining,
+          after: selectedCategoryDailyInfo.dailyBudgetRemaining - computedAmount,
+        }
+      : null;
 
   return (
     <div
@@ -433,6 +447,32 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
             )}
           </div>
 
+          {/* Today's allowance for this category, updated while typing. Going over is allowed. */}
+          {dailyLive && (
+            <div className="mx-auto mt-2 w-full max-w-[320px]">
+              <Ruas
+                slim
+                pct={dailyLive.limit > 0 ? ((dailyLive.limit - dailyLive.after) / dailyLive.limit) * 100 : 100}
+                tone={dailyLive.after < 0 ? 'over' : 'ok'}
+                label="Jatah hari ini"
+              />
+              <div className="mt-1 flex items-start justify-between gap-3 text-[12px] leading-snug">
+                <span style={{ color: dailyLive.after < 0 ? 'var(--over)' : 'var(--text-secondary)', fontWeight: 600 }}>
+                  {computedAmount > 0
+                    ? dailyLive.after >= 0
+                      ? `Setelah ini sisa ${formatRupiah(dailyLive.after)} buat hari ini`
+                      : `Lewat ${formatRupiah(-dailyLive.after)} dari jatah hari ini. Nggak apa-apa, tetap bisa disimpan.`
+                    : dailyLive.remaining >= 0
+                      ? `${dailyLive.name}: bisa dipakai hari ini ${formatRupiah(dailyLive.remaining)}`
+                      : `${dailyLive.name}: udah lewat ${formatRupiah(-dailyLive.remaining)} hari ini`}
+                </span>
+                <span className="num-tabular shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  Jatah {formatRupiah(dailyLive.limit, true)}/hr
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Quick amounts, added onto what was typed */}
           <div className="mt-1 flex justify-center gap-5">
             {PRESETS.map((p) => (
@@ -557,15 +597,12 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
                 })}
           </div>
 
-          {txType !== 'saving' &&
+          {/* Editing an older entry or another day: keep the plain allowance line */}
+          {!dailyLive && txType !== 'saving' &&
             selectedCategoryDailyInfo &&
             selectedCategoryDailyInfo.dailyBudgetRemaining !== null && (
               <div className="mt-1 flex items-center justify-between gap-2 text-[12px] font-semibold">
-                <span
-                  style={{
-                    color: selectedCategoryDailyInfo.dailyBudgetRemaining < 0 ? 'var(--over)' : 'var(--ok)',
-                  }}
-                >
+                <span style={{ color: selectedCategoryDailyInfo.dailyBudgetRemaining < 0 ? 'var(--over)' : 'var(--ok)' }}>
                   {selectedCategoryDailyInfo.dailyBudgetRemaining < 0
                     ? `Lewat ${formatRupiah(Math.abs(selectedCategoryDailyInfo.dailyBudgetRemaining))} hari ini`
                     : `Sisa hari ini ${formatRupiah(selectedCategoryDailyInfo.dailyBudgetRemaining)}`}

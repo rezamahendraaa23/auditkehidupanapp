@@ -506,3 +506,6 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .reka-odo-d > span, .reka-ruas > b { transition: none; }
 }
+
+/* Quick add amount: focus shows as a thin accent underline instead of a box (the caret is there too) */
+#quick-amount-input:focus-visible { outline: none; box-shadow: 0 2px 0 0 var(--accent); }

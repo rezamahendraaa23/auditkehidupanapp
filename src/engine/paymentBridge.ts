@@ -67,8 +67,14 @@ export async function getPendingPayments(): Promise<{ items: PaymentNotice[]; la
   }
 }
 
+/** Fired inside the app when notices leave the queue, so every list of them updates at once */
+export const PAYMENTS_REMOVED_EVENT = 'reka-payments-removed';
+
 export async function removePendingPayments(ids: string[]) {
-  if (paymentNotificationsSupported() && ids.length) await Native.remove({ ids }).catch(() => {});
+  if (!ids.length) return;
+  // The native removal sends no event back: tell the app's own lists right away
+  window.dispatchEvent(new CustomEvent<string[]>(PAYMENTS_REMOVED_EVENT, { detail: ids }));
+  if (paymentNotificationsSupported()) await Native.remove({ ids }).catch(() => {});
 }
 
 export async function listenPayments(handlers: {
