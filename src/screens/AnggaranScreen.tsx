@@ -15,7 +15,6 @@ import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { GoalEditorModal } from '../components/modals/GoalEditorModal';
 import { BillEditorModal } from '../components/modals/BillEditorModal';
 import { CategorySpendingSheet } from '../components/modals/CategorySpendingSheet';
-import { BrandBillBadge } from '../components/icons/BrandBillBadge';
 import { useTabSlideClass } from '../components/common/useTabSlide';
 import { GrainRow, Ruas } from '../components/reka-ui/RekaUi';
 import { Dot, TextTabs, ThinAmount, statusClass } from './anggaranKalenderUi';
@@ -140,8 +139,6 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             : CATEGORY_3D_GRADIENTS[item.category.color] ??
               CATEGORY_3D_GRADIENTS['#2B2E38'],
         textColor: '#FFFFFF',
-        icon: item.category.icon,
-        iconImageUrl: item.category.customIconDataUrl,
         secondaryActionLabel: readOnly ? undefined : 'Atur',
         onSecondaryAction: readOnly
           ? undefined
@@ -394,17 +391,8 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                       setExpandedPassId((cur) => (cur === item.bill.id ? null : item.bill.id))
                     }
                     details={
-                      <span className="flex items-center gap-2.5">
-                        <BrandBillBadge
-                          title={item.bill.name}
-                          icon={item.bill.icon}
-                          brandKey={item.bill.brandKey}
-                          customLogoDataUrl={item.bill.customLogoDataUrl}
-                          size={28}
-                        />
-                        <span className="min-w-0">
-                          Jatuh tempo {formatShortDateId(item.dueDate)}, masuk ke {catName}
-                        </span>
+                      <span className="min-w-0">
+                        Jatuh tempo {formatShortDateId(item.dueDate)}, masuk ke {catName}
                       </span>
                     }
                     onEdit={
