@@ -48,6 +48,8 @@ export interface Transaction {
   note: string;
   /** Salary transaction id whose "Tutup periode" made this record (undo removes them together) */
   periodCloseOf?: string | null;
+  /** Family books only: the member who recorded it */
+  memberId?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

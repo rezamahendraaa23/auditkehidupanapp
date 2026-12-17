@@ -34,10 +34,13 @@ import { RekaSettingsCard } from '../components/ai/RekaSettingsCard';
 import { Switch } from '../components/common/Switch';
 import { isSystemCategoryId } from '../engine/periodClose';
 
-type SettingsTab = 'umum' | 'reka' | 'siklus' | 'cadangan' | 'libur';
+export type SettingsTab = 'umum' | 'reka' | 'siklus' | 'cadangan' | 'libur';
 
 interface PengaturanScreenProps {
   onBack: () => void;
+  onOpenFamily?: () => void;
+  /** Show this tab (a new `at` asks again even for the same tab) */
+  tabRequest?: { tab: SettingsTab; at: number } | null;
 }
 
 const SETTINGS_TABS: Array<{
@@ -83,12 +86,13 @@ const SettingRow: React.FC<{
   </div>
 );
 
-export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) => {
+export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOpenFamily, tabRequest }) => {
   const {
     state,
     todayIso,
     selectedSummary,
-    syncState,
+    backupSyncState: syncState,
+    backupLastSyncedAt,
     updateSettings,
     toggleTheme,
     togglePrivacy,
@@ -108,9 +112,19 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
     showToast,
     pendingPeriodClose,
     openPeriodClose,
+    workspaceMode,
+    canEditBudget,
+    familyLink,
   } = useAppStore();
+  // Anggota in family mode: categories and the shared savings target are the pengelola's
+  const budgetReadOnly = workspaceMode === 'family' && !canEditBudget;
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('umum');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => tabRequest?.tab ?? 'umum');
+  useEffect(() => {
+    if (!tabRequest) return;
+    setActiveTab(tabRequest.tab);
+    window.scrollTo(0, 0);
+  }, [tabRequest]);
   const [endpointUrl, setEndpointUrl] = useState(
     () => state.settings.syncEndpointUrl || readLocalSecretsMirror().syncEndpointUrl || ''
   );
@@ -1094,6 +1108,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               </button>
             </SettingRow>
 
+            {/* Sample data fills the personal book, so it is only offered there */}
+            {workspaceMode !== 'family' && (
             <SettingRow
               divided
               title="Data contoh"
@@ -1146,6 +1162,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 {state.settings.isSampleMode ? 'Hapus contoh' : 'Muat contoh'}
               </button>
             </SettingRow>
+            )}
           </section>
         </div>
       )}
@@ -1256,6 +1273,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                 </label>
                 <NumberField
                   id="savings-target-pct"
+                  disabled={budgetReadOnly}
                   decimal
                   value={draftSavingsPct}
                   onValueChange={(n) => setDraftSavingsPct(Math.min(100, Math.max(0, n)))}
@@ -1316,7 +1334,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
                     key={opt.id}
                     type="button"
                     onClick={() => setDraftSavingsBase(opt.id)}
-                    className="pressable min-h-[44px] rounded-xl border px-3 text-xs font-semibold"
+                    disabled={budgetReadOnly}
+                    className="pressable min-h-[44px] rounded-xl border px-3 text-xs font-semibold disabled:opacity-60"
                     style={
                       draftSavingsBase === opt.id
                         ? {
@@ -1406,6 +1425,14 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
             </div>
           </section>
 
+          {budgetReadOnly ? (
+            <section className={CARD_CLASS} style={CARD_STYLE}>
+              <h2 className="font-display text-sm font-bold">Kategori</h2>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                Anggaran keluarga diatur oleh pengelola. Kamu tetap bisa mencatat pakai semua kategori yang ada.
+              </p>
+            </section>
+          ) : (
           <section
             className="space-y-3 rounded-[22px] border p-4"
             style={{
@@ -1700,6 +1727,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               </div>
             )}
           </section>
+          )}
 
           <section
             className="space-y-3.5 rounded-[22px] border p-4"
@@ -1852,6 +1880,27 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
       {/* TAB 4: CADANGAN (Google Sheet Sync, Paket Apps Script, Ekspor JSON & CSV) */}
       {activeTab === 'cadangan' && (
         <div key="tab-cadangan" className="tab-panel-enter space-y-3.5">
+          {onOpenFamily && (
+            <button
+              type="button"
+              onClick={onOpenFamily}
+              className={`${CARD_CLASS} pressable flex w-full items-center gap-3 text-left`}
+              style={CARD_STYLE}
+            >
+              <span style={{ color: 'var(--text-secondary)' }}>
+                <AppIcon name="users" size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-sm font-bold">Keluarga</span>
+                <span className="mt-0.5 block truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {familyLink
+                    ? `${familyLink.familyName}, kamu ${familyLink.role === 'pengelola' ? 'pengelola' : 'anggota'}`
+                    : 'Satu buku bareng keluarga, lewat Google Sheet pengelola'}
+                </span>
+              </span>
+              <AppIcon name="chevron-right" size={18} />
+            </button>
+          )}
           <section
             className="space-y-3 rounded-[22px] border p-4"
             style={{
@@ -1889,11 +1938,11 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack }) =>
               </span>
             </div>
 
-            {state.settings.lastSyncedAt && (
+            {backupLastSyncedAt && (
               <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                 Cadangan terakhir:{' '}
                 <strong>
-                  {new Date(state.settings.lastSyncedAt).toLocaleString('id-ID')}
+                  {new Date(backupLastSyncedAt).toLocaleString('id-ID')}
                 </strong>
               </div>
             )}

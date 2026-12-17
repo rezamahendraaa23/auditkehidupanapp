@@ -21,7 +21,8 @@ import { RingkasanScreen } from './screens/RingkasanScreen';
 import { AnggaranScreen, type BudgetSubTab } from './screens/AnggaranScreen';
 import { KalenderScreen } from './screens/KalenderScreen';
 import { RiwayatScreen } from './screens/RiwayatScreen';
-import { PengaturanScreen } from './screens/PengaturanScreen';
+import { PengaturanScreen, type SettingsTab } from './screens/PengaturanScreen';
+import { FamilySheet } from './components/family/FamilySheet';
 import { OnboardingFlow } from './screens/OnboardingFlow';
 import { AppIcon } from './components/icons/Icons';
 import { ToastHost } from './components/common/ToastHost';
@@ -78,6 +79,7 @@ const AppShell: React.FC = () => {
     clearSamplePreview,
     periodCloseMode,
     dismissPeriodCloseSheet,
+    workspaceMode,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<NavTab>('ringkasan');
@@ -99,6 +101,13 @@ const AppShell: React.FC = () => {
   const [rekaOpen, setRekaOpen] = useState(false);
   const [rekaOffer, setRekaOffer] = useState<RekaOffer | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [familyOpen, setFamilyOpen] = useState(false);
+  // Asks Pengaturan to show one of its tabs (the family sheet leads to Cadangan)
+  const [settingsTabRequest, setSettingsTabRequest] = useState<{ tab: SettingsTab; at: number } | null>(null);
+  // A tab request is for one visit: later visits open on the default tab again
+  useEffect(() => {
+    if (activeTab !== 'pengaturan') setSettingsTabRequest(null);
+  }, [activeTab]);
   const payments = usePaymentSuggestions(state.categories, state.settings.defaultExpenseCategoryId);
   const openPaymentOffer = (firstId?: string | null) => {
     const offer = payments.offerFor(firstId);
@@ -114,6 +123,7 @@ const AppShell: React.FC = () => {
       !aiOpen &&
       !rekaOpen &&
       !quickAddOpen &&
+      !familyOpen &&
       !nfcOpen,
     () => setRekaOpen(true)
   );
@@ -136,6 +146,18 @@ const AppShell: React.FC = () => {
   useEffect(() => {
     if (!loading) dismissSplash();
   }, [loading]);
+
+  // Pribadi <-> Keluarga: the books underneath change at once, so the content fades in
+  // instead of snapping (opacity only; the pager track keeps its own transform)
+  const lastModeRef = useRef(workspaceMode);
+  useEffect(() => {
+    if (lastModeRef.current === workspaceMode) return;
+    lastModeRef.current = workspaceMode;
+    const main = mainRef.current;
+    if (!main || typeof main.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    main.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  }, [workspaceMode]);
 
   const activeMainIdx = Math.max(0, SWIPE_TABS.indexOf(activeTab));
 
@@ -434,6 +456,8 @@ const AppShell: React.FC = () => {
     const listener = CapApp.addListener('backButton', () => {
       if (quickAddOpen) {
         setQuickAddOpen(false);
+      } else if (familyOpen) {
+        setFamilyOpen(false);
       } else if (periodCloseMode) {
         dismissPeriodCloseSheet();
       } else if (aiOpen) {
@@ -451,7 +475,7 @@ const AppShell: React.FC = () => {
     return () => {
       listener.then((h) => h.remove()).catch(() => {});
     };
-  }, [activeTab, previousTab, quickAddOpen, aiOpen, rekaOpen, periodCloseMode, dismissPeriodCloseSheet]);
+  }, [activeTab, previousTab, quickAddOpen, familyOpen, aiOpen, rekaOpen, periodCloseMode, dismissPeriodCloseSheet]);
 
   const handleOpenQuickAdd = (initial?: QuickAddInitial) => {
     setQuickAddInitial(initial);
@@ -538,6 +562,7 @@ const AppShell: React.FC = () => {
           activeTab={activeTab}
           showPeriodSelector={activeTab !== 'pengaturan'}
           onOpenSettings={handleOpenSettings}
+          onOpenFamily={() => setFamilyOpen(true)}
         />
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}
@@ -668,7 +693,11 @@ const AppShell: React.FC = () => {
         >
           {activeTab === 'pengaturan' ? (
             <div key="pengaturan" className={tabSlideClass}>
-              <PengaturanScreen onBack={() => setActiveTab(previousTab)} />
+              <PengaturanScreen
+                onBack={() => setActiveTab(previousTab)}
+                onOpenFamily={() => setFamilyOpen(true)}
+                tabRequest={settingsTabRequest}
+              />
             </div>
           ) : (
             <div
@@ -758,6 +787,15 @@ const AppShell: React.FC = () => {
           open={quickAddOpen}
           initial={quickAddInitial}
           onClose={() => setQuickAddOpen(false)}
+        />
+
+        <FamilySheet
+          open={familyOpen}
+          onClose={() => setFamilyOpen(false)}
+          onOpenBackupSetup={() => {
+            setSettingsTabRequest({ tab: 'cadangan', at: Date.now() });
+            handleOpenSettings();
+          }}
         />
 
         {/* "Tutup periode lalu" after a new salary, and "Sesuaikan saldo" any time */}

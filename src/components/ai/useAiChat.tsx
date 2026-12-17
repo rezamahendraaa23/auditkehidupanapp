@@ -15,6 +15,7 @@ import { removePendingPayments } from '../../engine/paymentBridge';
 import type { VoiceClip } from '../../engine/voiceRecorder';
 import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { AppIcon } from '../icons/Icons';
+import { buildFamilyAiContext } from '../family/familyAiContext';
 
 /**
  * One Tanya AI conversation shared by the quick drop-down panel and the full chat
@@ -168,14 +169,27 @@ export function useAiChat() {
       res = await askFinanceAi({
         geminiKey,
         groqKey,
-        context: buildFinanceContext({
-          state,
-          todayIso,
-          periods: store.periods,
-          selectedSummary: store.selectedSummary,
-          activeBills: store.activeBills,
-          goalsProgress: store.goalsProgress,
-        }),
+        context:
+          buildFinanceContext({
+            state,
+            todayIso,
+            periods: store.periods,
+            selectedSummary: store.selectedSummary,
+            activeBills: store.activeBills,
+            goalsProgress: store.goalsProgress,
+          }) +
+          (store.workspaceMode === 'family' && store.familyLink
+            ? buildFamilyAiContext({
+                familyName: store.familyLink.familyName,
+                members: store.familyMembers,
+                me: store.familyMe,
+                view: store.familyView,
+                todayIso,
+                transactions: state.transactions,
+                selectedSummary: store.selectedSummary,
+                memberSummaries: store.familyMemberSummaries,
+              })
+            : ''),
         defaultExpenseCategoryId: state.settings.defaultExpenseCategoryId,
         history: historyFor(prior),
         text,

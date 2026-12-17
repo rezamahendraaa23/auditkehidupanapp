@@ -16,6 +16,7 @@ import { FlowBreakdownSheet } from '../modals/FlowBreakdownSheet';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { AiAssistantScreen } from '../ai/AiAssistantScreen';
 import { RekaPanel } from '../ai/RekaPanel';
+import { FamilySheet } from '../family/FamilySheet';
 
 // jsdom has no matchMedia / layout; the app only reads them
 if (!window.matchMedia) {
@@ -59,6 +60,7 @@ const sheets: Array<[string, Renderer]> = [
   ],
   ['RekaPanel', (open) => <RekaPanel open={open} onClose={() => {}} onOpenChat={() => {}} onEditDraft={() => {}} />],
   ['AiAssistantScreen', (open) => <AiAssistantScreen open={open} onClose={() => {}} onEditDraft={() => {}} />],
+  ['FamilySheet', (open) => <FamilySheet open={open} onClose={() => {}} onOpenBackupSetup={() => {}} />],
 ];
 
 describe('popups mount, open and close without crashing', () => {

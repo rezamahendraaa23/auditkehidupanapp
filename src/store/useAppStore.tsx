@@ -50,6 +50,9 @@ import {
   buildLeftoverDrafts,
   cascadeTriggerDeletion,
   computeReconcile,
+  SYS_CARRY_ID,
+  SYS_SURPLUS_ID,
+  SYS_UNTRACKED_ID,
   createdAtBefore,
   ensureSystemCategories,
   isSystemCategoryId,
@@ -62,9 +65,42 @@ import { maskAmounts } from '../components/common/PrivacyAmount';
 import {
   generateId,
   loadDatabaseState,
+  loadFamilyStore,
+  readWorkspaceMode,
   saveDatabaseState,
+  saveFamilyStore,
   writeLocalSecretsMirror,
+  writeWorkspaceMode,
 } from '../storage/db';
+import type {
+  FamilyLink,
+  FamilyMember,
+  FamilyStore,
+  FamilySyncPayload,
+  FamilyView,
+  WorkspaceMode,
+} from '../types/family';
+import { combineFamilyBooks, computeMemberBooks } from '../engine/familyBooks';
+import {
+  MEMBER_COLORS,
+  activeMembers,
+  composeFamilyState,
+  mergeFamilyRemote,
+  myMember,
+  pengelolaId,
+  splitFamilyState,
+} from '../engine/familyWorkspace';
+import {
+  FAMILY_SCHEMA_VERSION,
+  buildInviteMessage,
+  createFamilyOnServer,
+  decodeInvite,
+  familyPull,
+  familyPush,
+  joinFamilyOnServer,
+  recoverFamilyOnServer,
+  rotateFamilyKeyOnServer,
+} from '../engine/familySync';
 
 export type SyncBannerState =
   | { status: 'unconfigured'; label: string }
@@ -126,6 +162,9 @@ interface AppContextValue {
   activeBills: BillPeriodStatus[];
   goalsProgress: GoalProgress[];
   syncState: SyncBannerState;
+  /** The personal Google Sheet backup's own status (Pengaturan, Cadangan) */
+  backupSyncState: SyncBannerState;
+  backupLastSyncedAt: string | null;
   showToast: (text: string, tone?: ToastMessage['tone'], action?: ToastAction) => void;
   dismissToast: () => void;
   restoreTransaction: (id: string) => void;
@@ -236,6 +275,76 @@ interface AppContextValue {
   syncPullNow: (replaceLocal: boolean) => Promise<{ ok: boolean; message: string }>;
   exportLocalJson: () => string;
   importLocalJson: (rawJson: string, replaceLocal: boolean) => { ok: boolean; message: string };
+
+  // Mode Keluarga
+  workspaceMode: WorkspaceMode;
+  switchWorkspace: (mode: WorkspaceMode) => void;
+  familyLink: FamilyLink | null;
+  familyMembers: FamilyMember[];
+  familyMe: FamilyMember | null;
+  familyView: FamilyView;
+  setFamilyView: (v: FamilyView) => void;
+  familyMemberSummaries: { member: FamilyMember; summary: PeriodSummary | null }[];
+  familySyncing: boolean;
+  familySyncError: string | null;
+  familyLastSyncedAt: string | null;
+  canEditBudget: boolean;
+  canEditTransaction: (tx: Transaction) => boolean;
+  memberById: (id: string | null | undefined) => FamilyMember | undefined;
+  createFamily: (input: { familyName: string; myName: string }) => Promise<{ ok: boolean; message: string }>;
+  joinFamily: (
+    inviteText: string,
+    input: { myName: string; payday: number }
+  ) => Promise<{ ok: boolean; message: string }>;
+  getFamilyInviteMessage: () => string | null;
+  syncFamilyNow: () => Promise<void>;
+  updateMyFamilyProfile: (patch: { name?: string; color?: string }) => void;
+  removeFamilyMember: (memberId: string) => void;
+  leaveFamily: () => Promise<void>;
+  rotateFamilyInvite: () => Promise<{ ok: boolean; message: string }>;
+}
+
+/** Every pay period of one book, with its summary */
+function computeBookSummaries(
+  db: DatabaseState,
+  todayIso: string
+): { periodSummaries: PeriodSummary[]; activePeriodId: string } {
+  const computed = computePaydayPeriods(
+    db.transactions,
+    db.categories,
+    db.holidays,
+    db.settings.defaultPayday,
+    todayIso,
+    db.settings.paydayHolidayPolicy
+  );
+  const periodSummaries = computed.periods.map((period, idx) => {
+    const currentTxs = computed.transactionsByPeriod.get(period.id) ?? [];
+    const prevPeriod = idx > 0 ? computed.periods[idx - 1] : null;
+    const prevTxs = prevPeriod ? computed.transactionsByPeriod.get(prevPeriod.id) ?? [] : [];
+    return computePeriodSummary(period, currentTxs, prevTxs, db.categories, db.settings, todayIso);
+  });
+  return { periodSummaries, activePeriodId: computed.activePeriodId };
+}
+
+function newMember(
+  name: string,
+  role: FamilyMember['role'],
+  payday: number,
+  policy: PaydayHolidayPolicy,
+  color: string
+): FamilyMember {
+  const nowIso = new Date().toISOString();
+  return {
+    id: generateId('mem'),
+    name: name.trim(),
+    role,
+    payday: Math.min(28, Math.max(1, Math.round(payday) || 1)),
+    paydayHolidayPolicy: policy,
+    color,
+    joinedAt: nowIso,
+    updatedAt: nowIso,
+    deletedAt: null,
+  };
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -245,7 +354,76 @@ const ToastContext = createContext<{
 } | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<DatabaseState>(() => createEmptyDatabaseState());
+  const [personalState, setPersonalRaw] = useState<DatabaseState>(() => createEmptyDatabaseState());
+  const [family, setFamilyRaw] = useState<FamilyStore | null>(null);
+  const [mode, setModeRaw] = useState<WorkspaceMode>('personal');
+  const [familyView, setFamilyView] = useState<FamilyView>('all');
+  const [familySyncing, setFamilySyncing] = useState(false);
+  const [familySyncError, setFamilySyncError] = useState<string | null>(null);
+  // Written synchronously so two changes in one tick build on each other
+  const personalRef = useRef(personalState);
+  const familyRef = useRef(family);
+  const modeRef = useRef(mode);
+  const setPersonal = useCallback((next: DatabaseState) => {
+    personalRef.current = next;
+    setPersonalRaw(next);
+  }, []);
+  const setFamily = useCallback((next: FamilyStore | null) => {
+    familyRef.current = next;
+    setFamilyRaw(next);
+  }, []);
+  const inFamily =
+    mode === 'family' && family !== null && family.members.some((m) => !m.deletedAt);
+
+  /** The book every screen reads: the personal one, or the family one shaped like it */
+  const state = useMemo(
+    () => (inFamily && family ? composeFamilyState(personalState, family) : personalState),
+    [family, inFamily, personalState]
+  );
+
+  /** Same contract as React's setState, routed to whichever book is open */
+  const setState = useCallback(
+    (update: DatabaseState | ((prev: DatabaseState) => DatabaseState)) => {
+      const fam = familyRef.current;
+      const personal = personalRef.current;
+      if (modeRef.current !== 'family' || !fam || !fam.members.some((m) => !m.deletedAt)) {
+        setPersonal(typeof update === 'function' ? update(personal) : update);
+        return;
+      }
+      const prevView = composeFamilyState(personal, fam);
+      const next = typeof update === 'function' ? update(prevView) : update;
+      const split = splitFamilyState(next, personal, fam);
+      if (split.personal !== personal) {
+        // Holidays, split bills or settings changed from the family view still belong to the
+        // personal backup, so mark it as not yet backed up
+        const nowIso = new Date().toISOString();
+        const dataChanged =
+          split.personal.holidays !== personal.holidays ||
+          split.personal.splitContacts !== personal.splitContacts ||
+          split.personal.splitBills !== personal.splitBills;
+        setPersonal(
+          dataChanged
+            ? {
+                ...split.personal,
+                settings: {
+                  ...split.personal.settings,
+                  dirtySince: personal.settings.dirtySince ?? nowIso,
+                  updatedAt: nowIso,
+                },
+              }
+            : split.personal
+        );
+      }
+      setFamily(split.family);
+    },
+    [setFamily, setPersonal]
+  );
+
+  /** Changes to the personal book only, whichever book is open (backup, restore) */
+  const setPersonalState = useCallback(
+    (update: (prev: DatabaseState) => DatabaseState) => setPersonal(update(personalRef.current)),
+    [setPersonal]
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>('');
@@ -285,10 +463,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Load persisted offline state on startup
   useEffect(() => {
     let mounted = true;
-    loadDatabaseState()
-      .then((loaded) => {
+    Promise.all([loadDatabaseState(), loadFamilyStore().catch(() => null)])
+      .then(([loaded, fam]) => {
         if (!mounted) return;
-        setState(loaded);
+        setPersonal(loaded);
+        setFamily(fam);
+        const savedMode = fam ? readWorkspaceMode() : 'personal';
+        modeRef.current = savedMode;
+        setModeRaw(savedMode);
         hydratedRef.current = true;
         setLoading(false);
       })
@@ -305,8 +487,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Persist after changes settle: cloning ~1k transactions into IndexedDB on every
   // change blocked the main thread right when sheets were animating closed.
-  const latestStateRef = useRef(state);
-  latestStateRef.current = state;
+  const latestStateRef = useRef(personalState);
+  latestStateRef.current = personalState;
+  /** The open book (personal or family view), for callbacks that read it after a change */
+  const activeStateRef = useRef(state);
+  activeStateRef.current = state;
   useEffect(() => {
     if (!hydratedRef.current) return;
     const t = window.setTimeout(() => {
@@ -318,13 +503,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       else write();
     }, 400);
     return () => window.clearTimeout(t);
-  }, [state]);
+  }, [personalState]);
+
+  // The family book persists on its own; leaving the family (null) deletes it
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const t = window.setTimeout(() => {
+      // Leaving saves "no family" itself
+      if (familyRef.current) saveFamilyStore(familyRef.current).catch(() => {});
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [family]);
 
   // Flush pending changes if the app goes to the background before the debounce fires
   useEffect(() => {
     const flush = () => {
       if (document.visibilityState === 'hidden' && hydratedRef.current) {
         saveDatabaseState(latestStateRef.current).catch(() => {});
+        // Never write "no family" here: a family that failed to load must not be erased
+        if (familyRef.current) saveFamilyStore(familyRef.current).catch(() => {});
       }
     };
     document.addEventListener('visibilitychange', flush);
@@ -361,41 +558,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Compute all payday periods and full period summaries deterministically
-  const { periodSummaries, activePeriodId } = useMemo(() => {
-    const computed = computePaydayPeriods(
-      state.transactions,
-      state.categories,
-      state.holidays,
-      state.settings.defaultPayday,
-      todayIso,
-      state.settings.paydayHolidayPolicy
-    );
+  const familyMembers = useMemo(() => (family ? activeMembers(family) : []), [family]);
+  const familyMe = useMemo(() => (family ? myMember(family) : null), [family]);
+  const familyPengelolaId = useMemo(() => (family ? pengelolaId(family) : null), [family]);
 
-    const summaries: PeriodSummary[] = computed.periods.map((period, idx) => {
-      const currentTxs = computed.transactionsByPeriod.get(period.id) ?? [];
-      const prevPeriod = idx > 0 ? computed.periods[idx - 1] : null;
-      const prevTxs = prevPeriod
-        ? computed.transactionsByPeriod.get(prevPeriod.id) ?? []
-        : [];
-      return computePeriodSummary(
-        period,
-        currentTxs,
-        prevTxs,
-        state.categories,
+  // Each member's own pay periods (family book only)
+  const memberBooks = useMemo(() => {
+    if (!inFamily || !family) return null;
+    // A member who was removed keeps counting in the family totals for what they recorded
+    const counted = family.members.filter(
+      (m) => !m.deletedAt || family.transactions.some((t) => t.memberId === m.id && !t.deletedAt)
+    );
+    return counted.map((m) =>
+      computeMemberBooks(
+        family.transactions,
+        m,
+        familyPengelolaId,
+        family.categories,
+        state.holidays,
         state.settings,
         todayIso
-      );
-    });
+      )
+    );
+    // Only the settings fields the computation reads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    inFamily,
+    family?.transactions,
+    family?.categories,
+    familyMembers,
+    familyPengelolaId,
+    state.holidays,
+    state.settings.savingsTargetPercent,
+    state.settings.savingsTargetBase,
+    todayIso,
+  ]);
 
+  // A view of a member who left falls back to the whole family
+  const effectiveView: FamilyView =
+    familyView !== 'all' && !familyMembers.some((m) => m.id === familyView) ? 'all' : familyView;
+
+  const familyComputed = useMemo(() => {
+    if (!memberBooks || !family) return null;
+    if (effectiveView === 'all') {
+      const combined = combineFamilyBooks(memberBooks, family.categories, state.settings, todayIso);
+      return {
+        periodSummaries: combined,
+        activePeriodId: combined[combined.length - 1]?.period.id ?? '',
+      };
+    }
+    const book = memberBooks.find((b) => b.member.id === effectiveView) ?? memberBooks[0];
     return {
-      periodSummaries: summaries,
-      activePeriodId: computed.activePeriodId,
+      periodSummaries: book.summaries,
+      activePeriodId: book.summaries[book.activeIndex]?.period.id ?? '',
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberBooks, effectiveView, family?.categories, state.settings.savingsTargetPercent, state.settings.savingsTargetBase, todayIso]);
+
+  const familyMemberSummaries = useMemo(
+    () =>
+      (memberBooks ?? []).filter((b) => !b.member.deletedAt).map((b) => ({
+        member: b.member,
+        summary: b.summaries[b.activeIndex] ?? null,
+      })),
+    [memberBooks]
+  );
+
+  // Compute all payday periods and full period summaries deterministically
+  const personalComputed = useMemo(() => {
+    if (inFamily) return null;
+    return computeBookSummaries(state, todayIso);
     // Only the settings fields the computation reads; theme, privacy or sync timestamps
     // changing must not recompute every period.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    inFamily,
     state.transactions,
     state.categories,
     state.holidays,
@@ -405,6 +642,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     state.settings.savingsTargetBase,
     todayIso,
   ]);
+
+  const { periodSummaries, activePeriodId } = familyComputed ??
+    personalComputed ?? { periodSummaries: [] as PeriodSummary[], activePeriodId: '' };
 
   // Keep selectedPeriodId valid when periods change (e.g., new Gaji recorded or deleted)
   useEffect(() => {
@@ -450,15 +690,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const activeBills = useMemo(() => {
     if (!selectedSummary) return [];
+    // Family bills are shared: anyone's payment inside these dates counts, whoever's
+    // period it was logged against
+    const txs = inFamily
+      ? state.transactions
+          .filter(
+            (t) =>
+              t.billId &&
+              t.date >= selectedSummary.period.startDate &&
+              t.date <= selectedSummary.period.endDate
+          )
+          .map((t) => ({ ...t, billPeriodId: null }))
+      : selectedSummary.transactions;
     return computeBillsForPeriod(
       state.recurringBills,
       selectedSummary.period.id,
       selectedSummary.period.startDate,
       selectedSummary.period.endDate,
-      selectedSummary.transactions,
+      txs,
       todayIso
     );
-  }, [state.recurringBills, selectedSummary, todayIso]);
+  }, [inFamily, state.recurringBills, state.transactions, selectedSummary, todayIso]);
 
   const goalsProgress = useMemo(() => {
     return computeGoalsProgress(
@@ -514,7 +766,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Undoing this salary brings back whatever close was waiting before it
         prevPendingRef.current.set(
           newId,
-          latestStateRef.current.settings.periodClosePendingTriggerId ?? null
+          activeStateRef.current.settings.periodClosePendingTriggerId ?? null
         );
       }
 
@@ -582,7 +834,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // and the waiting close it replaced is waiting again
   const setDeletedAt = useCallback(
     (id: string, deletedAt: string | null) => {
-      const pendingNow = latestStateRef.current.settings.periodClosePendingTriggerId ?? null;
+      const pendingNow = activeStateRef.current.settings.periodClosePendingTriggerId ?? null;
       let pendingPatch: { value: string | null } | null = null;
       if (deletedAt && pendingNow === id) {
         suspendedPendingRef.current.add(id);
@@ -865,8 +1117,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ),
         }));
 
+      // An anggota cannot change a payment someone else recorded
+      const fam = familyRef.current;
+      const notMine = (tx: Transaction | undefined) =>
+        Boolean(
+          tx &&
+            modeRef.current === 'family' &&
+            fam &&
+            fam.link.role !== 'pengelola' &&
+            (tx.memberId ?? null) !== fam.link.myMemberId
+        );
+      const ownerName = (tx: Transaction | undefined) =>
+        fam?.members.find((m) => m.id === tx?.memberId)?.name ?? 'anggota lain';
+
       if (billStatus.isPaid && billStatus.paidTransactionId) {
         const paidTx = state.transactions.find((t) => t.id === billStatus.paidTransactionId);
+        if (notMine(paidTx)) {
+          showToast(
+            `${billStatus.bill.name} dilunasi ${ownerName(paidTx)}. Hanya dia atau pengelola yang bisa membatalkannya.`,
+            'neutral'
+          );
+          return;
+        }
         if (paidTx && paidTx.note !== billPaymentNote(billStatus.bill.name)) {
           // Logged by hand and only linked to the bill: keep the expense, just unlink it
           setBillLink(paidTx.id, null, null);
@@ -879,6 +1151,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Already paid and logged by hand before the bill rule existed: link that expense
       const existing = findExistingBillPayment(billStatus.bill, selectedSummary.transactions);
+      if (existing && notMine(existing)) {
+        showToast(
+          `${billStatus.bill.name} sudah dibayar ${ownerName(existing)} (${existing.date}). Minta dia atau pengelola menandai lunas, biar tidak tercatat dobel.`,
+          'neutral'
+        );
+        return;
+      }
       if (existing) {
         setBillLink(existing.id, billStatus.bill.id, selectedSummary.period.id);
         showToast(
@@ -1203,7 +1482,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   /** createdAt just before a salary, so records dated in the old period stay there */
   const beforeTrigger = useCallback((triggerId: string): string | undefined => {
-    const trigger = latestStateRef.current.transactions.find((t) => t.id === triggerId);
+    const trigger = activeStateRef.current.transactions.find((t) => t.id === triggerId);
     return trigger ? createdAtBefore(trigger.createdAt) : undefined;
   }, []);
 
@@ -1340,7 +1619,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (input: OnboardingCompletionInput) => {
       const nowIso = new Date().toISOString();
       const sample = input.loadSampleAfter ? buildOptInSampleData(todayIso) : null;
-      setState((prev) => ({
+      setPersonalState((prev) => ({
         ...prev,
         categories: input.categories,
         transactions: sample ? sample.transactions : prev.transactions,
@@ -1369,23 +1648,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'success'
       );
     },
-    [showToast, todayIso]
+    [setPersonalState, showToast, todayIso]
   );
 
   const reopenOnboarding = useCallback(() => {
-    setState((prev) => ({
+    setPersonalState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
         onboardingCompleted: false,
       },
     }));
-  }, []);
+  }, [setPersonalState]);
 
   const enableSamplePreview = useCallback(() => {
     const sample = buildOptInSampleData(todayIso);
     const nowIso = new Date().toISOString();
-    setState((prev) => ({
+    setPersonalState((prev) => ({
       ...prev,
       transactions: sample.transactions,
       savingsGoals: sample.savingsGoals,
@@ -1397,11 +1676,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     }));
     showToast('Data contoh dimuat. Kamu bisa menghapusnya kapan saja.', 'neutral');
-  }, [showToast, todayIso]);
+  }, [setPersonalState, showToast, todayIso]);
 
   const clearSamplePreview = useCallback(() => {
     const nowIso = new Date().toISOString();
-    setState((prev) => ({
+    setPersonalState((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((t) => !t.id.startsWith('sample_')),
       savingsGoals: prev.savingsGoals.filter((g) => !g.id.startsWith('sample_')),
@@ -1413,10 +1692,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     }));
     showToast('Data contoh dihapus. Siap mencatat keuangan pribadimu.', 'success');
-  }, [showToast]);
+  }, [setPersonalState, showToast]);
 
+  // Backup & restore always work on the personal book, whichever book is open
   const syncPushNow = useCallback(async () => {
-    const { syncEndpointUrl, syncKey } = state.settings;
+    const personal = personalRef.current;
+    const { syncEndpointUrl, syncKey } = personal.settings;
     if (!syncEndpointUrl.trim() || !syncKey.trim()) {
       return {
         ok: false,
@@ -1433,14 +1714,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsSyncing(true);
     setSyncError(null);
     try {
-      const payload = buildSyncPayload(state, periodSummaries);
+      const summaries =
+        personalComputed?.periodSummaries ?? computeBookSummaries(personal, todayIso).periodSummaries;
+      const payload = buildSyncPayload(personal, summaries);
       const res = await pushBackupToAppsScript(syncEndpointUrl, syncKey, payload);
       if (!res.ok) {
         setSyncError(res.message);
         return { ok: false, message: res.message };
       }
       const syncedAt = res.syncedAt ?? new Date().toISOString();
-      setState((prev) => ({
+      setPersonalState((prev) => ({
         ...prev,
         settings: {
           ...prev.settings,
@@ -1459,11 +1742,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsSyncing(false);
     }
-  }, [periodSummaries, state]);
+  }, [personalComputed, setPersonalState, todayIso]);
 
   const syncPullNow = useCallback(
     async (replaceLocal: boolean) => {
-      const { syncEndpointUrl, syncKey } = state.settings;
+      const { syncEndpointUrl, syncKey } = personalRef.current.settings;
       if (!syncEndpointUrl.trim() || !syncKey.trim()) {
         return {
           ok: false,
@@ -1482,7 +1765,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSyncError(res.message);
           return { ok: false, message: res.message };
         }
-        setState((prev) =>
+        setPersonalState((prev) =>
           mergeRemoteIntoLocalState(prev, res.payload!, replaceLocal)
         );
         return {
@@ -1502,14 +1785,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsSyncing(false);
       }
     },
-    [state.settings]
+    [setPersonalState]
   );
 
   // Debounced silent Auto-Sync when online, configured, and local changes exist
   useEffect(() => {
     if (!hydratedRef.current) return;
     const { autoSyncEnabled, syncEndpointUrl, syncKey, dirtySince, isSampleMode } =
-      state.settings;
+      personalState.settings;
     if (
       !autoSyncEnabled ||
       !isOnline ||
@@ -1533,14 +1816,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [
     isOnline,
     isSyncing,
-    state.settings,
+    personalState.settings,
     syncPushNow,
   ]);
 
   const exportLocalJson = useCallback(() => {
-    const payload = buildSyncPayload(state, periodSummaries);
-    return JSON.stringify(payload, null, 2);
-  }, [periodSummaries, state]);
+    const personal = personalRef.current;
+    const summaries =
+      personalComputed?.periodSummaries ?? computeBookSummaries(personal, todayIso).periodSummaries;
+    return JSON.stringify(buildSyncPayload(personal, summaries), null, 2);
+  }, [personalComputed, todayIso]);
 
   const importLocalJson = useCallback(
     (rawJson: string, replaceLocal: boolean) => {
@@ -1553,7 +1838,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         }
         const txCount = parsed.transactions.filter((t) => !t.deletedAt).length;
-        setState((prev) => {
+        setPersonalState((prev) => {
           const merged = mergeRemoteIntoLocalState(prev, parsed, replaceLocal);
           const nowIso = new Date().toISOString();
           return {
@@ -1578,13 +1863,459 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, message: 'File JSON tidak dapat dibaca.' };
       }
     },
+    [setPersonalState]
+  );
+
+  // ---------------------------------------------------------------- Mode Keluarga
+
+  const familySyncBusy = useRef(false);
+  /** Set when the server says this member was removed: no more automatic retries */
+  const [familyBlocked, setFamilyBlocked] = useState(false);
+  const isRemovedMessage = (msg: string) => /dikeluarkan/i.test(msg);
+
+  /** Sends this device's changes, then folds in everyone else's */
+  const runFamilySync = useCallback(
+    async (silent: boolean): Promise<{ ok: boolean; message: string }> => {
+      const fam = familyRef.current;
+      if (!fam) return { ok: false, message: 'Kamu belum tergabung di keluarga.' };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const message = 'Lagi offline. Catatan keluarga tersimpan di HP dan dikirim saat online.';
+        if (!silent) setFamilySyncError(message);
+        return { ok: false, message };
+      }
+      if (familySyncBusy.current) return { ok: true, message: 'Sedang menyinkronkan.' };
+      familySyncBusy.current = true;
+      setFamilySyncing(true);
+      try {
+        const isPengelola = fam.link.role === 'pengelola';
+        const myId = fam.link.myMemberId;
+        const payload: FamilySyncPayload = {
+          schemaVersion: FAMILY_SCHEMA_VERSION,
+          familyId: fam.link.familyId,
+          exportedAt: new Date().toISOString(),
+          memberId: myId,
+          transactions: isPengelola
+            ? fam.transactions
+            : fam.transactions.filter((t) => t.memberId === myId),
+          members: isPengelola ? fam.members : fam.members.filter((m) => m.id === myId),
+          ...(isPengelola
+            ? {
+                categories: fam.categories,
+                savingsGoals: fam.savingsGoals,
+                recurringBills: fam.recurringBills,
+                settings: fam.shared,
+              }
+            : { categories: fam.categories.filter((c) => isSystemCategoryId(c.id)) }),
+        };
+        const adminKey = isPengelola ? personalRef.current.settings.syncKey : undefined;
+        if (fam.dirtySince) {
+          const pushed = await familyPush(fam.link, payload, adminKey);
+          if (!pushed.ok) {
+            if (isRemovedMessage(pushed.message)) setFamilyBlocked(true);
+            setFamilySyncError(pushed.message);
+            return pushed;
+          }
+          if (isPengelola && pushed.adminKeyRejected) {
+            const message =
+              'Perubahan anggaran keluarga belum tersimpan: Kunci Sinkronisasi di Cadangan tidak cocok dengan Google Sheet keluarga.';
+            setFamilySyncError(message);
+            return { ok: false, message };
+          }
+        }
+        const pulled = await familyPull(fam.link);
+        if (!pulled.ok || !pulled.payload) {
+          if (isRemovedMessage(pulled.message)) setFamilyBlocked(true);
+          setFamilySyncError(pulled.message);
+          return { ok: false, message: pulled.message };
+        }
+        const latest = familyRef.current;
+        if (!latest || latest.link.familyId !== fam.link.familyId) {
+          return { ok: false, message: 'Keluarga berubah saat sinkron.' };
+        }
+        const merged = mergeFamilyRemote(
+          latest,
+          pulled.payload,
+          new Date().toISOString()
+        );
+        // Changes made while the request was out stay marked for the next round
+        const changedMeanwhile =
+          latest.transactions !== fam.transactions ||
+          latest.members !== fam.members ||
+          latest.categories !== fam.categories ||
+          latest.savingsGoals !== fam.savingsGoals ||
+          latest.recurringBills !== fam.recurringBills ||
+          latest.shared !== fam.shared;
+        const newKey = pulled.familyKey;
+        setFamily({
+          ...merged,
+          // The pengelola changed the invite code: this device moves to the new one
+          link: newKey ? { ...merged.link, familyKey: newKey } : merged.link,
+          dirtySince: changedMeanwhile ? latest.dirtySince ?? new Date().toISOString() : null,
+        });
+        setFamilySyncError(null);
+        return { ok: true, message: 'Buku keluarga sudah terbaru.' };
+      } catch (err) {
+        const message =
+          err instanceof Error ? `Gagal sinkron keluarga: ${err.message}` : 'Gagal sinkron keluarga.';
+        setFamilySyncError(message);
+        return { ok: false, message };
+      } finally {
+        familySyncBusy.current = false;
+        setFamilySyncing(false);
+      }
+    },
+    [setFamily]
+  );
+
+  const syncFamilyNow = useCallback(async () => {
+    const res = await runFamilySync(false);
+    showToast(res.message, res.ok ? 'success' : 'danger');
+  }, [runFamilySync, showToast]);
+
+  // Family book stays current on its own: shortly after a change, on return to the app,
+  // and every 45 seconds while it is open
+  const familyDirty = family?.dirtySince ?? null;
+  useEffect(() => {
+    if (!inFamily || !isOnline || !familyDirty || familyBlocked) return;
+    const t = window.setTimeout(() => void runFamilySync(true), 2500);
+    return () => window.clearTimeout(t);
+  }, [familyBlocked, familyDirty, inFamily, isOnline, runFamilySync]);
+
+  useEffect(() => {
+    if (!inFamily || !isOnline || familyBlocked) return;
+    void runFamilySync(true);
+    const tick = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void runFamilySync(true);
+    }, 45000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void runFamilySync(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [familyBlocked, inFamily, isOnline, runFamilySync]);
+
+  const switchWorkspace = useCallback(
+    (next: WorkspaceMode) => {
+      if (next === 'family' && !familyRef.current) return;
+      modeRef.current = next;
+      setModeRaw(next);
+      writeWorkspaceMode(next);
+      setSelectedPeriodId('');
+    },
     []
   );
 
-  const syncState: SyncBannerState = useMemo(() => {
+  const enterFamily = useCallback(
+    (store: FamilyStore) => {
+      setFamilyBlocked(false);
+      setFamilySyncError(null);
+      setFamily(store);
+      saveFamilyStore(store).catch(() => {});
+      setFamilyView('all');
+      modeRef.current = 'family';
+      setModeRaw('family');
+      writeWorkspaceMode('family');
+      setSelectedPeriodId('');
+    },
+    [setFamily]
+  );
+
+  const createFamily = useCallback(
+    async (input: { familyName: string; myName: string }) => {
+      const personal = personalRef.current;
+      const { syncEndpointUrl, syncKey } = personal.settings;
+      if (!syncEndpointUrl.trim() || !syncKey.trim()) {
+        return {
+          ok: false,
+          message: 'Pasang Cadangan Google Sheet dulu. Buku keluarga disimpan di Google Sheet milikmu.',
+        };
+      }
+      if (!input.familyName.trim() || !input.myName.trim()) {
+        return { ok: false, message: 'Isi nama keluarga dan nama kamu dulu.' };
+      }
+      const nowIso = new Date().toISOString();
+      const me = newMember(
+        input.myName,
+        'pengelola',
+        personal.settings.defaultPayday,
+        personal.settings.paydayHolidayPolicy,
+        MEMBER_COLORS[0]
+      );
+      // The family starts with the pengelola's own categories and budgets, plus the ones
+      // "Tutup periode" needs, so an anggota never records into a category that is missing
+      const categories = ensureSystemCategories(
+        personal.categories.filter((c) => !c.deletedAt),
+        [SYS_CARRY_ID, SYS_SURPLUS_ID, SYS_UNTRACKED_ID],
+        nowIso
+      );
+      const shared = {
+        familyName: input.familyName.trim(),
+        savingsTargetPercent: personal.settings.savingsTargetPercent,
+        savingsTargetBase: personal.settings.savingsTargetBase,
+        updatedAt: nowIso,
+      };
+      const res = await createFamilyOnServer(syncEndpointUrl, syncKey, {
+        familyName: shared.familyName,
+        member: me,
+        categories,
+        settings: shared,
+      });
+      if (res.exists) {
+        // This Google Sheet already holds a family (reinstall, or the pengelola left):
+        // the sync key proves who owns it, so take it back instead of starting over
+        const rec = await recoverFamilyOnServer(syncEndpointUrl, syncKey);
+        if (!rec.ok || !rec.familyId || !rec.familyKey || !rec.payload) {
+          return { ok: false, message: rec.message || 'Keluarga lama gagal dipulihkan.' };
+        }
+        const p = rec.payload;
+        const owner = p.members.find((m) => m.role === 'pengelola' && !m.deletedAt);
+        const restoredName = p.familyName || p.settings?.familyName || shared.familyName;
+        const meRow = owner ?? me;
+        enterFamily({
+          link: {
+            familyId: rec.familyId,
+            familyName: restoredName,
+            endpointUrl: syncEndpointUrl.trim(),
+            familyKey: rec.familyKey,
+            myMemberId: meRow.id,
+            role: 'pengelola',
+            joinedAt: nowIso,
+          },
+          members: owner ? p.members : [...p.members, me],
+          transactions: p.transactions,
+          categories: p.categories && p.categories.length > 0 ? p.categories : categories,
+          savingsGoals: p.savingsGoals ?? [],
+          recurringBills: p.recurringBills ?? [],
+          shared: p.settings ?? { ...shared, familyName: restoredName },
+          defaultExpenseCategoryId: personal.settings.defaultExpenseCategoryId,
+          periodClosePendingTriggerId: null,
+          dirtySince: owner ? null : nowIso,
+          lastSyncedAt: nowIso,
+        });
+        return {
+          ok: true,
+          message: `Keluarga ${restoredName} yang sudah ada di Google Sheet kamu dipulihkan, kamu tetap pengelolanya.`,
+        };
+      }
+      if (!res.ok || !res.familyId || !res.familyKey) {
+        return { ok: false, message: res.message || 'Keluarga gagal dibuat.' };
+      }
+      enterFamily({
+        link: {
+          familyId: res.familyId,
+          familyName: shared.familyName,
+          endpointUrl: syncEndpointUrl.trim(),
+          familyKey: res.familyKey,
+          myMemberId: me.id,
+          role: 'pengelola',
+          joinedAt: nowIso,
+        },
+        members: [me],
+        transactions: [],
+        categories,
+        savingsGoals: [],
+        recurringBills: [],
+        shared,
+        defaultExpenseCategoryId: personal.settings.defaultExpenseCategoryId,
+        periodClosePendingTriggerId: null,
+        dirtySince: null,
+        lastSyncedAt: nowIso,
+      });
+      return { ok: true, message: `Keluarga ${shared.familyName} siap. Undang anggota lewat WhatsApp.` };
+    },
+    [enterFamily]
+  );
+
+  const joinFamily = useCallback(
+    async (inviteText: string, input: { myName: string; payday: number }) => {
+      const invite = decodeInvite(inviteText);
+      if (!invite) {
+        return {
+          ok: false,
+          message: 'Kode undangan tidak terbaca. Tempel pesan undangan dari pengelola apa adanya.',
+        };
+      }
+      if (!input.myName.trim()) return { ok: false, message: 'Isi nama kamu dulu.' };
+      const personal = personalRef.current;
+      const me = newMember(
+        input.myName,
+        'anggota',
+        input.payday,
+        personal.settings.paydayHolidayPolicy,
+        MEMBER_COLORS[1]
+      );
+      const res = await joinFamilyOnServer(invite, me);
+      if (!res.ok || !res.payload) {
+        return { ok: false, message: res.message || 'Gagal bergabung ke keluarga.' };
+      }
+      const p = res.payload;
+      const used = new Set(p.members.filter((m) => !m.deletedAt).map((m) => m.color));
+      const color = MEMBER_COLORS.find((c) => !used.has(c)) ?? me.color;
+      const meColored = { ...me, color };
+      const nowIso = new Date().toISOString();
+      const familyName = p.familyName || p.settings?.familyName || invite.familyName;
+      enterFamily({
+        link: {
+          familyId: invite.familyId,
+          familyName,
+          endpointUrl: invite.endpointUrl,
+          familyKey: invite.familyKey,
+          myMemberId: me.id,
+          role: 'anggota',
+          joinedAt: nowIso,
+        },
+        members: [...p.members.filter((m) => m.id !== me.id), meColored],
+        transactions: p.transactions,
+        categories: p.categories ?? [],
+        savingsGoals: p.savingsGoals ?? [],
+        recurringBills: p.recurringBills ?? [],
+        shared: p.settings ?? {
+          familyName,
+          savingsTargetPercent: personal.settings.savingsTargetPercent,
+          savingsTargetBase: personal.settings.savingsTargetBase,
+          updatedAt: '',
+        },
+        defaultExpenseCategoryId: '',
+        periodClosePendingTriggerId: null,
+        // The chosen color still needs to reach the server
+        dirtySince: color !== me.color ? nowIso : null,
+        lastSyncedAt: nowIso,
+      });
+      return { ok: true, message: `Kamu sudah bergabung di ${familyName}.` };
+    },
+    [enterFamily]
+  );
+
+  const getFamilyInviteMessage = useCallback((): string | null => {
+    const fam = familyRef.current;
+    if (!fam) return null;
+    return buildInviteMessage({
+      v: 1,
+      familyId: fam.link.familyId,
+      familyName: fam.shared.familyName || fam.link.familyName,
+      endpointUrl: fam.link.endpointUrl,
+      familyKey: fam.link.familyKey,
+    });
+  }, []);
+
+  const editFamily = useCallback(
+    (update: (fam: FamilyStore, nowIso: string) => FamilyStore) => {
+      const fam = familyRef.current;
+      if (!fam) return;
+      const nowIso = new Date().toISOString();
+      setFamily({ ...update(fam, nowIso), dirtySince: fam.dirtySince ?? nowIso });
+    },
+    [setFamily]
+  );
+
+  const updateMyFamilyProfile = useCallback(
+    (patch: { name?: string; color?: string }) => {
+      editFamily((fam, nowIso) => ({
+        ...fam,
+        members: fam.members.map((m) =>
+          m.id === fam.link.myMemberId
+            ? {
+                ...m,
+                name: patch.name !== undefined && patch.name.trim() ? patch.name.trim() : m.name,
+                color: patch.color ?? m.color,
+                updatedAt: nowIso,
+              }
+            : m
+        ),
+      }));
+    },
+    [editFamily]
+  );
+
+  const removeFamilyMember = useCallback(
+    (memberId: string) => {
+      const fam = familyRef.current;
+      if (!fam || fam.link.role !== 'pengelola' || memberId === fam.link.myMemberId) return;
+      const name = fam.members.find((m) => m.id === memberId)?.name ?? 'Anggota';
+      editFamily((f, nowIso) => ({
+        ...f,
+        members: f.members.map((m) =>
+          m.id === memberId ? { ...m, deletedAt: nowIso, updatedAt: nowIso } : m
+        ),
+      }));
+      setFamilyView((v) => (v === memberId ? 'all' : v));
+      showToast(`${name} dikeluarkan. Catatannya tetap ada di buku keluarga.`, 'neutral');
+    },
+    [editFamily, showToast]
+  );
+
+  const leaveFamily = useCallback(async () => {
+    // Send what this phone still holds before its copy of the family book is deleted
+    const fam = familyRef.current;
+    if (fam?.dirtySince && !familyBlocked) {
+      const res = await runFamilySync(true);
+      if (familyRef.current?.dirtySince) {
+        showToast(
+          res.ok
+            ? 'Catatan keluarga terakhir masih dikirim. Coba keluar lagi sebentar.'
+            : `Catatan keluarga terakhir belum terkirim, jadi kamu belum keluar. ${res.message}`,
+          'danger'
+        );
+        return;
+      }
+    }
+    setFamilyBlocked(false);
+    setFamily(null);
+    saveFamilyStore(null).catch(() => {});
+    modeRef.current = 'personal';
+    setModeRaw('personal');
+    writeWorkspaceMode('personal');
+    setFamilyView('all');
+    setFamilySyncError(null);
+    setSelectedPeriodId('');
+    showToast('Kamu keluar dari keluarga. Buku pribadimu tetap utuh.', 'neutral');
+  }, [familyBlocked, runFamilySync, setFamily, showToast]);
+
+  const rotateFamilyInvite = useCallback(async () => {
+    const fam = familyRef.current;
+    if (!fam || fam.link.role !== 'pengelola') {
+      return { ok: false, message: 'Hanya pengelola yang bisa mengganti kode undangan.' };
+    }
+    const { syncKey } = personalRef.current.settings;
+    const res = await rotateFamilyKeyOnServer(fam.link.endpointUrl, syncKey);
+    if (!res.ok || !res.familyKey) {
+      return { ok: false, message: res.message || 'Kode undangan gagal diganti.' };
+    }
+    const latest = familyRef.current;
+    if (latest) setFamily({ ...latest, link: { ...latest.link, familyKey: res.familyKey } });
+    return {
+      ok: true,
+      message:
+      'Kode baru siap. Undangan lama tidak berlaku lagi; anggota yang sudah gabung pindah otomatis.',
+    };
+  }, [setFamily]);
+
+  const isPengelolaHere = inFamily && family?.link.role === 'pengelola';
+  const canEditBudget = !inFamily || isPengelolaHere;
+  const myFamilyId = family?.link.myMemberId ?? null;
+  const canEditTransaction = useCallback(
+    (tx: Transaction) => !inFamily || isPengelolaHere || (tx.memberId ?? null) === myFamilyId,
+    [inFamily, isPengelolaHere, myFamilyId]
+  );
+
+  const memberById = useCallback(
+    (id: string | null | undefined) => {
+      if (!family) return undefined;
+      // Rows saved before a recorder was kept belong to the pengelola
+      const target = id ?? familyPengelolaId;
+      return family.members.find((m) => m.id === target);
+    },
+    [family, familyPengelolaId]
+  );
+
+  /** The personal Google Sheet backup, whichever book is open */
+  const backupSyncState: SyncBannerState = useMemo(() => {
+    const settings = personalState.settings;
     const configured =
-      Boolean(state.settings.syncEndpointUrl.trim()) &&
-      Boolean(state.settings.syncKey.trim());
+      Boolean(settings.syncEndpointUrl.trim()) && Boolean(settings.syncKey.trim());
     if (!configured) {
       return { status: 'unconfigured', label: 'Offline lokal' };
     }
@@ -1597,11 +2328,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (syncError) {
       return { status: 'error', label: 'Gagal sinkron', detail: syncError };
     }
-    if (state.settings.dirtySince) {
+    if (settings.dirtySince) {
       return { status: 'dirty', label: 'Belum dicadangkan' };
     }
     return { status: 'synced', label: 'Tersinkron' };
-  }, [isOnline, isSyncing, state.settings, syncError]);
+  }, [isOnline, isSyncing, personalState.settings, syncError]);
+
+  /** What the header shows: the family book's sync while it is open, else the backup */
+  const syncState: SyncBannerState = useMemo(() => {
+    if (!inFamily) return backupSyncState;
+    if (familySyncing) return { status: 'syncing', label: 'Menyinkronkan keluarga...' };
+    if (!isOnline) return { status: 'offline', label: 'Offline' };
+    if (familySyncError) {
+      return { status: 'error', label: 'Gagal sinkron', detail: familySyncError };
+    }
+    if (family?.dirtySince) return { status: 'dirty', label: 'Belum terkirim' };
+    return { status: 'synced', label: 'Keluarga tersinkron' };
+  }, [backupSyncState, family?.dirtySince, familySyncError, familySyncing, inFamily, isOnline]);
 
   // Memoized so a toast, a sync flag or any other change that leaves these values alone
   // does not re-render every screen that reads the store.
@@ -1618,6 +2361,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeBills,
     goalsProgress,
     syncState,
+    backupSyncState,
+    backupLastSyncedAt: personalState.settings.lastSyncedAt,
     showToast,
     dismissToast,
     restoreTransaction,
@@ -1660,11 +2405,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncPullNow,
     exportLocalJson,
     importLocalJson,
+    workspaceMode: inFamily ? 'family' : 'personal',
+    switchWorkspace,
+    familyLink: family?.link ?? null,
+    familyMembers,
+    familyMe,
+    familyView: effectiveView,
+    setFamilyView,
+    familyMemberSummaries,
+    familySyncing,
+    familySyncError,
+    familyLastSyncedAt: family?.lastSyncedAt ?? null,
+    canEditBudget,
+    canEditTransaction,
+    memberById,
+    createFamily,
+    joinFamily,
+    getFamilyInviteMessage,
+    syncFamilyNow,
+    updateMyFamilyProfile,
+    removeFamilyMember,
+    leaveFamily,
+    rotateFamilyInvite,
   // Every entry is state, a memo or a useCallback, so this list is exactly the deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [
     state, loading, loadError, todayIso, periodSummaries, selectedPeriodId, selectedSummary,
-    previousSummary, activeBills, goalsProgress, syncState, showToast, dismissToast,
+    previousSummary, activeBills, goalsProgress, syncState, backupSyncState,
+    personalState.settings.lastSyncedAt, showToast, dismissToast,
     restoreTransaction, saveTransaction, deleteTransaction, saveCategory, deleteCategory,
     toggleCategoryActive, reorderCategories, setDefaultExpenseCategory, saveSavingsGoal,
     deleteSavingsGoal, saveRecurringBill, deleteRecurringBill, toggleBillPaid, addCustomHoliday,
@@ -1674,6 +2442,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     clearSamplePreview, syncPushNow, syncPullNow, exportLocalJson, importLocalJson,
     pendingPeriodClose, periodCloseMode, openPeriodClose, dismissPeriodCloseSheet,
     recordBalanceReconcile, recordLeftoverPlan, finishPeriodClose,
+    inFamily, switchWorkspace, family, familyMembers, familyMe, effectiveView,
+    familyMemberSummaries, familySyncing, familySyncError, canEditBudget, canEditTransaction,
+    memberById, createFamily, joinFamily, getFamilyInviteMessage, syncFamilyNow,
+    updateMyFamilyProfile, removeFamilyMember, leaveFamily, rotateFamilyInvite,
   ]);
 
   const toastValue = useMemo(() => ({ toast, dismissToast }), [toast, dismissToast]);

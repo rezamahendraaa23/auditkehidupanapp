@@ -9,11 +9,13 @@ import { AppIcon } from '../icons/Icons';
 import { PrivacyAmount } from '../common/PrivacyAmount';
 import { Ruas } from '../reka-ui/RekaUi';
 import { ThinAmount } from '../../screens/anggaranKalenderUi';
+import { useFamilyTx } from '../family/useFamilyTx';
 
 interface CategorySpendingSheetProps {
   item: CategoryBudgetProgress | null;
   onClose: () => void;
-  onEditCategory: () => void;
+  /** Left out when the viewer cannot change categories (anggota in family mode) */
+  onEditCategory?: () => void;
   onAddExpense: () => void;
 }
 
@@ -24,6 +26,7 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
   onAddExpense,
 }) => {
   const { selectedSummary, todayIso } = useAppStore();
+  const { recorderName } = useFamilyTx();
   // Keep the last category on screen while the sheet slides out
   const lastItemRef = useRef<CategoryBudgetProgress | null>(itemProp);
   if (itemProp) lastItemRef.current = itemProp;
@@ -220,6 +223,7 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
                             {t.note.trim() || (
                               <span style={{ color: 'var(--text-muted)' }}>Tanpa catatan</span>
                             )}
+                            {recorderName(t) && <span className="fm-by">, oleh {recorderName(t)}</span>}
                           </span>
                           <PrivacyAmount amount={t.amount} className="ak-n shrink-0" />
                         </li>
@@ -236,14 +240,16 @@ export const CategorySpendingSheet: React.FC<CategorySpendingSheetProps> = ({
           className="flex gap-2 border-t px-5 pt-3"
           style={{ borderColor: 'var(--line)', paddingBottom: '12px' }}
         >
-          <button
-            type="button"
-            onClick={onEditCategory}
-            className="pressable min-h-[48px] flex-1 rounded-full border text-sm font-semibold"
-            style={{ borderColor: 'var(--line-2)' }}
-          >
-            Atur kategori
-          </button>
+          {onEditCategory && (
+            <button
+              type="button"
+              onClick={onEditCategory}
+              className="pressable min-h-[48px] flex-1 rounded-full border text-sm font-semibold"
+              style={{ borderColor: 'var(--line-2)' }}
+            >
+              Atur kategori
+            </button>
+          )}
           <button
             type="button"
             onClick={onAddExpense}

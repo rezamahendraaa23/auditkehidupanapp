@@ -11,6 +11,8 @@ import { useAppStore } from '../store/useAppStore';
 import { AppIcon } from '../components/icons/Icons';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
+import { MemberFilter } from '../components/family/MemberFilter';
+import { useFamilyTx } from '../components/family/useFamilyTx';
 
 interface RiwayatScreenProps {
   initialCategoryFilter?: string;
@@ -34,6 +36,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
   onOpenQuickAdd,
 }) => {
   const { state, todayIso, selectedSummary, showToast, deleteTransaction } = useAppStore();
+  const familyTx = useFamilyTx();
 
   const [query, setQuery] = useState('');
   // Filtering ~1k rows waits for a typing pause instead of blocking each keystroke
@@ -181,6 +184,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
 
   return (
     <div className="px-4 pb-28">
+      <MemberFilter />
       {/* Search: one underline that turns champagne while typing */}
       <label
         htmlFor="history-search"
@@ -343,15 +347,13 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                         : 'Tabungan umum'
                       : cat?.name ?? 'Lainnya';
 
-                  return (
-                    <SwipeToDelete
-                      key={tx.id}
-                      onDelete={() => deleteTransaction(tx.id)}
-                      onEdit={() => onOpenQuickAdd({ editingTransaction: tx })}
-                    >
+                  const by = familyTx.recorderName(tx);
+                  const row = (
                       <button
                         type="button"
-                        onClick={() => onOpenQuickAdd({ editingTransaction: tx })}
+                        onClick={() =>
+                          familyTx.editOrExplain(tx, () => onOpenQuickAdd({ editingTransaction: tx }))
+                        }
                         className="flex min-h-[66px] w-full items-center gap-3.5 border-b py-4 text-left active:opacity-60"
                         style={{ borderColor: 'var(--line)' }}
                       >
@@ -374,6 +376,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                                 Awal periode
                               </span>
                             )}
+                            {by && <span className="fm-by shrink-0">oleh {by}</span>}
                           </span>
                         </span>
 
@@ -390,6 +393,16 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                           />
                         </span>
                       </button>
+                  );
+                  // Someone else's record in the family book: tap explains, no swipe actions
+                  if (!familyTx.canEdit(tx)) return <div key={tx.id}>{row}</div>;
+                  return (
+                    <SwipeToDelete
+                      key={tx.id}
+                      onDelete={() => deleteTransaction(tx.id)}
+                      onEdit={() => onOpenQuickAdd({ editingTransaction: tx })}
+                    >
+                      {row}
                     </SwipeToDelete>
                   );
                 })}

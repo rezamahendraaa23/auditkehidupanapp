@@ -1,0 +1,64 @@
+/* Mode Keluarga: same hairline language as Ringkasan and Riwayat, one gold accent */
+
+/* Header switch: Pribadi | Keluarga, the active word carries a short gold hairline */
+.rk-mode { position: relative; display: flex; align-items: center; gap: 18px; min-width: 0; margin: 0 0 2px; }
+.rk-mode > button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--text-muted); transition: color 0.25s ease; }
+.rk-mode > button[aria-selected='true'] { color: var(--text-primary); }
+.rk-mode > button:active { opacity: 0.6; }
+.rk-mode > button > span.rk-mode-name { min-width: 0; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-mode-bar { position: absolute; left: 0; bottom: 2px; width: 1px; height: 2px; background: var(--accent); transform-origin: left center; opacity: 0; pointer-events: none; transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; }
+.rk-mode-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+
+/* Member filter: words like the Riwayat filters, the chosen one underlined in gold */
+.fm-filter { display: flex; align-items: center; gap: 18px; overflow-x: auto; scrollbar-width: none; }
+.fm-filter::-webkit-scrollbar { display: none; }
+.fm-filter > button { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; min-height: 44px; font-size: 13.5px; font-weight: 600; color: var(--text-muted); text-decoration-line: none; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 8px; transition: color 0.2s ease; }
+.fm-filter > button[aria-pressed='true'] { color: var(--text-primary); text-decoration-line: underline; }
+.fm-filter > button:active { opacity: 0.6; }
+.fm-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+/* Per-member overview on Ringkasan */
+.fm-over { margin-top: 10px; border-top: 1px solid var(--line); }
+.fm-over-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; padding: 14px 0 12px; border-bottom: 1px solid var(--line); text-align: left; color: var(--text-primary); transition: opacity 120ms ease; }
+.fm-over-r:active { opacity: 0.6; }
+.fm-over-r .fm-t { flex: 1; min-width: 0; }
+.fm-over-r .fm-t > b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-over-r .fm-t > span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+.fm-over-r .fm-n { text-align: right; font-family: var(--font-display); font-size: 17px; font-weight: 400; white-space: nowrap; }
+.fm-over-r .fm-n small { display: block; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 2px; }
+.fm-over-r > .reka-ruas { flex-basis: 100%; margin: 6px 0 0 19px; }
+.fm-me { margin-left: 6px; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+
+/* "Dicatat oleh" under a transaction */
+.fm-by { font-size: 11.5px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+
+/* Quiet read-only note for anggota */
+.fm-quiet { margin: 14px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+
+/* Family sheet */
+.fm-field { display: block; }
+.fm-field > span { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.fm-input { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg-canvas); color: var(--text-primary); font-size: 15px; caret-color: var(--accent); outline: none; transition: border-color 0.2s ease; }
+.fm-input:focus { border-color: var(--accent); }
+textarea.fm-input { min-height: 112px; padding: 12px 14px; resize: none; font-size: 13.5px; line-height: 1.45; }
+.fm-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; border-radius: 25px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 700; transition: opacity 0.15s ease; }
+.fm-primary:active { opacity: 0.75; }
+.fm-primary:disabled { opacity: 0.45; }
+.fm-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line-2); font-size: 13px; font-weight: 600; color: var(--text-primary); transition: opacity 0.15s ease; }
+.fm-ghost:active { opacity: 0.6; }
+.fm-ghost:disabled { opacity: 0.45; }
+.fm-choice { display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px 0; border-bottom: 1px solid var(--line); text-align: left; color: var(--text-primary); transition: opacity 120ms ease; }
+.fm-choice:active { opacity: 0.6; }
+.fm-choice b { display: block; font-size: 15px; font-weight: 600; }
+.fm-choice span.fm-sub { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+.fm-error { margin-top: 12px; font-size: 12.5px; line-height: 1.45; color: var(--over); }
+.fm-note { padding: 14px 16px; border-radius: 14px; background: var(--bg-surface-2); font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.fm-member { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.fm-member .fm-t { flex: 1; min-width: 0; }
+.fm-member .fm-t > b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-member .fm-t > span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
+.fm-textbtn { min-height: 40px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.fm-textbtn:active { opacity: 0.6; }
+.fm-textbtn:disabled { opacity: 0.45; }
+.fm-danger { color: var(--over); }
+.fm-h3 { margin: 28px 0 8px; font-family: var(--font-display); font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }

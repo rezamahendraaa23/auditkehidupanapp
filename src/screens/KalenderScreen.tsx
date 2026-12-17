@@ -17,6 +17,8 @@ import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { MonthlyAuditPanel } from '../components/charts/MonthlyAuditPanel';
 import { useTabSlideClass } from '../components/common/useTabSlide';
 import { Dot, TextTabs, ThinAmount } from './anggaranKalenderUi';
+import { MemberFilter } from '../components/family/MemberFilter';
+import { useFamilyTx } from '../components/family/useFamilyTx';
 
 const KAL_TAB_ORDER = ['harian', 'bulanan'] as const;
 
@@ -38,6 +40,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
   onOpenQuickAdd,
 }) => {
   const { state, todayIso, selectedSummary, previousSummary } = useAppStore();
+  const familyTx = useFamilyTx();
 
   const initialDate = useMemo(() => {
     if (!selectedSummary) return todayIso;
@@ -220,6 +223,7 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   return (
     <div className="px-5 pb-32">
+      <MemberFilter />
       <TextTabs
         label="Mode tampilan kalender"
         active={kalTab}
@@ -338,7 +342,10 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
                         txs={dailyMap.get(selectedDate)?.transactions ?? []}
                         txLabel={txLabel}
                         onAdd={() => onOpenQuickAdd({ type: 'expense', date: selectedDate })}
-                        onEditTx={(tx) => onOpenQuickAdd({ editingTransaction: tx })}
+                        onEditTx={(tx) =>
+                          familyTx.editOrExplain(tx, () => onOpenQuickAdd({ editingTransaction: tx }))
+                        }
+                        recorderName={familyTx.recorderName}
                       />
                     ) : (
                       <DayDrawer open={false} iso={null} expense={0} txs={[]} txLabel={txLabel} onAdd={() => {}} onEditTx={() => {}} />
@@ -403,7 +410,9 @@ const DayDrawer: React.FC<{
   txLabel: (tx: Transaction) => { label: string; color: string };
   onAdd: () => void;
   onEditTx: (tx: Transaction) => void;
-}> = ({ open, iso, expense, txs, txLabel, onAdd, onEditTx }) => {
+  /** Family mode: who recorded each row */
+  recorderName?: (tx: Transaction) => string | null;
+}> = ({ open, iso, expense, txs, txLabel, onAdd, onEditTx, recorderName }) => {
   // Keep the last day's content while the drawer folds shut
   const lastRef = useRef<{ iso: string; expense: number; txs: Transaction[] } | null>(null);
   if (iso) lastRef.current = { iso, expense, txs };
@@ -433,12 +442,16 @@ const DayDrawer: React.FC<{
               <div className="ak-rows">
                 {shown.txs.map((tx) => {
                   const { label, color } = txLabel(tx);
+                  const by = recorderName?.(tx);
                   return (
                     <button key={tx.id} type="button" className="ak-r" onClick={() => onEditTx(tx)}>
                       <Dot color={color} />
                       <span className="ak-t">
                         <b>{tx.note || label}</b>
-                        <span>{label}</span>
+                        <span>
+                          {label}
+                          {by && <span className="fm-by">, oleh {by}</span>}
+                        </span>
                       </span>
                       <span
                         className={`ak-n ${tx.type === 'income' ? 'ak-ok' : ''}`}

@@ -19,6 +19,8 @@ import { EmptyState } from '../components/common/EmptyState';
 import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { AppIcon } from '../components/icons/Icons';
 import { Ruas } from '../components/reka-ui/RekaUi';
+import { MemberFilter } from '../components/family/MemberFilter';
+import { FamilyOverview } from '../components/family/FamilyOverview';
 import './ringkasan.css';
 
 interface RingkasanScreenProps {
@@ -342,6 +344,8 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
 
   return (
     <div className="rk">
+      <MemberFilter />
+      <FamilyOverview />
       <HeroBalanceCard
         summary={selectedSummary}
         onQuickAddSalary={() => onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })}

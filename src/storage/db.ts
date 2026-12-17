@@ -1,4 +1,5 @@
 import type { AppSettings, DatabaseState } from '../types/finance';
+import type { FamilyStore, WorkspaceMode } from '../types/family';
 import { createEmptyDatabaseState } from '../data/defaults';
 import { BUILTIN_INDONESIA_HOLIDAYS } from '../data/holidays';
 import {
@@ -192,6 +193,115 @@ export async function saveDatabaseState(state: DatabaseState): Promise<void> {
     } catch {
       // Ignore quota errors
     }
+  }
+}
+
+const FAMILY_KEY = 'family_v1';
+const FAMILY_LS_KEY = 'reka_family_v1';
+const MODE_LS_KEY = 'reka_workspace_mode';
+
+async function idbGet<T>(key: string): Promise<T | null> {
+  const db = await openDatabase();
+  try {
+    return await new Promise<T | null>((resolve, reject) => {
+      const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error ?? new Error('Gagal membaca database lokal.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbPut(key: string, value: unknown): Promise<void> {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      if (value === null) tx.objectStore(STORE_NAME).delete(key);
+      else tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Gagal menyimpan ke IndexedDB.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Transaksi penyimpanan dibatalkan.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function hydrateFamilyStore(raw: Partial<FamilyStore> | null): FamilyStore | null {
+  if (!raw || typeof raw !== 'object' || !raw.link || !raw.link.familyKey) return null;
+  return {
+    link: raw.link,
+    members: Array.isArray(raw.members) ? raw.members : [],
+    transactions: Array.isArray(raw.transactions) ? raw.transactions : [],
+    categories: Array.isArray(raw.categories) ? raw.categories : [],
+    savingsGoals: Array.isArray(raw.savingsGoals) ? raw.savingsGoals : [],
+    recurringBills: Array.isArray(raw.recurringBills) ? raw.recurringBills : [],
+    shared: raw.shared ?? {
+      familyName: raw.link.familyName,
+      savingsTargetPercent: 20,
+      savingsTargetBase: 'all_income',
+      updatedAt: '',
+    },
+    defaultExpenseCategoryId: raw.defaultExpenseCategoryId ?? '',
+    periodClosePendingTriggerId: raw.periodClosePendingTriggerId ?? null,
+    dirtySince: raw.dirtySince ?? null,
+    lastSyncedAt: raw.lastSyncedAt ?? null,
+  };
+}
+
+/** The family book on this device, or null when this device is not in a family */
+export async function loadFamilyStore(): Promise<FamilyStore | null> {
+  try {
+    const loaded = await idbGet<FamilyStore>(FAMILY_KEY);
+    if (loaded) return hydrateFamilyStore(loaded);
+  } catch {
+    // Fall through to localStorage
+  }
+  try {
+    const ls = localStorage.getItem(FAMILY_LS_KEY);
+    return ls ? hydrateFamilyStore(JSON.parse(ls) as Partial<FamilyStore>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves the family book; null removes it (leaving the family) */
+export async function saveFamilyStore(store: FamilyStore | null): Promise<void> {
+  // A copy left in the fallback would bring a family back after leaving
+  if (store === null) {
+    try {
+      localStorage.removeItem(FAMILY_LS_KEY);
+    } catch {
+      // Ignore restricted storage environments
+    }
+  }
+  try {
+    await idbPut(FAMILY_KEY, store);
+  } catch {
+    try {
+      if (store) localStorage.setItem(FAMILY_LS_KEY, JSON.stringify(store));
+      else localStorage.removeItem(FAMILY_LS_KEY);
+    } catch {
+      // Ignore quota errors
+    }
+  }
+}
+
+export function readWorkspaceMode(): WorkspaceMode {
+  try {
+    return localStorage.getItem(MODE_LS_KEY) === 'family' ? 'family' : 'personal';
+  } catch {
+    return 'personal';
+  }
+}
+
+export function writeWorkspaceMode(mode: WorkspaceMode): void {
+  try {
+    localStorage.setItem(MODE_LS_KEY, mode);
+  } catch {
+    // Ignore restricted storage environments
   }
 }
 

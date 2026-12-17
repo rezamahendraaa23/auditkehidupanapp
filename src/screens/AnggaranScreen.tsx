@@ -19,6 +19,7 @@ import { BrandBillBadge } from '../components/icons/BrandBillBadge';
 import { useTabSlideClass } from '../components/common/useTabSlide';
 import { GrainRow, Ruas } from '../components/reka-ui/RekaUi';
 import { Dot, TextTabs, ThinAmount, statusClass } from './anggaranKalenderUi';
+import { MemberFilter } from '../components/family/MemberFilter';
 
 export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan';
 
@@ -52,7 +53,11 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
     activeBills,
     goalsProgress,
     toggleBillPaid,
+    workspaceMode,
+    canEditBudget,
   } = useAppStore();
+  // Anggota in family mode record money but leave categories, bills and goals to the pengelola
+  const readOnly = workspaceMode === 'family' && !canEditBudget;
 
   const [subTab, setSubTab] = useState<BudgetSubTab>(initialSubTab);
   const subTabSlideClass = useTabSlideClass(subTab, SUB_TAB_ORDER);
@@ -137,18 +142,20 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
         textColor: '#FFFFFF',
         icon: item.category.icon,
         iconImageUrl: item.category.customIconDataUrl,
-        secondaryActionLabel: 'Atur',
-        onSecondaryAction: () => {
-          setEditingCat(item.category);
-          setCatModalOpen(true);
-        },
+        secondaryActionLabel: readOnly ? undefined : 'Atur',
+        onSecondaryAction: readOnly
+          ? undefined
+          : () => {
+              setEditingCat(item.category);
+              setCatModalOpen(true);
+            },
         actionLabel: '+ Catat',
         onAction: () =>
           onOpenQuickAdd({ type: 'expense', categoryId: item.category.id }),
         onCardClick: () => setDetailCatId(item.category.id),
       };
     });
-  }, [selectedSummary, state.settings.defaultExpenseCategoryId, onOpenQuickAdd]);
+  }, [selectedSummary, state.settings.defaultExpenseCategoryId, onOpenQuickAdd, readOnly]);
 
   if (!selectedSummary) return null;
 
@@ -184,6 +191,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
   return (
     <div className="px-5 pb-32">
+      <MemberFilter />
       <TextTabs
         label="Submenu anggaran"
         active={subTab}
@@ -197,6 +205,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
           { id: 'tabungan', label: 'Tabungan' },
         ]}
       />
+      {readOnly && <p className="fm-quiet">Anggaran keluarga diatur oleh pengelola.</p>}
 
       {subTab === 'kategori' && (
         <div className={subTabSlideClass}>
@@ -228,9 +237,11 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                   Kartu
                 </button>
               </div>
-              <button type="button" className="ak-textbtn" onClick={openNewCategory}>
-                + Pos baru
-              </button>
+              {!readOnly && (
+                <button type="button" className="ak-textbtn" onClick={openNewCategory}>
+                  + Pos baru
+                </button>
+              )}
             </div>
           </div>
 
@@ -326,18 +337,24 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
           <div className="ak-sec">
             <h2>Jadwal</h2>
-            <button type="button" className="ak-textbtn" onClick={openNewBill}>
-              + Tagihan
-            </button>
+            {!readOnly && (
+              <button type="button" className="ak-textbtn" onClick={openNewBill}>
+                + Tagihan
+              </button>
+            )}
           </div>
 
           {activeBills.length === 0 ? (
             <EmptyState
               icon="bill"
               title="Belum ada tagihan rutin"
-              description="Tambahkan kewajiban tetap seperti listrik, internet, BPJS, atau kos, lalu tandai lunas dengan satu ketukan."
-              actionLabel="Tambah tagihan rutin"
-              onAction={openNewBill}
+              description={
+                readOnly
+                  ? 'Pengelola keluarga belum menambahkan tagihan rutin.'
+                  : 'Tambahkan kewajiban tetap seperti listrik, internet, BPJS, atau kos, lalu tandai lunas dengan satu ketukan.'
+              }
+              actionLabel={readOnly ? undefined : 'Tambah tagihan rutin'}
+              onAction={readOnly ? undefined : openNewBill}
             />
           ) : (
             <div className="ak-rows">
@@ -390,10 +407,14 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                         </span>
                       </span>
                     }
-                    onEdit={() => {
-                      setEditingBill(item.bill);
-                      setBillModalOpen(true);
-                    }}
+                    onEdit={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            setEditingBill(item.bill);
+                            setBillModalOpen(true);
+                          }
+                    }
                     actionLabel={item.isPaid ? 'Lunas' : 'Bayar'}
                     actionAriaLabel={
                       item.isPaid
@@ -434,18 +455,24 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
           <div className="ak-sec">
             <h2>Tujuan</h2>
-            <button type="button" className="ak-textbtn" onClick={openNewGoal}>
-              + Tujuan
-            </button>
+            {!readOnly && (
+              <button type="button" className="ak-textbtn" onClick={openNewGoal}>
+                + Tujuan
+              </button>
+            )}
           </div>
 
           {goalsProgress.length === 0 ? (
             <EmptyState
               icon="target"
               title="Belum ada target tabungan"
-              description="Buat kantong tujuan seperti Dana Darurat atau Liburan untuk memantau progres tabunganmu dari periode ke periode."
-              actionLabel="Buat target tabungan"
-              onAction={openNewGoal}
+              description={
+                readOnly
+                  ? 'Pengelola keluarga belum membuat tujuan tabungan. Kamu tetap bisa setor ke tabungan umum.'
+                  : 'Buat kantong tujuan seperti Dana Darurat atau Liburan untuk memantau progres tabunganmu dari periode ke periode.'
+              }
+              actionLabel={readOnly ? undefined : 'Buat target tabungan'}
+              onAction={readOnly ? undefined : openNewGoal}
               secondaryLabel="Setor tabungan umum"
               onSecondary={() => onOpenQuickAdd({ type: 'saving' })}
             />
@@ -501,10 +528,14 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                         </span>
                       </>
                     }
-                    onEdit={() => {
-                      setEditingGoal(gp.goal);
-                      setGoalModalOpen(true);
-                    }}
+                    onEdit={
+                      readOnly
+                        ? undefined
+                        : () => {
+                            setEditingGoal(gp.goal);
+                            setGoalModalOpen(true);
+                          }
+                    }
                     actionLabel="Setor"
                     actionAriaLabel={`Setor ke ${gp.goal.name}`}
                     onActionClick={() =>
@@ -542,12 +573,16 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
           selectedSummary.categories.find((c) => c.category.id === detailCatId) ?? null
         }
         onClose={() => setDetailCatId(null)}
-        onEditCategory={() => {
-          const cat = state.categories.find((c) => c.id === detailCatId) ?? null;
-          setDetailCatId(null);
-          setEditingCat(cat);
-          setCatModalOpen(true);
-        }}
+        onEditCategory={
+          readOnly
+            ? undefined
+            : () => {
+                const cat = state.categories.find((c) => c.id === detailCatId) ?? null;
+                setDetailCatId(null);
+                setEditingCat(cat);
+                setCatModalOpen(true);
+              }
+        }
         onAddExpense={() => {
           const catId = detailCatId;
           setDetailCatId(null);

@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
 import './chrome.css';
+import '../family/family.css';
 
 export type NavTab = 'ringkasan' | 'anggaran' | 'kalender' | 'riwayat' | 'pengaturan';
 
@@ -10,7 +11,66 @@ interface AppHeaderProps {
   activeTab: NavTab;
   showPeriodSelector?: boolean;
   onOpenSettings: () => void;
+  /** Opens the family sheet (intro when there is no family yet) */
+  onOpenFamily: () => void;
 }
+
+/**
+ * Pribadi | Keluarga, one line above the title. In family mode the second word is the
+ * family's name, so the books on screen are obvious at a glance. Tapping it again opens
+ * the family sheet; tapping it with no family opens the sheet's intro.
+ */
+const ModeSwitch: React.FC<{ onOpenFamily: () => void }> = ({ onOpenFamily }) => {
+  const { workspaceMode, switchWorkspace, familyLink, familySyncing, familySyncError } = useAppStore();
+  const inFamily = workspaceMode === 'family' && Boolean(familyLink);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
+  const familyLabel = familyLink?.familyName || 'Keluarga';
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = rootRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      const bar = barRef.current;
+      if (!bar || !on) return;
+      bar.style.transform = `translate3d(${on.offsetLeft}px, 0, 0) scaleX(${Math.min(18, on.offsetWidth)})`;
+      bar.style.opacity = '1';
+    };
+    place();
+    void document.fonts?.ready.then(place);
+  }, [inFamily, familyLabel]);
+
+  const dot = familySyncError ? 'var(--over)' : familySyncing ? 'var(--warn)' : null;
+
+  return (
+    <div ref={rootRef} className="rk-mode" role="tablist" aria-label="Buku yang dilihat">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={!inFamily}
+        onClick={() => {
+          if (inFamily) switchWorkspace('personal');
+        }}
+      >
+        Pribadi
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={inFamily}
+        aria-label={inFamily ? `${familyLabel}, buka pengaturan keluarga` : 'Keluarga'}
+        onClick={() => {
+          if (!familyLink || inFamily) onOpenFamily();
+          else switchWorkspace('family');
+        }}
+      >
+        <span className="rk-mode-name">{familyLabel}</span>
+        {inFamily && dot && <span aria-hidden="true" className="rk-mode-dot" style={{ backgroundColor: dot }} />}
+        {inFamily && <AppIcon name="chevron-down" size={12} />}
+      </button>
+      <span ref={barRef} className="rk-mode-bar" aria-hidden="true" />
+    </div>
+  );
+};
 
 const greetWord = () => {
   const h = new Date().getHours();
@@ -60,6 +120,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   activeTab,
   showPeriodSelector = true,
   onOpenSettings,
+  onOpenFamily,
 }) => {
   const {
     state,
@@ -108,6 +169,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <header className="rk-head">
+      {activeTab !== 'pengaturan' && <ModeSwitch onOpenFamily={onOpenFamily} />}
       <div className="rk-head-row">
         <h1>{title}</h1>
 

@@ -45,6 +45,44 @@ const SHEET_SCHEMAS = {
 };
 
 /**
+ * Family mode tabs. Kept out of SHEET_SCHEMAS so setupAuditKehidupan does not add them to
+ * every sheet: they are created on the first family action. One family per Apps Script.
+ */
+const FAMILY_SHEET_SCHEMAS = {
+  Kel_Transactions: SHEET_SCHEMAS.Transactions.concat(['memberId']),
+  Kel_Categories: SHEET_SCHEMAS.Categories,
+  Kel_SavingsGoals: SHEET_SCHEMAS.SavingsGoals,
+  Kel_RecurringBills: SHEET_SCHEMAS.RecurringBills,
+  Kel_Members: [
+    'id', 'name', 'role', 'payday', 'paydayHolidayPolicy', 'color',
+    'joinedAt', 'updatedAt', 'deletedAt',
+  ],
+  Kel_Settings: ['key', 'value'],
+  Kel_Meta: ['key', 'value'],
+};
+
+/** Actions authenticated by FAMILY_KEY (or SYNC_KEY inside the handler), routed before the SYNC_KEY gate. */
+const FAMILY_ACTIONS = {
+  familyCreate: true,
+  familyJoin: true,
+  familyPush: true,
+  familyPull: true,
+  familyRotateKey: true,
+  familyInfo: true,
+  familyRecover: true,
+};
+
+/**
+ * Fixed category ids the app creates when a pay period is closed (src/engine/periodClose.ts).
+ * Any member may add them to the family book, but only when they are not there yet.
+ */
+const FAMILY_SYSTEM_CATEGORY_IDS = {
+  cat_tidak_tercatat: true,
+  inc_selisih_lebih: true,
+  inc_sisa_periode: true,
+};
+
+/**
  * Jalankan fungsi ini sekali dari editor Apps Script untuk membuat seluruh tab dan header Sheet.
  */
 function setupAuditKehidupan() {
@@ -84,6 +122,13 @@ function doPost(e) {
     }
 
     const body = JSON.parse(e.postData.contents);
+
+    // Family members only hold FAMILY_KEY, so these actions skip the SYNC_KEY gate below.
+    // Each handler checks its own key.
+    if (body && typeof body.action === 'string' && FAMILY_ACTIONS[body.action] === true) {
+      return jsonResponse_(handleFamilyAction_(body));
+    }
+
     if (!verifySyncKey_(body.syncKey)) {
       return jsonResponse_({
         ok: false,
@@ -131,6 +176,7 @@ function getSetupStatus() {
   return {
     initialized: hasSyncKey,
     hasHolidayKey: hasHolidayKey,
+    hasFamily: Boolean(props.getProperty('FAMILY_ID')),
     webAppUrl: webAppUrl,
   };
 }
@@ -381,93 +427,101 @@ function handlePull_() {
   };
 }
 
+function transactionFromSheetRow_(r) {
+  return {
+    id: String(r.id || ''),
+    type: String(r.type || 'expense'),
+    amount: Number(r.amount || 0),
+    date: formatDateValue_(r.date),
+    categoryId: String(r.categoryId || ''),
+    goalId: r.goalId ? String(r.goalId) : null,
+    billId: r.billId ? String(r.billId) : null,
+    billPeriodId: r.billPeriodId ? String(r.billPeriodId) : null,
+    note: String(r.note || ''),
+    createdAt: String(r.createdAt || ''),
+    updatedAt: String(r.updatedAt || ''),
+    deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+    // Salary whose "Tutup periode" made this record
+    periodCloseOf: r.periodCloseOf ? String(r.periodCloseOf) : null,
+  };
+}
+
+function categoryFromSheetRow_(r) {
+  return {
+    id: String(r.id || ''),
+    kind: String(r.kind || 'expense'),
+    name: String(r.name || ''),
+    icon: String(r.icon || 'other'),
+    color: String(r.color || '#2B2E38'),
+    budgetType: String(r.budgetType || 'unlimited'),
+    budgetValue: Number(r.budgetValue || 0),
+    percentageBase: String(r.percentageBase || 'all_income'),
+    showDailyAllowance: toBool_(r.showDailyAllowance),
+    isSalaryTrigger: toBool_(r.isSalaryTrigger),
+    sortOrder: Number(r.sortOrder || 0),
+    createdAt: String(r.createdAt || ''),
+    updatedAt: String(r.updatedAt || ''),
+    deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+    keywords: parseKeywordsField_(r.keywords),
+    customIconDataUrl: r.customIconDataUrl ? String(r.customIconDataUrl) : undefined,
+    // Sisa periode lalu / Selisih lebih: spendable, but not income
+    excludeFromIncomeBase: toBool_(r.excludeFromIncomeBase) || undefined,
+  };
+}
+
+function savingsGoalFromSheetRow_(r) {
+  return {
+    id: String(r.id || ''),
+    name: String(r.name || ''),
+    targetAmount: Number(r.targetAmount || 0),
+    initialSaved: Number(r.initialSaved || 0),
+    targetDate: r.targetDate ? formatDateValue_(r.targetDate) : null,
+    color: String(r.color || '#157A4C'),
+    icon: String(r.icon || 'target'),
+    createdAt: String(r.createdAt || ''),
+    updatedAt: String(r.updatedAt || ''),
+    deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+  };
+}
+
+function recurringBillFromSheetRow_(r) {
+  return {
+    id: String(r.id || ''),
+    name: String(r.name || ''),
+    amount: Number(r.amount || 0),
+    dueDay: Number(r.dueDay || 1),
+    categoryId: String(r.categoryId || 'cat_tagihan'),
+    color: String(r.color || '#1958B8'),
+    icon: String(r.icon || 'bill'),
+    active: toBool_(r.active),
+    createdAt: String(r.createdAt || ''),
+    updatedAt: String(r.updatedAt || ''),
+    deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+    brandKey: r.brandKey ? String(r.brandKey) : undefined,
+    customLogoDataUrl: r.customLogoDataUrl ? String(r.customLogoDataUrl) : undefined,
+  };
+}
+
 function readFullPayloadFromSheets_(ss) {
   const txRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'Transactions', SHEET_SCHEMAS.Transactions),
     SHEET_SCHEMAS.Transactions
-  ).map(function (r) {
-    return {
-      id: String(r.id || ''),
-      type: String(r.type || 'expense'),
-      amount: Number(r.amount || 0),
-      date: formatDateValue_(r.date),
-      categoryId: String(r.categoryId || ''),
-      goalId: r.goalId ? String(r.goalId) : null,
-      billId: r.billId ? String(r.billId) : null,
-      billPeriodId: r.billPeriodId ? String(r.billPeriodId) : null,
-      note: String(r.note || ''),
-      createdAt: String(r.createdAt || ''),
-      updatedAt: String(r.updatedAt || ''),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-      // Salary whose "Tutup periode" made this record
-      periodCloseOf: r.periodCloseOf ? String(r.periodCloseOf) : null,
-    };
-  });
+  ).map(transactionFromSheetRow_);
 
   const catRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'Categories', SHEET_SCHEMAS.Categories),
     SHEET_SCHEMAS.Categories
-  ).map(function (r) {
-    return {
-      id: String(r.id || ''),
-      kind: String(r.kind || 'expense'),
-      name: String(r.name || ''),
-      icon: String(r.icon || 'other'),
-      color: String(r.color || '#2B2E38'),
-      budgetType: String(r.budgetType || 'unlimited'),
-      budgetValue: Number(r.budgetValue || 0),
-      percentageBase: String(r.percentageBase || 'all_income'),
-      showDailyAllowance: toBool_(r.showDailyAllowance),
-      isSalaryTrigger: toBool_(r.isSalaryTrigger),
-      sortOrder: Number(r.sortOrder || 0),
-      createdAt: String(r.createdAt || ''),
-      updatedAt: String(r.updatedAt || ''),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-      keywords: parseKeywordsField_(r.keywords),
-      customIconDataUrl: r.customIconDataUrl ? String(r.customIconDataUrl) : undefined,
-      // Sisa periode lalu / Selisih lebih: spendable, but not income
-      excludeFromIncomeBase: toBool_(r.excludeFromIncomeBase) || undefined,
-    };
-  });
+  ).map(categoryFromSheetRow_);
 
   const goalRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'SavingsGoals', SHEET_SCHEMAS.SavingsGoals),
     SHEET_SCHEMAS.SavingsGoals
-  ).map(function (r) {
-    return {
-      id: String(r.id || ''),
-      name: String(r.name || ''),
-      targetAmount: Number(r.targetAmount || 0),
-      initialSaved: Number(r.initialSaved || 0),
-      targetDate: r.targetDate ? formatDateValue_(r.targetDate) : null,
-      color: String(r.color || '#157A4C'),
-      icon: String(r.icon || 'target'),
-      createdAt: String(r.createdAt || ''),
-      updatedAt: String(r.updatedAt || ''),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-    };
-  });
+  ).map(savingsGoalFromSheetRow_);
 
   const billRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'RecurringBills', SHEET_SCHEMAS.RecurringBills),
     SHEET_SCHEMAS.RecurringBills
-  ).map(function (r) {
-    return {
-      id: String(r.id || ''),
-      name: String(r.name || ''),
-      amount: Number(r.amount || 0),
-      dueDay: Number(r.dueDay || 1),
-      categoryId: String(r.categoryId || 'cat_tagihan'),
-      color: String(r.color || '#1958B8'),
-      icon: String(r.icon || 'bill'),
-      active: toBool_(r.active),
-      createdAt: String(r.createdAt || ''),
-      updatedAt: String(r.updatedAt || ''),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-      brandKey: r.brandKey ? String(r.brandKey) : undefined,
-      customLogoDataUrl: r.customLogoDataUrl ? String(r.customLogoDataUrl) : undefined,
-    };
-  });
+  ).map(recurringBillFromSheetRow_);
 
   const holidayRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'Holidays', SHEET_SCHEMAS.Holidays),
@@ -707,7 +761,16 @@ function generateSyncKey_() {
 }
 
 function verifySyncKey_(incoming) {
-  const stored = PropertiesService.getScriptProperties().getProperty('SYNC_KEY');
+  return keysMatch_(PropertiesService.getScriptProperties().getProperty('SYNC_KEY'), incoming);
+}
+
+/** FAMILY_KEY follows the SYNC_KEY rules: case, spaces and dashes do not count. */
+function verifyFamilyKey_(incoming) {
+  return keysMatch_(PropertiesService.getScriptProperties().getProperty('FAMILY_KEY'), incoming);
+}
+
+/** Constant-time comparison of a stored key with a key from a request, both normalised. */
+function keysMatch_(stored, incoming) {
   if (!stored || typeof incoming !== 'string') return false;
   const expected = normalizeSyncKey_(stored);
   const given = normalizeSyncKey_(incoming);
@@ -745,6 +808,643 @@ function parseKeywordsField_(val) {
       })
       .filter(Boolean);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Family mode (Mode Keluarga)
+// The pengelola owns this Apps Script and its SYNC_KEY. Members only get FAMILY_KEY through
+// an invite. Admin rights always come from SYNC_KEY, never from the role column.
+// FAMILY_KEY is shared by every member, so memberId in a request is self-declared: the
+// checks below stop accidental cross-writes and removed members, not a malicious member.
+// ---------------------------------------------------------------------------
+
+const FAMILY_MSG_NO_FAMILY = 'Belum ada keluarga di Google Sheet ini. Minta pengelola membuatnya dulu ya.';
+const FAMILY_MSG_BAD_KEY =
+  'Kunci keluarga tidak cocok. Mungkin pengelola sudah menggantinya, minta undangan baru ya.';
+const FAMILY_MSG_OTHER_FAMILY = 'Keluarga ini sudah dibuat ulang oleh pengelola. Minta undangan baru ya.';
+const FAMILY_MSG_REMOVED = 'Kamu sudah dikeluarkan dari keluarga ini.';
+const FAMILY_MSG_NOT_ADMIN = 'Hanya pengelola yang bisa melakukan ini. Cek lagi Kunci Sinkronisasi di aplikasi ya.';
+const PAYDAY_POLICIES = ['previous_workday', 'next_workday', 'exact'];
+
+function handleFamilyAction_(body) {
+  switch (body.action) {
+    case 'familyCreate':
+      return familyCreate_(body);
+    case 'familyJoin':
+      return familyJoin_(body);
+    case 'familyPush':
+      return familyPush_(body);
+    case 'familyPull':
+      return familyPull_(body);
+    case 'familyRotateKey':
+      return familyRotateKey_(body);
+    case 'familyInfo':
+      return familyInfo_(body);
+    case 'familyRecover':
+      return familyRecover_(body);
+    default:
+      return { ok: false, message: 'Aksi tidak dikenal.' };
+  }
+}
+
+function familySheet_(ss, name) {
+  return ensureSheetWithHeader_(ss, name, FAMILY_SHEET_SCHEMAS[name]);
+}
+
+/** Returns an error result when the key or family id does not fit, or null when access is fine. */
+function familyAccessProblem_(familyKey, familyId) {
+  return familyKeyCheck_(familyKey, familyId, false).problem;
+}
+
+/**
+ * Checks key and family id. With allowPrevKey, the key from before the last rotation
+ * (FAMILY_KEY_PREV) also passes and usedPrevKey is true: the caller must then make sure the
+ * sender is an existing, non-removed member, and hand the current key back.
+ * Returns { problem: errorResult | null, usedPrevKey: boolean }.
+ */
+function familyKeyCheck_(familyKey, familyId, allowPrevKey) {
+  const props = PropertiesService.getScriptProperties();
+  const storedId = props.getProperty('FAMILY_ID');
+  if (!storedId || !props.getProperty('FAMILY_KEY')) {
+    return { problem: { ok: false, message: FAMILY_MSG_NO_FAMILY }, usedPrevKey: false };
+  }
+  let usedPrevKey = false;
+  if (!verifyFamilyKey_(familyKey)) {
+    if (!allowPrevKey || !keysMatch_(props.getProperty('FAMILY_KEY_PREV'), familyKey)) {
+      return { problem: { ok: false, message: FAMILY_MSG_BAD_KEY }, usedPrevKey: false };
+    }
+    usedPrevKey = true;
+  }
+  if (familyId !== undefined && familyId !== null && familyId !== '' && String(familyId) !== storedId) {
+    return { problem: { ok: false, message: FAMILY_MSG_OTHER_FAMILY }, usedPrevKey: false };
+  }
+  return { problem: null, usedPrevKey: usedPrevKey };
+}
+
+/** Current FAMILY_KEY in the display format, handed to devices that still use the previous key. */
+function currentFamilyKeyFormatted_() {
+  return formatSyncKey_(PropertiesService.getScriptProperties().getProperty('FAMILY_KEY'));
+}
+
+/**
+ * Who may use the previous key: an existing member that has not been removed.
+ * Returns an error result, or null when the member is fine.
+ */
+function familyPrevKeyMemberProblem_(member) {
+  if (!member) return { ok: false, message: FAMILY_MSG_BAD_KEY };
+  if (member.deletedAt) return { ok: false, message: FAMILY_MSG_REMOVED };
+  return null;
+}
+
+/** Sheets may turn ISO text into Date objects; give the ISO text back either way. */
+function isoValue_(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return v.toISOString();
+  return String(v);
+}
+
+function optionalIso_(v) {
+  const s = isoValue_(v);
+  return s ? s : null;
+}
+
+function nonEmptyString_(v) {
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : '';
+}
+
+/** Validates a member from a request. Returns null when id or name is missing. */
+function cleanFamilyMember_(raw, nowIso) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = nonEmptyString_(raw.id);
+  const name = nonEmptyString_(raw.name);
+  if (!id || !name) return null;
+  const payday = Math.round(Number(raw.payday));
+  return {
+    id: id,
+    name: name.slice(0, 60),
+    role: raw.role === 'pengelola' ? 'pengelola' : 'anggota',
+    payday: payday >= 1 && payday <= 31 ? payday : 28,
+    paydayHolidayPolicy:
+      PAYDAY_POLICIES.indexOf(raw.paydayHolidayPolicy) >= 0 ? raw.paydayHolidayPolicy : 'previous_workday',
+    color: nonEmptyString_(raw.color) || '#1958B8',
+    joinedAt: nonEmptyString_(raw.joinedAt) || nowIso,
+    updatedAt: nonEmptyString_(raw.updatedAt) || nowIso,
+    deletedAt: nonEmptyString_(raw.deletedAt) || null,
+  };
+}
+
+function readFamilyMembers_(ss) {
+  return readObjectsFromSheet_(familySheet_(ss, 'Kel_Members'), FAMILY_SHEET_SCHEMAS.Kel_Members).map(
+    function (r) {
+      return {
+        id: String(r.id || ''),
+        name: String(r.name || ''),
+        role: r.role === 'pengelola' ? 'pengelola' : 'anggota',
+        payday: Number(r.payday || 28),
+        paydayHolidayPolicy: String(r.paydayHolidayPolicy || 'previous_workday'),
+        color: String(r.color || '#1958B8'),
+        joinedAt: isoValue_(r.joinedAt),
+        updatedAt: isoValue_(r.updatedAt),
+        deletedAt: optionalIso_(r.deletedAt),
+      };
+    }
+  );
+}
+
+function findFamilyMember_(members, id) {
+  for (let i = 0; i < members.length; i += 1) {
+    if (members[i].id === id) return members[i];
+  }
+  return null;
+}
+
+function readFamilyMeta_(ss) {
+  const raw = readKeyValueSheet_(familySheet_(ss, 'Kel_Meta'));
+  const out = {};
+  Object.keys(raw).forEach(function (k) {
+    out[k] = isoValue_(raw[k]);
+  });
+  return out;
+}
+
+function writeFamilyMeta_(ss, patch) {
+  writeKeyValueSheet_(familySheet_(ss, 'Kel_Meta'), Object.assign(readFamilyMeta_(ss), patch));
+}
+
+/** Key/value rows were written with JSON.stringify for non-strings; read them back the same way. */
+function parseKeyValueJson_(raw) {
+  const out = {};
+  Object.keys(raw).forEach(function (k) {
+    try {
+      out[k] = JSON.parse(raw[k]);
+    } catch (_e) {
+      out[k] = raw[k];
+    }
+  });
+  return out;
+}
+
+function clearFamilySheets_(ss) {
+  Object.keys(FAMILY_SHEET_SCHEMAS).forEach(function (name) {
+    replaceRawValues_(familySheet_(ss, name), FAMILY_SHEET_SCHEMAS[name], []);
+  });
+}
+
+function readFamilyPayload_(ss, members) {
+  const meta = readFamilyMeta_(ss);
+  const familyName = String(meta.familyName || '');
+
+  const transactions = readObjectsFromSheet_(
+    familySheet_(ss, 'Kel_Transactions'),
+    FAMILY_SHEET_SCHEMAS.Kel_Transactions
+  ).map(function (r) {
+    const tx = transactionFromSheetRow_(r);
+    tx.memberId = String(r.memberId || '');
+    return tx;
+  });
+
+  const categories = readObjectsFromSheet_(
+    familySheet_(ss, 'Kel_Categories'),
+    FAMILY_SHEET_SCHEMAS.Kel_Categories
+  ).map(categoryFromSheetRow_);
+
+  const savingsGoals = readObjectsFromSheet_(
+    familySheet_(ss, 'Kel_SavingsGoals'),
+    FAMILY_SHEET_SCHEMAS.Kel_SavingsGoals
+  ).map(savingsGoalFromSheetRow_);
+
+  const recurringBills = readObjectsFromSheet_(
+    familySheet_(ss, 'Kel_RecurringBills'),
+    FAMILY_SHEET_SCHEMAS.Kel_RecurringBills
+  ).map(recurringBillFromSheetRow_);
+
+  const rawSettings = parseKeyValueJson_(readKeyValueSheet_(familySheet_(ss, 'Kel_Settings')));
+  const settings =
+    Object.keys(rawSettings).length > 0
+      ? {
+          familyName: familyName || String(rawSettings.familyName || ''),
+          savingsTargetPercent: Number(rawSettings.savingsTargetPercent || 0),
+          savingsTargetBase: rawSettings.savingsTargetBase === 'salary_only' ? 'salary_only' : 'all_income',
+          updatedAt: isoValue_(rawSettings.updatedAt),
+        }
+      : undefined;
+
+  return {
+    schemaVersion: 1,
+    familyId: String(meta.familyId || PropertiesService.getScriptProperties().getProperty('FAMILY_ID') || ''),
+    familyName: familyName,
+    exportedAt: new Date().toISOString(),
+    memberId: '',
+    transactions: transactions,
+    members: members || readFamilyMembers_(ss),
+    categories: categories,
+    savingsGoals: savingsGoals,
+    recurringBills: recurringBills,
+    settings: settings,
+  };
+}
+
+/** familyCreate {syncKey, familyName, member, categories, settings, replace?} */
+function familyCreate_(body) {
+  if (!verifySyncKey_(body.syncKey)) {
+    return { ok: false, message: FAMILY_MSG_NOT_ADMIN };
+  }
+  const familyName = nonEmptyString_(body.familyName).slice(0, 60);
+  if (!familyName) {
+    return { ok: false, message: 'Nama keluarga belum diisi.' };
+  }
+  const nowIso = new Date().toISOString();
+  const member = cleanFamilyMember_(body.member, nowIso);
+  if (!member) {
+    return { ok: false, message: 'Data pengelola belum lengkap, nama wajib diisi.' };
+  }
+  member.role = 'pengelola';
+  member.deletedAt = null;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty('FAMILY_ID') && body.replace !== true) {
+      return {
+        ok: false,
+        exists: true,
+        message:
+          'Google Sheet ini sudah punya keluarga. Kalau mau mulai dari awal, pilih buat ulang. Data keluarga lama akan dihapus dan undangan lama tidak berlaku lagi.',
+      };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    clearFamilySheets_(ss);
+
+    const familyId = 'fam_' + Utilities.getUuid();
+    const familyKey = generateSyncKey_();
+
+    upsertByKey_(
+      familySheet_(ss, 'Kel_Members'),
+      FAMILY_SHEET_SCHEMAS.Kel_Members,
+      [member],
+      'id',
+      'updatedAt'
+    );
+    upsertByKey_(
+      familySheet_(ss, 'Kel_Categories'),
+      FAMILY_SHEET_SCHEMAS.Kel_Categories,
+      Array.isArray(body.categories) ? body.categories : [],
+      'id',
+      'updatedAt'
+    );
+
+    const settings = Object.assign(
+      {},
+      body.settings && typeof body.settings === 'object' ? body.settings : {},
+      { familyName: familyName }
+    );
+    if (!settings.updatedAt) settings.updatedAt = nowIso;
+    writeKeyValueSheet_(familySheet_(ss, 'Kel_Settings'), settings);
+    writeKeyValueSheet_(familySheet_(ss, 'Kel_Meta'), {
+      familyId: familyId,
+      familyName: familyName,
+      createdAt: nowIso,
+      lastSyncedAt: nowIso,
+    });
+
+    // Keys are set last so a failed write never leaves a family pointing at half-written tabs
+    props.setProperty('FAMILY_ID', familyId);
+    props.setProperty('FAMILY_KEY', familyKey);
+    // The old family's previous key must not open the new family
+    props.deleteProperty('FAMILY_KEY_PREV');
+
+    return {
+      ok: true,
+      message: 'Keluarga "' + familyName + '" sudah jadi. Sekarang kirim undangan ke anggota keluarga ya.',
+      familyId: familyId,
+      familyKey: formatSyncKey_(familyKey),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyJoin {familyKey, familyId, member} */
+function familyJoin_(body) {
+  if (!nonEmptyString_(body.familyId)) {
+    return { ok: false, message: 'Kode undangan tidak lengkap. Minta pengelola kirim ulang ya.' };
+  }
+  const problem = familyAccessProblem_(body.familyKey, body.familyId);
+  if (problem) return problem;
+
+  const nowIso = new Date().toISOString();
+  const member = cleanFamilyMember_(body.member, nowIso);
+  if (!member) {
+    return { ok: false, message: 'Nama kamu belum diisi.' };
+  }
+  member.role = 'anggota';
+  member.deletedAt = null;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let members = readFamilyMembers_(ss);
+    const existing = findFamilyMember_(members, member.id);
+    if (existing && existing.deletedAt) {
+      return { ok: false, message: FAMILY_MSG_REMOVED };
+    }
+    // A repeated join (retry, or a new key after rotation) keeps the stored row as it is,
+    // so it cannot rename or demote someone who is already in.
+    if (!existing) {
+      upsertByKey_(
+        familySheet_(ss, 'Kel_Members'),
+        FAMILY_SHEET_SCHEMAS.Kel_Members,
+        [member],
+        'id',
+        'updatedAt'
+      );
+      members = readFamilyMembers_(ss);
+    }
+    const payload = readFamilyPayload_(ss, members);
+    return {
+      ok: true,
+      message: 'Selamat datang di keluarga "' + payload.familyName + '"!',
+      payload: payload,
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyPush {familyKey, payload, syncKey?} */
+function familyPush_(body) {
+  const payload = body.payload;
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, message: 'Data keluarga yang dikirim tidak valid.' };
+  }
+  const access = familyKeyCheck_(body.familyKey, payload.familyId, true);
+  if (access.problem) return access.problem;
+
+  const sentAdminKey = nonEmptyString_(body.syncKey) !== '';
+  const isAdmin = sentAdminKey && verifySyncKey_(body.syncKey);
+  const senderId = nonEmptyString_(payload.memberId);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const nowIso = new Date().toISOString();
+    let sender = senderId ? findFamilyMember_(readFamilyMembers_(ss), senderId) : null;
+    if (access.usedPrevKey) {
+      const prevProblem = familyPrevKeyMemberProblem_(sender);
+      if (prevProblem) return prevProblem;
+    }
+    // The pengelola (proven by SYNC_KEY) recovering a family that lost its row: their own
+    // member row arrives in this push, so let it in instead of refusing
+    if (!sender && isAdmin && senderId) {
+      sender = { id: senderId, role: 'pengelola', deletedAt: null };
+    }
+    if (!sender || sender.deletedAt) {
+      return { ok: false, message: FAMILY_MSG_REMOVED };
+    }
+
+    // Transactions: a member only writes their own records, and never takes over another
+    // member's record by reusing its id.
+    const txCols = FAMILY_SHEET_SCHEMAS.Kel_Transactions;
+    const txSheet = familySheet_(ss, 'Kel_Transactions');
+    const incomingTx = Array.isArray(payload.transactions) ? payload.transactions : [];
+    let skipped = 0;
+    let acceptedTx = incomingTx;
+    if (!isAdmin) {
+      const ownerById = {};
+      readObjectsFromSheet_(txSheet, txCols).forEach(function (r) {
+        ownerById[String(r.id)] = String(r.memberId || '');
+      });
+      acceptedTx = incomingTx.filter(function (tx) {
+        const own =
+          tx &&
+          typeof tx === 'object' &&
+          tx.memberId === senderId &&
+          (!Object.prototype.hasOwnProperty.call(ownerById, String(tx.id)) ||
+            ownerById[String(tx.id)] === senderId);
+        if (!own) skipped += 1;
+        return own;
+      });
+    }
+    const txCount = upsertByKey_(txSheet, txCols, acceptedTx, 'id', 'updatedAt');
+
+    // Members: an anggota only updates their own row and keeps its role and deletedAt.
+    // The pengelola may update any row; setting deletedAt is how a member is removed.
+    const memberRows = [];
+    (Array.isArray(payload.members) ? payload.members : []).forEach(function (raw) {
+      const m = cleanFamilyMember_(raw, nowIso);
+      if (!m) return;
+      if (!isAdmin) {
+        if (m.id !== senderId) return;
+        m.role = sender.role;
+        m.deletedAt = sender.deletedAt;
+      }
+      memberRows.push(m);
+    });
+    if (memberRows.length > 0) {
+      upsertByKey_(
+        familySheet_(ss, 'Kel_Members'),
+        FAMILY_SHEET_SCHEMAS.Kel_Members,
+        memberRows,
+        'id',
+        'updatedAt'
+      );
+    }
+
+    const metaPatch = { lastSyncedAt: nowIso };
+    if (isAdmin) {
+      if (Array.isArray(payload.categories)) {
+        upsertByKey_(
+          familySheet_(ss, 'Kel_Categories'),
+          FAMILY_SHEET_SCHEMAS.Kel_Categories,
+          payload.categories,
+          'id',
+          'updatedAt'
+        );
+      }
+      if (Array.isArray(payload.savingsGoals)) {
+        upsertByKey_(
+          familySheet_(ss, 'Kel_SavingsGoals'),
+          FAMILY_SHEET_SCHEMAS.Kel_SavingsGoals,
+          payload.savingsGoals,
+          'id',
+          'updatedAt'
+        );
+      }
+      if (Array.isArray(payload.recurringBills)) {
+        upsertByKey_(
+          familySheet_(ss, 'Kel_RecurringBills'),
+          FAMILY_SHEET_SCHEMAS.Kel_RecurringBills,
+          payload.recurringBills,
+          'id',
+          'updatedAt'
+        );
+      }
+      if (payload.settings && typeof payload.settings === 'object') {
+        const settingsSheet = familySheet_(ss, 'Kel_Settings');
+        const current = parseKeyValueJson_(readKeyValueSheet_(settingsSheet));
+        const incomingAt = String(payload.settings.updatedAt || '');
+        if (incomingAt >= isoValue_(current.updatedAt)) {
+          writeKeyValueSheet_(settingsSheet, payload.settings);
+          const newName = nonEmptyString_(payload.settings.familyName);
+          if (newName) metaPatch.familyName = newName.slice(0, 60);
+        }
+      }
+    } else if (Array.isArray(payload.categories)) {
+      // A member may only add the fixed period-close categories, and never overwrite one.
+      const catCols = FAMILY_SHEET_SCHEMAS.Kel_Categories;
+      const catSheet = familySheet_(ss, 'Kel_Categories');
+      const knownCat = {};
+      readObjectsFromSheet_(catSheet, catCols).forEach(function (r) {
+        knownCat[String(r.id)] = true;
+      });
+      const newSystemCats = [];
+      payload.categories.forEach(function (c) {
+        if (!c || typeof c !== 'object') return;
+        const id = typeof c.id === 'string' ? c.id : '';
+        if (!FAMILY_SYSTEM_CATEGORY_IDS[id] || knownCat[id]) return;
+        knownCat[id] = true;
+        newSystemCats.push(c);
+      });
+      if (newSystemCats.length > 0) {
+        upsertByKey_(catSheet, catCols, newSystemCats, 'id', 'updatedAt');
+      }
+    }
+    writeFamilyMeta_(ss, metaPatch);
+
+    const result = {
+      ok: true,
+      message:
+        'Buku keluarga sudah tersinkron (' + txCount + ' transaksi).' +
+        (skipped > 0 ? ' ' + skipped + ' catatan milik anggota lain dilewati.' : ''),
+      syncedAt: nowIso,
+      skipped: skipped,
+    };
+    if (sentAdminKey && !isAdmin) result.adminKeyRejected = true;
+    if (access.usedPrevKey) result.familyKey = currentFamilyKeyFormatted_();
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyPull {familyKey, familyId?, memberId?} */
+function familyPull_(body) {
+  const access = familyKeyCheck_(body.familyKey, body.familyId, true);
+  if (access.problem) return access.problem;
+
+  // Under the lock so a pull never reads tabs that a push is halfway through rewriting
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const members = readFamilyMembers_(ss);
+    const askerId = nonEmptyString_(body.memberId);
+    const asker = askerId ? findFamilyMember_(members, askerId) : null;
+    if (access.usedPrevKey) {
+      const prevProblem = familyPrevKeyMemberProblem_(asker);
+      if (prevProblem) return prevProblem;
+    }
+    if (askerId && (!asker || asker.deletedAt)) {
+      return { ok: false, message: FAMILY_MSG_REMOVED };
+    }
+    const meta = readFamilyMeta_(ss);
+    const payload = readFamilyPayload_(ss, members);
+    const result = {
+      ok: true,
+      message: 'Buku keluarga sudah diperbarui.',
+      syncedAt: meta.lastSyncedAt || payload.exportedAt,
+      payload: payload,
+    };
+    if (access.usedPrevKey) result.familyKey = currentFamilyKeyFormatted_();
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyRotateKey {syncKey} */
+function familyRotateKey_(body) {
+  if (!verifySyncKey_(body.syncKey)) {
+    return { ok: false, message: FAMILY_MSG_NOT_ADMIN };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('FAMILY_ID')) {
+      return { ok: false, message: FAMILY_MSG_NO_FAMILY };
+    }
+    const familyKey = generateSyncKey_();
+    // Members who already joined keep syncing with the old key once more and get the new one
+    // back. Only the key right before this rotation is kept.
+    const oldKey = props.getProperty('FAMILY_KEY');
+    if (oldKey) {
+      props.setProperty('FAMILY_KEY_PREV', oldKey);
+    } else {
+      props.deleteProperty('FAMILY_KEY_PREV');
+    }
+    props.setProperty('FAMILY_KEY', familyKey);
+    return {
+      ok: true,
+      message:
+        'Kunci keluarga sudah diganti. Undangan lama tidak berlaku lagi. Anggota yang sudah bergabung otomatis pindah ke kunci baru saat sinkron berikutnya.',
+      familyKey: formatSyncKey_(familyKey),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyRecover {syncKey}: lets the pengelola reconnect after a reinstall or after leaving */
+function familyRecover_(body) {
+  if (!verifySyncKey_(body.syncKey)) {
+    return { ok: false, message: FAMILY_MSG_NOT_ADMIN };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const familyId = props.getProperty('FAMILY_ID');
+    const familyKey = props.getProperty('FAMILY_KEY');
+    if (!familyId || !familyKey) {
+      return { ok: false, message: FAMILY_MSG_NO_FAMILY };
+    }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const payload = readFamilyPayload_(ss, readFamilyMembers_(ss));
+    return {
+      ok: true,
+      message: payload.familyName
+        ? 'Keluarga "' + payload.familyName + '" tersambung lagi di HP ini.'
+        : 'Keluarga tersambung lagi di HP ini.',
+      familyId: familyId,
+      familyKey: formatSyncKey_(familyKey),
+      payload: payload,
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** familyInfo {familyKey, familyId?}: cheap check used when an invite is pasted */
+function familyInfo_(body) {
+  const problem = familyAccessProblem_(body.familyKey, body.familyId);
+  if (problem) return problem;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const meta = readFamilyMeta_(ss);
+  const memberCount = readFamilyMembers_(ss).filter(function (m) {
+    return !m.deletedAt;
+  }).length;
+  return {
+    ok: true,
+    message: 'Undangan masih berlaku.',
+    familyId: String(meta.familyId || PropertiesService.getScriptProperties().getProperty('FAMILY_ID') || ''),
+    familyName: String(meta.familyName || ''),
+    memberCount: memberCount,
+  };
 }
 
 /**

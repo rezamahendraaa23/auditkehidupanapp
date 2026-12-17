@@ -8,7 +8,8 @@ interface StackedPassCardProps {
   muted?: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
-  onEdit: () => void;
+  /** Left out when the viewer cannot change it (anggota in family mode) */
+  onEdit?: () => void;
   /** Extra detail shown when the row is opened */
   details?: React.ReactNode;
   actionLabel?: string;
@@ -58,9 +59,11 @@ export const StackedPassCard: React.FC<StackedPassCardProps> = ({
           <div className="min-w-0 flex-1 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
             {details}
           </div>
-          <button type="button" className="ak-textbtn" onClick={onEdit}>
-            Ubah detail
-          </button>
+          {onEdit && (
+            <button type="button" className="ak-textbtn" onClick={onEdit}>
+              Ubah detail
+            </button>
+          )}
         </div>
       </div>
     </div>
