@@ -80,7 +80,9 @@ const QUESTION_WORDS = new Set(
   ('kapan terakhir kali berapa total biaya bayar beli belanja aku saya gua gue gw kamu dong deh ' +
     'yang untuk buat ada sudah udah pernah tadi kemarin bulan minggu tahun hari ini itu lalu dan ' +
     'atau dari ke di pada dengan juga sih nih ya apa siapa mana gimana bagaimana kok lagi cek ' +
-    'tolong coba lihat liat tahu tau habis keluar pengeluaran pemasukan catatan transaksi rupiah')
+    'tolong coba lihat liat tahu tau habis keluar pengeluaran pemasukan catatan transaksi rupiah ' +
+    'uang sisa saldo duit aja gak nggak enggak kan mau bisa per kalau kalo jadi banget cukup lebih ' +
+    'kurang hemat boros rekap kenapa seberapa gan nya jatah anggaran budget periode gaji gajian')
     .split(' ')
 );
 
@@ -93,57 +95,40 @@ function noteWords(text: string): string[] {
 }
 
 /**
- * Lets Réka answer "kapan terakhir bekam?" from the whole history, not only the latest
- * records: every distinct note with its last date, how often and how much, plus the
- * records whose note or category matches the words of the question.
+ * Lets Réka answer "kapan terakhir bekam?" from the whole history. Only the records whose
+ * note or category matches the words of the question are sent, and only when there is a
+ * match, so other questions stay as quick as before.
  */
 export function buildNoteLookup(
   transactions: Transaction[],
   categories: Category[],
   question?: string
 ): string {
-  const live = transactions.filter((t) => !t.deletedAt && String(t.note ?? '').trim());
-  if (live.length === 0) return '';
-  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
-  const lines: string[] = [];
-
-  const index = new Map<string, { note: string; last: string; first: string; count: number; total: number; cat: string }>();
-  for (const t of live) {
-    const note = String(t.note).replace(/\s+/g, ' ').trim().slice(0, 40);
-    const key = `${t.type}|${note.toLowerCase()}`;
-    const row = index.get(key);
-    if (!row) {
-      index.set(key, { note, last: t.date, first: t.date, count: 1, total: t.amount, cat: catName(t.categoryId) });
-    } else {
-      row.count += 1;
-      row.total += t.amount;
-      if (t.date > row.last) row.last = t.date;
-      if (t.date < row.first) row.first = t.date;
-    }
-  }
-  const rows = [...index.values()].sort((a, b) => b.last.localeCompare(a.last)).slice(0, 120);
-  lines.push('');
-  lines.push('## Semua catatan (catatan | kategori | terakhir | pertama | berapa kali | total), dari seluruh riwayat');
-  for (const r of rows) {
-    lines.push(`${r.note} | ${r.cat} | ${r.last} | ${r.first} | ${r.count}x | ${rp(r.total)}`);
-  }
-
   const words = question ? noteWords(question) : [];
-  if (words.length > 0) {
-    const matches = live
-      .filter((t) => {
-        const hay = `${String(t.note).toLowerCase()} ${catName(t.categoryId).toLowerCase()}`;
-        return words.some((w) => hay.includes(w));
-      })
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 30);
-    if (matches.length > 0) {
-      lines.push('');
-      lines.push(`## Catatan yang cocok dengan pertanyaan (${words.join(', ')}), terbaru dulu`);
-      for (const t of matches) {
-        lines.push(`${t.date} | ${t.type} | ${catName(t.categoryId)} | ${rp(t.amount)} | ${String(t.note).replace(/\s+/g, ' ').slice(0, 60)}`);
-      }
-    }
+  if (words.length === 0) return '';
+  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+  const matches = transactions
+    .filter((t) => {
+      if (t.deletedAt) return false;
+      // Word starts only: "aja" must not match "jajan", "kan" not "makan"
+      const hay = `${String(t.note ?? '')} ${catName(t.categoryId)}`.toLowerCase().split(/[^a-z0-9]+/);
+      return words.some((w) => hay.some((h) => h.startsWith(w)));
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+  if (matches.length === 0) return '';
+  const totalOf = (type: string) =>
+    matches.filter((t) => t.type === type).reduce((sum, t) => sum + t.amount, 0);
+  const totals = (['expense', 'income', 'saving'] as const)
+    .map((type) => [type, totalOf(type)] as const)
+    .filter(([, v]) => v > 0)
+    .map(([type, v]) => `${type} ${rp(v)}`)
+    .join(', ');
+  const lines = [
+    '',
+    `## Riwayat yang cocok dengan pertanyaan (${words.join(', ')}): ${matches.length}x, pertama ${matches[matches.length - 1].date}, total ${totals}, terbaru dulu`,
+  ];
+  for (const t of matches.slice(0, 15)) {
+    lines.push(`${t.date} | ${t.type} | ${catName(t.categoryId)} | ${rp(t.amount)} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 60)}`);
   }
   return lines.join('\n');
 }
