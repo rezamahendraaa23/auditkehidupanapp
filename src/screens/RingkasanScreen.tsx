@@ -48,6 +48,9 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
     pendingPeriodClose,
     openPeriodClose,
     finishPeriodClose,
+    workspaceMode,
+    familyView,
+    canClosePeriod,
   } = useAppStore();
   const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
   const [flowOrigin, setFlowOrigin] = useState<HTMLElement | null>(null);
@@ -351,7 +354,15 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
         onQuickAddSalary={() => onOpenQuickAdd({ type: 'income', categoryId: 'inc_gaji' })}
         onOpenFlow={openFlow}
         onOpenSavings={() => onNavigateBudget('tabungan')}
-        onAdjustBalance={() => openPeriodClose('adjust')}
+        // In the family book only the owner of the period on screen adjusts its balance
+        onAdjustBalance={canClosePeriod ? () => openPeriodClose('adjust') : undefined}
+        label={
+          workspaceMode === 'family' && familyView === 'all'
+            ? selectedSummary.period.isActive
+              ? 'Sisa uang keluarga'
+              : 'Sisa uang keluarga, akhir periode'
+            : undefined
+        }
       />
 
       {/* A new salary started this period and the one before is not closed yet */}

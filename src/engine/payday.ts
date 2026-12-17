@@ -172,7 +172,9 @@ export function computePaydayPeriods(
   holidays: Holiday[],
   defaultPayday: number,
   todayIso: string = toLocalDateIso(),
-  policy: PaydayHolidayPolicy = 'previous_workday'
+  policy: PaydayHolidayPolicy = 'previous_workday',
+  /** Family books only: which salaries may start a period (default: every salary) */
+  isTrigger?: (tx: Transaction) => boolean
 ): ComputedPeriodsResult {
   const holidayMap = buildHolidayMap(holidays);
   // Carry-over and balance corrections are never salary, so they never start a period
@@ -184,7 +186,10 @@ export function computePaydayPeriods(
     .sort(compareTxChronological);
 
   const salaryTriggers = activeTxs.filter(
-    (t) => t.type === 'income' && salaryCategoryIds.has(t.categoryId)
+    (t) =>
+      t.type === 'income' &&
+      salaryCategoryIds.has(t.categoryId) &&
+      (!isTrigger || isTrigger(t))
   );
 
   const periods: PaydayPeriod[] = [];

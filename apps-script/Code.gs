@@ -56,6 +56,8 @@ const FAMILY_SHEET_SCHEMAS = {
   Kel_Members: [
     'id', 'name', 'role', 'payday', 'paydayHolidayPolicy', 'color',
     'joinedAt', 'updatedAt', 'deletedAt',
+    // Added later: kept last so older sheets only gain a column (blank = true)
+    'earns',
   ],
   Kel_Settings: ['key', 'value'],
   Kel_Meta: ['key', 'value'],
@@ -312,6 +314,43 @@ function getDashboardData(syncKey) {
   }));
 }
 
+/**
+ * Dashboard.html, Keluarga view: the family book for the pengelola (proven by SYNC_KEY).
+ * Returns { ok, hasFamily, syncedAt, family, holidays } or { ok: true, hasFamily: false }.
+ * holidays come from the pengelola's own Holidays tab, for moving the family pay date.
+ */
+function getFamilyDashboardData(syncKey) {
+  if (!verifySyncKey_(syncKey)) {
+    return {
+      ok: false,
+      message: 'SYNC_KEY salah. Cek lagi kuncinya; huruf besar/kecil, spasi, dan tanda hubung tidak berpengaruh.',
+    };
+  }
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('FAMILY_ID') || !props.getProperty('FAMILY_KEY')) {
+    return { ok: true, hasFamily: false };
+  }
+
+  // Under the lock so the dashboard never reads tabs that a push is halfway through rewriting
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const meta = readFamilyMeta_(ss);
+    const family = readFamilyPayload_(ss, readFamilyMembers_(ss));
+    // Same JSON round trip as getDashboardData: no Date objects, no undefined fields
+    return JSON.parse(JSON.stringify({
+      ok: true,
+      hasFamily: true,
+      syncedAt: meta.lastSyncedAt || null,
+      family: family,
+      holidays: readHolidayRows_(ss),
+    }));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function handlePush_(payload) {
   if (!payload || typeof payload !== 'object') {
     return { ok: false, message: 'Payload cadangan tidak valid.' };
@@ -502,6 +541,20 @@ function recurringBillFromSheetRow_(r) {
   };
 }
 
+function readHolidayRows_(ss) {
+  return readObjectsFromSheet_(
+    ensureSheetWithHeader_(ss, 'Holidays', SHEET_SCHEMAS.Holidays),
+    SHEET_SCHEMAS.Holidays
+  ).map(function (r) {
+    return {
+      date: formatDateValue_(r.date),
+      name: String(r.name || ''),
+      isCustom: toBool_(r.isCustom),
+      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
+    };
+  });
+}
+
 function readFullPayloadFromSheets_(ss) {
   const txRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'Transactions', SHEET_SCHEMAS.Transactions),
@@ -523,17 +576,7 @@ function readFullPayloadFromSheets_(ss) {
     SHEET_SCHEMAS.RecurringBills
   ).map(recurringBillFromSheetRow_);
 
-  const holidayRows = readObjectsFromSheet_(
-    ensureSheetWithHeader_(ss, 'Holidays', SHEET_SCHEMAS.Holidays),
-    SHEET_SCHEMAS.Holidays
-  ).map(function (r) {
-    return {
-      date: formatDateValue_(r.date),
-      name: String(r.name || ''),
-      isCustom: toBool_(r.isCustom),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-    };
-  });
+  const holidayRows = readHolidayRows_(ss);
 
   const splitContactRows = readObjectsFromSheet_(
     ensureSheetWithHeader_(ss, 'SplitContacts', SHEET_SCHEMAS.SplitContacts),
@@ -918,19 +961,32 @@ function cleanFamilyMember_(raw, nowIso) {
   const id = nonEmptyString_(raw.id);
   const name = nonEmptyString_(raw.name);
   if (!id || !name) return null;
-  const payday = Math.round(Number(raw.payday));
   return {
     id: id,
     name: name.slice(0, 60),
     role: raw.role === 'pengelola' ? 'pengelola' : 'anggota',
-    payday: payday >= 1 && payday <= 31 ? payday : 28,
+    payday: clampPayday_(raw.payday),
     paydayHolidayPolicy:
       PAYDAY_POLICIES.indexOf(raw.paydayHolidayPolicy) >= 0 ? raw.paydayHolidayPolicy : 'previous_workday',
     color: nonEmptyString_(raw.color) || '#1958B8',
     joinedAt: nonEmptyString_(raw.joinedAt) || nowIso,
     updatedAt: nonEmptyString_(raw.updatedAt) || nowIso,
     deletedAt: nonEmptyString_(raw.deletedAt) || null,
+    earns: toBoolDefaultTrue_(raw.earns),
   };
+}
+
+/** Pay dates run 1 to 28 so every month has one. Not a number gives 28. */
+function clampPayday_(v) {
+  const n = Math.round(Number(v));
+  if (v === '' || v === null || v === undefined || !isFinite(n)) return 28;
+  return Math.min(28, Math.max(1, n));
+}
+
+/** Like toBool_, but a missing or blank value means true (rows from before the column existed). */
+function toBoolDefaultTrue_(v) {
+  if (v === null || v === undefined || v === '') return true;
+  return !(v === false || v === 0 || v === '0' || String(v).toLowerCase() === 'false');
 }
 
 function readFamilyMembers_(ss) {
@@ -940,12 +996,13 @@ function readFamilyMembers_(ss) {
         id: String(r.id || ''),
         name: String(r.name || ''),
         role: r.role === 'pengelola' ? 'pengelola' : 'anggota',
-        payday: Number(r.payday || 28),
+        payday: clampPayday_(r.payday),
         paydayHolidayPolicy: String(r.paydayHolidayPolicy || 'previous_workday'),
         color: String(r.color || '#1958B8'),
         joinedAt: isoValue_(r.joinedAt),
         updatedAt: isoValue_(r.updatedAt),
         deletedAt: optionalIso_(r.deletedAt),
+        earns: toBoolDefaultTrue_(r.earns),
       };
     }
   );
@@ -1019,18 +1076,30 @@ function readFamilyPayload_(ss, members) {
   ).map(recurringBillFromSheetRow_);
 
   const rawSettings = parseKeyValueJson_(readKeyValueSheet_(familySheet_(ss, 'Kel_Settings')));
-  const settings =
-    Object.keys(rawSettings).length > 0
-      ? {
-          familyName: familyName || String(rawSettings.familyName || ''),
-          savingsTargetPercent: Number(rawSettings.savingsTargetPercent || 0),
-          savingsTargetBase: rawSettings.savingsTargetBase === 'salary_only' ? 'salary_only' : 'all_income',
-          updatedAt: isoValue_(rawSettings.updatedAt),
-        }
-      : undefined;
+  let settings;
+  if (Object.keys(rawSettings).length > 0) {
+    settings = {
+      familyName: familyName || String(rawSettings.familyName || ''),
+      savingsTargetPercent: Number(rawSettings.savingsTargetPercent || 0),
+      savingsTargetBase: rawSettings.savingsTargetBase === 'salary_only' ? 'salary_only' : 'all_income',
+      updatedAt: isoValue_(rawSettings.updatedAt),
+    };
+    // Optional fields stay out when unset, so the app falls back to its own defaults
+    if (rawSettings.payMode === 'each' || rawSettings.payMode === 'single') {
+      settings.payMode = rawSettings.payMode;
+    }
+    if (rawSettings.familyPayday !== undefined && rawSettings.familyPayday !== null && rawSettings.familyPayday !== '' &&
+        typeof rawSettings.familyPayday !== 'boolean' && isFinite(Number(rawSettings.familyPayday))) {
+      settings.familyPayday = clampPayday_(rawSettings.familyPayday);
+    }
+    if (PAYDAY_POLICIES.indexOf(rawSettings.familyPaydayPolicy) >= 0) {
+      settings.familyPaydayPolicy = rawSettings.familyPaydayPolicy;
+    }
+  }
 
   return {
-    schemaVersion: 1,
+    // 2: members carry earns, settings carry payMode and familyPayday (v2.3.0)
+    schemaVersion: 2,
     familyId: String(meta.familyId || PropertiesService.getScriptProperties().getProperty('FAMILY_ID') || ''),
     familyName: familyName,
     exportedAt: new Date().toISOString(),

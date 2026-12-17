@@ -177,6 +177,7 @@ export function useAiChat() {
             selectedSummary: store.selectedSummary,
             activeBills: store.activeBills,
             goalsProgress: store.goalsProgress,
+            question: text,
           }) +
           (store.workspaceMode === 'family' && store.familyLink
             ? buildFamilyAiContext({

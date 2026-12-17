@@ -11,7 +11,8 @@ import { DEFAULT_CATEGORIES, PASS_COLORS } from '../data/defaults';
 import { buildHolidayMap, getAdjustedPaydayForMonth } from '../engine/payday';
 import { formatFullDateId, formatShortMonthId, parseIsoDate } from '../engine/date';
 import { generateId } from '../storage/db';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, type OnboardingCompletionInput } from '../store/useAppStore';
+import type { FamilyPayMode } from '../types/family';
 import { AppIcon } from '../components/icons/Icons';
 import { NumberField } from '../components/common/NumberField';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
@@ -30,8 +31,56 @@ import {
   targetLine,
 } from '../components/onboarding/OnboardingParts';
 
-/** Step 0 is the welcome, 1-4 are the settings, 5 is the summary */
-const TOTAL_STEPS = 5;
+/**
+ * The steps, by flow. Pribadi: who, then the four settings and the summary. Keluarga with
+ * an invite: just the join form. Keluarga without one: the same settings (the Google Sheet
+ * is required, the family lives there), then the family itself.
+ */
+type StepId =
+  | 'welcome'
+  | 'who'
+  | 'invite'
+  | 'join'
+  | 'payday'
+  | 'income'
+  | 'expense'
+  | 'backup'
+  | 'family'
+  | 'summary';
+type Who = 'personal' | 'family';
+
+/** The settings steps keep their old numbers for Réka's lines */
+const CLASSIC: Partial<Record<StepId, number>> = {
+  welcome: 0,
+  payday: 1,
+  income: 2,
+  expense: 3,
+  backup: 4,
+  summary: 5,
+};
+
+const SETTINGS_STEPS: StepId[] = ['payday', 'income', 'expense', 'backup'];
+
+function stepsFor(who: Who | null, hasInvite: boolean | null): StepId[] {
+  if (who !== 'family') return ['welcome', 'who', ...SETTINGS_STEPS, 'summary'];
+  if (hasInvite === null) return ['welcome', 'who', 'invite'];
+  if (hasInvite) return ['welcome', 'who', 'invite', 'join'];
+  return ['welcome', 'who', 'invite', ...SETTINGS_STEPS, 'family'];
+}
+
+const PAY_MODES: Array<{ id: FamilyPayMode; title: string; desc: string }> = [
+  {
+    id: 'single',
+    title: 'Satu tanggal gajian',
+    desc: 'Disarankan. Satu tanggal dan satu kantong uang untuk semua. Gaji anggota lain masuk sebagai pemasukan keluarga.',
+  },
+  {
+    id: 'each',
+    title: 'Masing-masing punya tanggal gajian',
+    desc: 'Yang gajian punya periodenya sendiri. Tampilan Keluarga tetap dihitung dari tanggal gajian keluarga.',
+  },
+];
+
 const MAX_PAYDAY = 28;
 const MAX_SAVINGS_PERCENT = 100;
 /** Only to weigh percentage budgets against fixed ones in the allocation bar */
@@ -128,11 +177,31 @@ const StepPane: React.FC<{ dir: number; leaving: boolean; children: React.ReactN
 };
 
 export const OnboardingFlow: React.FC = () => {
-  const { state, todayIso, completeOnboarding, showToast } = useAppStore();
+  const { state, todayIso, completeOnboarding, showToast, createFamily, joinFamily } =
+    useAppStore();
 
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(0);
-  const [leaving, setLeaving] = useState<{ step: number; dir: number } | null>(null);
+  const [leaving, setLeaving] = useState<{ step: number; id: StepId; dir: number } | null>(null);
+  const [who, setWho] = useState<Who | null>(null);
+  const [hasInvite, setHasInvite] = useState<boolean | null>(null);
+  const steps = stepsFor(who, hasInvite);
+  const stepId = steps[step] ?? 'welcome';
+  const lastStep = steps.length - 1;
+  const creating = who === 'family' && hasInvite === false;
+
+  // Keluarga
+  const [inviteText, setInviteText] = useState('');
+  const [myName, setMyName] = useState('');
+  const [earns, setEarns] = useState(true);
+  const [joinPayday, setJoinPayday] = useState<number | ''>(Math.min(MAX_PAYDAY, state.settings.defaultPayday || 28));
+  const [familyName, setFamilyName] = useState('');
+  const [payMode, setPayMode] = useState<FamilyPayMode>('single');
+  /** null: follows the payday chosen earlier until edited */
+  const [famPayday, setFamPayday] = useState<number | '' | null>(null);
+  const [famBusy, setFamBusy] = useState(false);
+  const [famError, setFamError] = useState<string | null>(null);
+  const [createFailed, setCreateFailed] = useState(false);
   const [happy, setHappy] = useState(false);
   const [rain, setRain] = useState(false);
   const [said, setSaid] = useState<Record<number, string>>({});
@@ -304,7 +373,11 @@ export const OnboardingFlow: React.FC = () => {
     );
   };
 
-  const finishSetup = (loadSampleAfter = false) => {
+  /** Everything the settings steps chose; null when the sync key is clearly wrong */
+  const buildInput = (
+    loadSampleAfter: boolean,
+    overrides?: Partial<OnboardingCompletionInput>
+  ): OnboardingCompletionInput | null => {
     const now = new Date().toISOString();
     const finalCategories: Category[] = [
       ...expenseItems.map((item, idx) => ({
@@ -324,7 +397,7 @@ export const OnboardingFlow: React.FC = () => {
     // A key that is clearly too short would never match the sheet: fix it before finishing
     if (backupPreference !== 'local_only' && syncKeyHint(syncKey).level === 'error') {
       showToast(syncKeyHint(syncKey).text, 'danger');
-      return;
+      return null;
     }
 
     const validDefault =
@@ -332,7 +405,7 @@ export const OnboardingFlow: React.FC = () => {
       activeExpenseItems[0]?.cat.id ??
       expenseItems[0].cat.id;
 
-    completeOnboarding({
+    return {
       defaultPayday,
       paydayHolidayPolicy: holidayPolicy,
       savingsTargetPercent,
@@ -344,30 +417,141 @@ export const OnboardingFlow: React.FC = () => {
       syncKey,
       autoSyncEnabled,
       loadSampleAfter,
-    });
+      ...overrides,
+    };
+  };
+
+  const finishSetup = (loadSampleAfter = false) => {
+    const input = buildInput(loadSampleAfter);
+    if (input) completeOnboarding(input);
+  };
+
+  /* ---------- Keluarga ---------- */
+  const famDay = famPayday === null ? defaultPayday : famPayday;
+  const validDay = (d: number | '') => typeof d === 'number' && d >= 1 && d <= MAX_PAYDAY;
+  const clampDay = (n: number, raw: string): number | '' =>
+    raw === '' ? '' : Math.min(MAX_PAYDAY, Math.max(0, Math.round(n)));
+  const DAY_ERROR = 'Tanggal gajian diisi 1 sampai 28 (gajian akhir bulan pilih 28).';
+  const sheetReady =
+    syncEndpointUrl.trim() !== '' && syncKey.trim() !== '' && syncKeyHint(syncKey).level !== 'error';
+
+  const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function';
+  const handlePaste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setInviteText(text);
+        setFamError(null);
+      } else {
+        setFamError('Papan klip kosong. Salin dulu pesan undangannya.');
+      }
+    } catch {
+      setFamError('Tidak bisa membaca papan klip. Tahan kotaknya lalu pilih Tempel.');
+    }
+  };
+
+  const handleJoin = async () => {
+    if (famBusy) return;
+    const name = myName.trim();
+    if (!inviteText.trim()) return setFamError('Tempel dulu pesan undangan dari pengelola.');
+    if (!name) return setFamError('Isi nama kamu dulu.');
+    if (earns && !validDay(joinPayday)) return setFamError(DAY_ERROR);
+    const input = buildInput(false, earns ? { defaultPayday: joinPayday as number } : undefined);
+    if (!input) return;
+    setFamError(null);
+    setFamBusy(true);
+    try {
+      const res = await joinFamily(inviteText, { myName: name, payday: earns ? (joinPayday as number) : null });
+      if (!res.ok) {
+        setFamError(res.message || 'Belum bisa gabung. Cek lagi pesan undangannya.');
+        return;
+      }
+      // The personal book gets the defaults: it stays valid, hidden behind the family
+      completeOnboarding(input, { quiet: true });
+      showToast(res.message || 'Kamu sudah masuk ke buku keluarga.', 'success');
+    } catch {
+      setFamError('Koneksi gagal. Cek internet lalu coba lagi.');
+    } finally {
+      setFamBusy(false);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (famBusy) return;
+    const fName = familyName.trim();
+    const name = myName.trim();
+    if (!fName || !name) return setFamError('Isi nama keluarga dan nama kamu dulu.');
+    if (!validDay(famDay)) return setFamError(DAY_ERROR);
+    const input = buildInput(false, { backupPreference: 'google_sheets' });
+    if (!input) return;
+    setFamError(null);
+    setCreateFailed(false);
+    setFamBusy(true);
+    // The family starts from these choices (categories, the Google Sheet), so they are
+    // saved first; onboarding stays open until the family exists, to show a failure here
+    completeOnboarding(input, { keepOpen: true, quiet: true });
+    try {
+      const res = await createFamily({
+        familyName: fName,
+        myName: name,
+        payMode,
+        familyPayday: famDay as number,
+        myEarns: earns,
+      });
+      if (!res.ok) {
+        setFamError(res.message || 'Keluarga belum bisa dibuat. Coba lagi.');
+        setCreateFailed(true);
+        return;
+      }
+      completeOnboarding(input, { quiet: true });
+      showToast(res.message || 'Keluarga siap. Sekarang undang anggotanya.', 'success');
+    } catch {
+      setFamError('Koneksi ke Google Sheet gagal. Cek internet lalu coba lagi.');
+      setCreateFailed(true);
+    } finally {
+      setFamBusy(false);
+    }
+  };
+
+  /** After a failed create: start in Pribadi, the family can be made later */
+  const continuePersonal = () => {
+    const input = buildInput(false, { backupPreference: 'google_sheets' });
+    if (!input) return;
+    completeOnboarding(input, { quiet: true });
+    showToast('Kamu mulai di buku Pribadi. Buat keluarga nanti di Pengaturan, Mode.', 'neutral');
+  };
+
+  /** Whether the current step lets the user move on */
+  const canAdvance = (id: StepId): boolean => {
+    if (id === 'who') return who !== null;
+    if (id === 'invite') return hasInvite !== null;
+    if (id === 'backup' && creating) return sheetReady;
+    return id !== 'join' && id !== 'family' && id !== 'summary';
   };
 
   /* ---------- Navigation ---------- */
   const say = (s: number, line: string) => setSaid((prev) => ({ ...prev, [s]: line }));
 
   const go = (to: number) => {
-    if (to < 0 || to > TOTAL_STEPS || to === step) return;
+    if (to < 0 || to > lastStep || to === step || famBusy) return;
+    if (to > step && !canAdvance(stepId)) return;
     const d = to > step ? 1 : -1;
-    setLeaving({ step, dir: d });
+    setLeaving({ step, id: stepId, dir: d });
     setDir(d);
     setStep(to);
     setEditingCatId(null);
+    setFamError(null);
     later(() => setLeaving((l) => (l && l.step === step ? null : l)), 560);
     if (to > 0) {
       setHappy(true);
       later(() => setHappy(false), 700);
     }
-    if (to === TOTAL_STEPS) setRain(true);
+    if (steps[to] === 'summary') setRain(true);
   };
 
   const onStageDown = (e: React.PointerEvent) => {
     const target = e.target as HTMLElement;
-    if (target.closest('.ob-dial, .ob-grain-slider, input, textarea, select')) {
+    if (target.closest('.ob-dial, .ob-grain-slider, input, textarea, select') || famBusy) {
       swipeRef.current = null;
       return;
     }
@@ -441,7 +625,15 @@ export const OnboardingFlow: React.FC = () => {
   );
 
   /* ---------- Steps ---------- */
-  const renderStep = (s: number): React.ReactNode => {
+  const renderStep = (id: StepId): React.ReactNode => {
+    if (id === 'who') return renderWho();
+    if (id === 'invite') return renderInvite();
+    if (id === 'join') return renderJoin();
+    if (id === 'family') return renderFamily();
+    return renderClassic(CLASSIC[id] ?? 0);
+  };
+
+  const renderClassic = (s: number): React.ReactNode => {
     if (s === 0) return <Welcome />;
 
     if (s === 1)
@@ -783,6 +975,62 @@ export const OnboardingFlow: React.FC = () => {
         </>
       );
 
+    if (s === 4 && creating)
+      return (
+        <>
+          <h1>Sambungkan Google Sheet kamu</h1>
+          <p className="ob-lead">
+            Buku keluarga disimpan di Google Sheet milikmu, jadi langkah ini wajib. Anggota lain
+            mencatat ke sana lewat undangan dari kamu.
+          </p>
+          <div className="ob-sheet">
+            <div className="ob-sheet-guide">
+              <AppsScriptGuidePanel onNotice={(msg) => showToast(msg, 'success')} />
+            </div>
+            <p className="ob-k" style={{ marginTop: 6 }}>
+              Koneksi web app
+            </p>
+            <input
+              type="url"
+              value={syncEndpointUrl}
+              onChange={(e) => setSyncEndpointUrl(e.target.value)}
+              placeholder="https://script.google.com/macros/s/.../exec"
+              aria-label="URL Web App Apps Script"
+              className="ob-field"
+            />
+            <input
+              type="password"
+              value={syncKey}
+              onChange={(e) => setSyncKey(e.target.value)}
+              placeholder="Kunci sinkronisasi (SYNC_KEY)"
+              aria-label="Kunci Sinkronisasi"
+              aria-invalid={syncKeyHint(syncKey).level === 'error'}
+              aria-describedby="ob-key-hint"
+              className="ob-field"
+            />
+            <p
+              id="ob-key-hint"
+              className="ob-k"
+              style={{ color: syncKeyHint(syncKey).level === 'error' ? 'var(--over)' : undefined }}
+            >
+              {syncKeyHint(syncKey).text}
+            </p>
+            <label className="ob-check-row">
+              <input
+                type="checkbox"
+                checked={autoSyncEnabled}
+                onChange={(e) => setAutoSyncEnabled(e.target.checked)}
+              />
+              <span>Cadangkan buku pribadi otomatis saat ada internet</span>
+            </label>
+          </div>
+          {sayLine(
+            4,
+            sheetReady ? 'Sip, tinggal satu langkah lagi.' : 'Isi URL dan kuncinya dulu, baru kita lanjut.'
+          )}
+        </>
+      );
+
     if (s === 4)
       return (
         <>
@@ -914,10 +1162,254 @@ export const OnboardingFlow: React.FC = () => {
     );
   };
 
+  const earnsRow = (
+    <div className="ob-cat-row" style={{ borderBottom: '1px solid var(--line)' }}>
+      <span className="ob-cat-t">
+        <b>
+          <span>Saya punya gajian sendiri</span>
+        </b>
+        <span>{earns ? 'Gaji kamu ikut dicatat di buku keluarga' : 'Kamu memakai uang keluarga'}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        className="ob-sw"
+        aria-checked={earns}
+        aria-label="Saya punya gajian sendiri"
+        disabled={famBusy}
+        onClick={() => setEarns((v) => !v)}
+      >
+        <i />
+      </button>
+    </div>
+  );
+
+  const famErrorLine = famError && (
+    <p role="alert" className="ob-field-err" style={{ marginTop: 14, fontSize: 13, lineHeight: 1.5 }}>
+      {famError}
+    </p>
+  );
+
+  function renderWho() {
+    return (
+      <>
+        <h1>Mau pakai RÉKA untuk siapa?</h1>
+        <p className="ob-lead">Bisa diganti kapan aja di Pengaturan, Mode.</p>
+        <button
+          type="button"
+          className="ob-opt"
+          aria-pressed={who === 'personal'}
+          onClick={() => setWho('personal')}
+        >
+          <DrawnCheck />
+          <span className="ob-opt-t">
+            <b>Pribadi</b>
+            <span>Catatan keuanganmu sendiri, tidak dibagikan ke siapa pun.</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="ob-opt"
+          aria-pressed={who === 'family'}
+          onClick={() => setWho('family')}
+        >
+          <DrawnCheck />
+          <span className="ob-opt-t">
+            <b>Keluarga</b>
+            <span>Bersama pasangan atau keluarga. Tiap orang mencatat dari HP sendiri ke satu buku.</span>
+          </span>
+        </button>
+      </>
+    );
+  }
+
+  function renderInvite() {
+    return (
+      <>
+        <h1>Sudah punya undangan?</h1>
+        <p className="ob-lead">Undangan dikirim lewat WhatsApp oleh pengelola keluarga.</p>
+        <button
+          type="button"
+          className="ob-opt"
+          aria-pressed={hasInvite === true}
+          onClick={() => setHasInvite(true)}
+        >
+          <DrawnCheck />
+          <span className="ob-opt-t">
+            <b>Sudah</b>
+            <span>Tempel pesannya, lalu kamu langsung masuk ke buku keluarga.</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="ob-opt"
+          aria-pressed={hasInvite === false}
+          onClick={() => setHasInvite(false)}
+        >
+          <DrawnCheck />
+          <span className="ob-opt-t">
+            <b>Belum</b>
+            <span>
+              Kamu jadi pengelola: atur gajian, kategori, dan anggaran, lalu undang anggota. Perlu
+              Google Sheet milikmu.
+            </span>
+          </span>
+        </button>
+      </>
+    );
+  }
+
+  function renderJoin() {
+    return (
+      <>
+        <h1>Gabung keluarga</h1>
+        <p className="ob-lead">Buku Pribadi kamu tetap terpisah dan tidak ikut dibagikan.</p>
+        <div className="ob-label-row" style={{ marginTop: 22 }}>
+          <label htmlFor="ob-invite" className="ob-k">
+            Pesan undangan
+          </label>
+          {canPaste && (
+            <button type="button" className="ob-textbtn" onClick={handlePaste} disabled={famBusy}>
+              Tempel
+            </button>
+          )}
+        </div>
+        <textarea
+          id="ob-invite"
+          className="ob-area"
+          value={inviteText}
+          placeholder="Tempel seluruh pesan dari WhatsApp di sini"
+          disabled={famBusy}
+          onChange={(e) => setInviteText(e.target.value)}
+        />
+        <input
+          type="text"
+          value={myName}
+          maxLength={30}
+          autoComplete="given-name"
+          placeholder="Nama kamu, yang terlihat anggota lain"
+          aria-label="Nama kamu"
+          disabled={famBusy}
+          onChange={(e) => setMyName(e.target.value)}
+          className="ob-field"
+          style={{ marginTop: 14 }}
+        />
+        <div style={{ marginTop: 10 }}>{earnsRow}</div>
+        {earns && (
+          <>
+            <p className="ob-k" style={{ marginTop: 18 }}>
+              Tanggal gajian kamu
+            </p>
+            <NumberField
+              value={joinPayday}
+              emptyWhenZero
+              maxLength={2}
+              placeholder="1 sampai 28"
+              aria-label="Tanggal gajian kamu"
+              disabled={famBusy}
+              onValueChange={(n, raw) => setJoinPayday(clampDay(n, raw))}
+              className="ob-field ob-num"
+            />
+            <p className="ob-readout">
+              Kalau keluarga memakai satu tanggal gajian, periode kamu ikut tanggal keluarga.
+            </p>
+          </>
+        )}
+        {famErrorLine}
+      </>
+    );
+  }
+
+  function renderFamily() {
+    return (
+      <>
+        <h1>Keluarga kamu</h1>
+        <p className="ob-lead">
+          Kamu jadi pengelola. Setelah ini, undang anggota lewat WhatsApp.
+        </p>
+        <input
+          type="text"
+          value={familyName}
+          maxLength={40}
+          autoComplete="off"
+          placeholder="Nama keluarga, misal Keluarga Santoso"
+          aria-label="Nama keluarga"
+          disabled={famBusy}
+          onChange={(e) => setFamilyName(e.target.value)}
+          className="ob-field"
+          style={{ marginTop: 18 }}
+        />
+        <input
+          type="text"
+          value={myName}
+          maxLength={30}
+          autoComplete="given-name"
+          placeholder="Nama kamu, yang terlihat anggota lain"
+          aria-label="Nama kamu"
+          disabled={famBusy}
+          onChange={(e) => setMyName(e.target.value)}
+          className="ob-field"
+          style={{ marginTop: 6 }}
+        />
+
+        <p className="ob-k" style={{ marginTop: 26 }}>
+          Cara gajian
+        </p>
+        {PAY_MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className="ob-opt"
+            aria-pressed={payMode === m.id}
+            disabled={famBusy}
+            onClick={() => setPayMode(m.id)}
+          >
+            <DrawnCheck />
+            <span className="ob-opt-t">
+              <b>{m.title}</b>
+              <span>{m.desc}</span>
+            </span>
+          </button>
+        ))}
+
+        <p className="ob-k" style={{ marginTop: 22 }}>
+          Tanggal gajian keluarga
+        </p>
+        <NumberField
+          value={famDay}
+          emptyWhenZero
+          maxLength={2}
+          placeholder="1 sampai 28"
+          aria-label="Tanggal gajian keluarga"
+          disabled={famBusy}
+          onValueChange={(n, raw) => setFamPayday(clampDay(n, raw))}
+          className="ob-field ob-num"
+        />
+        <p className="ob-readout">
+          {payMode === 'single'
+            ? 'Periode semua anggota mulai dari tanggal ini.'
+            : 'Dipakai untuk tampilan Keluarga. Yang gajian tetap memakai tanggalnya sendiri.'}
+        </p>
+
+        <div style={{ marginTop: 12 }}>{earnsRow}</div>
+        {famErrorLine}
+        {createFailed && (
+          <p className="ob-readout">
+            Pastikan Apps Script di Google Sheet kamu sudah versi terbaru, lalu coba lagi. Atau mulai
+            dulu di buku Pribadi, keluarga bisa dibuat nanti di Pengaturan, Mode.
+          </p>
+        )}
+      </>
+    );
+  }
+
   const panes = [
-    ...(leaving && leaving.step !== step ? [{ step: leaving.step, dir: leaving.dir, leaving: true }] : []),
-    { step, dir, leaving: false },
+    ...(leaving && leaving.step !== step
+      ? [{ step: leaving.step, id: leaving.id, dir: leaving.dir, leaving: true }]
+      : []),
+    { step, id: stepId, dir, leaving: false },
   ];
+  const progressTotal = lastStep;
 
   return (
     <div
@@ -941,10 +1433,10 @@ export const OnboardingFlow: React.FC = () => {
             role="progressbar"
             aria-label="Langkah pengaturan"
             aria-valuemin={1}
-            aria-valuemax={TOTAL_STEPS}
+            aria-valuemax={progressTotal}
             aria-valuenow={step}
           >
-            {Array.from({ length: TOTAL_STEPS }, (_, k) => (
+            {Array.from({ length: progressTotal }, (_, k) => (
               <i key={k} className={k < step ? 'is-done' : ''} />
             ))}
           </div>
@@ -954,14 +1446,14 @@ export const OnboardingFlow: React.FC = () => {
 
       <div className="ob-stage" onPointerDown={onStageDown} onPointerUp={onStageUp}>
         {panes.map((p) => (
-          <StepPane key={p.step} dir={p.dir} leaving={p.leaving}>
-            {renderStep(p.step)}
+          <StepPane key={`${p.step}-${p.id}`} dir={p.dir} leaving={p.leaving}>
+            {renderStep(p.id)}
           </StepPane>
         ))}
       </div>
 
       <div className="ob-foot">
-        {step === 0 ? (
+        {stepId === 'welcome' ? (
           <>
             <button type="button" className="ob-textbtn" onClick={() => finishSetup(true)}>
               Lihat data contoh
@@ -970,7 +1462,7 @@ export const OnboardingFlow: React.FC = () => {
               Mulai
             </button>
           </>
-        ) : step === TOTAL_STEPS ? (
+        ) : stepId === 'summary' ? (
           <>
             <button type="button" className="ob-textbtn" onClick={() => finishSetup(true)}>
               Pakai data contoh
@@ -979,12 +1471,45 @@ export const OnboardingFlow: React.FC = () => {
               Masuk ke RÉKA
             </button>
           </>
+        ) : stepId === 'join' ? (
+          <>
+            <span />
+            <button type="button" className="ob-pill" onClick={handleJoin} disabled={famBusy}>
+              {famBusy ? 'Menghubungkan...' : 'Gabung'}
+            </button>
+          </>
+        ) : stepId === 'family' ? (
+          <>
+            {createFailed && !famBusy ? (
+              <button type="button" className="ob-textbtn" onClick={continuePersonal}>
+                Pakai Pribadi dulu
+              </button>
+            ) : (
+              <span />
+            )}
+            <button type="button" className="ob-pill" onClick={handleCreate} disabled={famBusy}>
+              {famBusy ? 'Membuat...' : createFailed ? 'Coba lagi' : 'Buat keluarga'}
+            </button>
+          </>
         ) : (
           <>
-            <button type="button" className="ob-textbtn" onClick={() => go(TOTAL_STEPS)}>
-              Lewati
-            </button>
-            <button type="button" className="ob-pill" onClick={() => go(step + 1)}>
+            {SETTINGS_STEPS.includes(stepId) && !(creating && stepId === 'backup') ? (
+              <button
+                type="button"
+                className="ob-textbtn"
+                onClick={() => go(creating ? steps.indexOf('backup') : steps.indexOf('summary'))}
+              >
+                Lewati
+              </button>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              className="ob-pill"
+              disabled={!canAdvance(stepId)}
+              onClick={() => go(step + 1)}
+            >
               Lanjut
             </button>
           </>

@@ -246,6 +246,9 @@ function hydrateFamilyStore(raw: Partial<FamilyStore> | null): FamilyStore | nul
     },
     defaultExpenseCategoryId: raw.defaultExpenseCategoryId ?? '',
     periodClosePendingTriggerId: raw.periodClosePendingTriggerId ?? null,
+    // Missing (a book from before this field): the next run records instead of offering
+    offeredCloseIds: Array.isArray(raw.offeredCloseIds) ? raw.offeredCloseIds : undefined,
+    serverSchema: typeof raw.serverSchema === 'number' ? raw.serverSchema : undefined,
     dirtySince: raw.dirtySince ?? null,
     lastSyncedAt: raw.lastSyncedAt ?? null,
   };

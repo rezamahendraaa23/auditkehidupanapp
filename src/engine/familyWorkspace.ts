@@ -1,5 +1,6 @@
 import type { AppSettings, DatabaseState, Transaction } from '../types/finance';
 import type { FamilyMember, FamilyStore } from '../types/family';
+import { familyPayMode } from './familyBooks';
 import { isSystemCategoryId } from './periodClose';
 import { mergeById } from './sync';
 
@@ -24,6 +25,7 @@ export function pengelolaId(store: FamilyStore): string | null {
 /** The family book shaped like the personal one, so every screen works unchanged */
 export function composeFamilyState(personal: DatabaseState, family: FamilyStore): DatabaseState {
   const me = myMember(family);
+  const owner = family.members.find((m) => m.role === 'pengelola' && !m.deletedAt) ?? null;
   const expenseIds = new Set(
     family.categories.filter((c) => c.kind === 'expense' && !c.deletedAt).map((c) => c.id)
   );
@@ -40,8 +42,18 @@ export function composeFamilyState(personal: DatabaseState, family: FamilyStore)
     splitBills: personal.splitBills,
     settings: {
       ...personal.settings,
-      defaultPayday: me?.payday ?? personal.settings.defaultPayday,
-      paydayHolidayPolicy: me?.paydayHolidayPolicy ?? personal.settings.paydayHolidayPolicy,
+      // One pot: the family date. Each their own: my date.
+      defaultPayday:
+        familyPayMode(family.shared) === 'single'
+          ? family.shared.familyPayday ?? owner?.payday ?? me?.payday ?? personal.settings.defaultPayday
+          : me?.payday ?? personal.settings.defaultPayday,
+      paydayHolidayPolicy:
+        familyPayMode(family.shared) === 'single'
+          ? family.shared.familyPaydayPolicy ??
+            owner?.paydayHolidayPolicy ??
+            me?.paydayHolidayPolicy ??
+            personal.settings.paydayHolidayPolicy
+          : me?.paydayHolidayPolicy ?? personal.settings.paydayHolidayPolicy,
       savingsTargetPercent: family.shared.savingsTargetPercent,
       savingsTargetBase: family.shared.savingsTargetBase,
       defaultExpenseCategoryId: defaultExpense,
@@ -150,9 +162,18 @@ export function splitFamilyState(
           settings: deviceSettingsFrom(personal.settings, next.settings),
         };
 
+  const single = familyPayMode(family.shared) === 'single';
+  const shownPayday = composeFamilyState(personal, family).settings;
+  const paydayChanged =
+    next.settings.defaultPayday !== shownPayday.defaultPayday ||
+    next.settings.paydayHolidayPolicy !== shownPayday.paydayHolidayPolicy;
+
   let members = family.members;
+  // 'each': the payday control is mine. 'single': it is the family's, the pengelola's to set.
   if (
+    !single &&
     me &&
+    paydayChanged &&
     (next.settings.defaultPayday !== me.payday ||
       next.settings.paydayHolidayPolicy !== me.paydayHolidayPolicy)
   ) {
@@ -168,14 +189,22 @@ export function splitFamilyState(
     );
   }
 
+  const familyDateChanged = single && isPengelola && paydayChanged;
   const shared =
     isPengelola &&
-    (next.settings.savingsTargetPercent !== family.shared.savingsTargetPercent ||
+    (familyDateChanged ||
+      next.settings.savingsTargetPercent !== family.shared.savingsTargetPercent ||
       next.settings.savingsTargetBase !== family.shared.savingsTargetBase)
       ? {
           ...family.shared,
           savingsTargetPercent: next.settings.savingsTargetPercent,
           savingsTargetBase: next.settings.savingsTargetBase,
+          ...(familyDateChanged
+            ? {
+                familyPayday: next.settings.defaultPayday,
+                familyPaydayPolicy: next.settings.paydayHolidayPolicy,
+              }
+            : {}),
           updatedAt: nowIso,
         }
       : family.shared;

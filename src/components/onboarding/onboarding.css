@@ -179,3 +179,11 @@
 @media (prefers-reduced-motion: reduce) {
   .ob *, .ob *::before, .ob *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+/* ---------- Keluarga ---------- */
+.ob-pill:disabled { opacity: 0.4; }
+.ob-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ob-area { display: block; width: 100%; min-height: 104px; margin-top: 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line-2); background: transparent; outline: 0; resize: none; font-size: 13.5px; line-height: 1.45; color: var(--text-primary); caret-color: var(--accent); }
+.ob-area:focus { border-color: var(--accent); }
+.ob-area::placeholder { color: var(--text-muted); }
+.ob-opt:disabled { opacity: 0.6; }

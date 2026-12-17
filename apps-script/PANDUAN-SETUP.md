@@ -145,6 +145,26 @@ Lakukan ini setiap kali ada `Code.gs` atau `Dashboard.html` versi baru.
 
 Jangan memakai **Deployment baru** untuk memperbarui: cara itu membuat URL baru, dan aplikasi masih memakai URL lama.
 
+## Mode Keluarga
+
+Satu Google Sheet bisa menyimpan satu buku keluarga, di samping buku pribadimu. Datanya ada di tab berawalan `Kel_` yang dibuat otomatis waktu keluarga dibuat.
+
+**Siapa butuh apa**
+
+- **Pengelola** (yang punya Google Sheet ini): butuh URL `/exec` dan SYNC_KEY di Pengaturan, Cadangan. Dari situ pengelola membuat keluarga di Pengaturan, Keluarga, lalu mengirim undangan lewat WhatsApp.
+- **Anggota**: cukup pesan undangan dari pengelola. Anggota tidak perlu SYNC_KEY, tidak perlu akses ke Google Sheet, dan tidak perlu setup apa pun di laptop. Buka Pengaturan, Keluarga, Gabung, lalu tempel pesannya.
+- Undangan berisi kunci keluarga, bukan SYNC_KEY. Jangan bagikan ke orang di luar keluarga ya.
+
+**Dashboard keluarga**
+
+- Kalau Sheet ini punya keluarga, dashboard langsung terbuka di buku **Keluarga**. Pindah ke buku **Pribadi** lewat tombol di atas.
+- Buku Keluarga menampilkan cara gajian, periode yang sedang berjalan, total pemasukan, pengeluaran, tabungan dan sisa, rincian per anggota (termasuk siapa yang tidak punya gaji sendiri), jatah per kategori, dan transaksi terbaru beserta siapa yang mencatatnya.
+- Angka di dashboard ikut data terakhir yang sudah disinkron dari HP. Kalau ada yang belum muncul, sinkronkan dulu di HP lalu tekan **Muat ulang**.
+
+**Setelah memperbarui kode**
+
+Mode Keluarga butuh `Code.gs` dan `Dashboard.html` versi terbaru. Setiap kali kodenya diperbarui, tempel keduanya lalu buat **Versi baru** lewat Kelola deployment (langkah 11). Tanpa Versi baru, web app masih menjalankan kode lama dan HP keluarga bisa gagal sinkron. URL `/exec` tetap sama, jadi undangan yang sudah dikirim tetap berlaku.
+
 ## Mengganti SYNC_KEY
 
 1. Buka dashboard, klik **Kunci dan API**.

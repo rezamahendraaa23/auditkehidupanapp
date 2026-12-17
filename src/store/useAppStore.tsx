@@ -75,12 +75,24 @@ import {
 import type {
   FamilyLink,
   FamilyMember,
+  FamilyPayMode,
   FamilyStore,
   FamilySyncPayload,
   FamilyView,
   WorkspaceMode,
 } from '../types/family';
-import { combineFamilyBooks, computeMemberBooks } from '../engine/familyBooks';
+import {
+  activeSummary,
+  computeDateWindows,
+  familyTriggerIds,
+  computeFamilyPeriods,
+  computeMemberOwnBooks,
+  familyPayMode,
+  memberEarns,
+  recordedBy,
+  summarize,
+  type BookSummaries,
+} from '../engine/familyBooks';
 import {
   MEMBER_COLORS,
   activeMembers,
@@ -232,7 +244,20 @@ interface AppContextValue {
   togglePrivacy: () => void;
 
   // Opt-in sample preview mode & onboarding
-  completeOnboarding: (input: OnboardingCompletionInput) => void;
+  /**
+   * keepOpen: save the choices but leave onboarding on screen (a family is still being
+   * made from them). quiet: no toast, the caller shows its own.
+   */
+  completeOnboarding: (
+    input: OnboardingCompletionInput,
+    opts?: { keepOpen?: boolean; quiet?: boolean }
+  ) => void;
+  /** The family's own pay date (null outside a family) */
+  familyPayday: number | null;
+  /** The pengelola's Apps Script is older than v2.3.0: pay mode and "tidak gajian" do not sync */
+  familyServerOutdated: boolean;
+  /** Whether "Tutup periode" and "Sesuaikan saldo" belong to the book on screen */
+  canClosePeriod: boolean;
   reopenOnboarding: () => void;
   enableSamplePreview: () => void;
   clearSamplePreview: () => void;
@@ -291,14 +316,38 @@ interface AppContextValue {
   canEditBudget: boolean;
   canEditTransaction: (tx: Transaction) => boolean;
   memberById: (id: string | null | undefined) => FamilyMember | undefined;
-  createFamily: (input: { familyName: string; myName: string }) => Promise<{ ok: boolean; message: string }>;
+  /** 'single' (one family pay date, the default) or 'each' (every earner their own) */
+  familyPayMode: FamilyPayMode;
+  createFamily: (input: {
+    familyName: string;
+    myName: string;
+    payMode?: FamilyPayMode;
+    /** The family's pay date; defaults to the personal one */
+    familyPayday?: number;
+    /** false when the pengelola has no salary of their own */
+    myEarns?: boolean;
+  }) => Promise<{ ok: boolean; message: string }>;
+  /** Pengelola only: name, pay mode and the family pay date */
+  updateFamilySettings: (patch: {
+    familyName?: string;
+    payMode?: FamilyPayMode;
+    familyPayday?: number;
+    familyPaydayPolicy?: PaydayHolidayPolicy;
+  }) => void;
   joinFamily: (
     inviteText: string,
-    input: { myName: string; payday: number }
+    /** payday null: no salary of my own */
+    input: { myName: string; payday: number | null }
   ) => Promise<{ ok: boolean; message: string }>;
   getFamilyInviteMessage: () => string | null;
   syncFamilyNow: () => Promise<void>;
-  updateMyFamilyProfile: (patch: { name?: string; color?: string }) => void;
+  updateMyFamilyProfile: (patch: {
+    name?: string;
+    color?: string;
+    /** false: no salary of my own; true with payday: my pay date */
+    earns?: boolean;
+    payday?: number;
+  }) => void;
   removeFamilyMember: (memberId: string) => void;
   leaveFamily: () => Promise<void>;
   rotateFamilyInvite: () => Promise<{ ok: boolean; message: string }>;
@@ -562,32 +611,73 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const familyMe = useMemo(() => (family ? myMember(family) : null), [family]);
   const familyPengelolaId = useMemo(() => (family ? pengelolaId(family) : null), [family]);
 
-  // Each member's own pay periods (family book only)
-  const memberBooks = useMemo(() => {
+  const payMode = family ? familyPayMode(family.shared) : 'single';
+  // A family from before v2.3.0 has no family date yet: use the pengelola's own, the same
+  // on every phone and on the web dashboard
+  const familyOwner = family?.members.find((m) => m.id === familyPengelolaId) ?? null;
+  const familyPaydayValue =
+    family?.shared.familyPayday ??
+    familyOwner?.payday ??
+    familyMe?.payday ??
+    personalState.settings.defaultPayday;
+  const familyPolicy =
+    family?.shared.familyPaydayPolicy ??
+    familyOwner?.paydayHolidayPolicy ??
+    familyMe?.paydayHolidayPolicy ??
+    personalState.settings.paydayHolidayPolicy;
+
+  // The family's own periods: one pot opened by salaries ('single'), or plain windows on
+  // the family pay date ('each')
+  const familyPeriods = useMemo(() => {
     if (!inFamily || !family) return null;
-    // A member who was removed keeps counting in the family totals for what they recorded
-    const counted = family.members.filter(
-      (m) => !m.deletedAt || family.transactions.some((t) => t.memberId === m.id && !t.deletedAt)
-    );
-    return counted.map((m) =>
-      computeMemberBooks(
-        family.transactions,
-        m,
-        familyPengelolaId,
-        family.categories,
-        state.holidays,
-        state.settings,
-        todayIso
-      )
-    );
+    return payMode === 'single'
+      ? computeFamilyPeriods(
+          family.transactions,
+          family.categories,
+          state.holidays,
+          familyPaydayValue,
+          familyPolicy,
+          todayIso
+        )
+      : computeDateWindows(family.transactions, state.holidays, familyPaydayValue, familyPolicy, todayIso);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inFamily, family?.transactions, family?.categories, payMode, familyPaydayValue, familyPolicy, state.holidays, todayIso]);
+
+  // What each view shows: the whole family, or one member (an earner in 'each' mode has
+  // their own periods; everyone else is their share of the family periods)
+  const familyBooksByView = useMemo(() => {
+    if (!familyPeriods || !family) return null;
+    const settings = state.settings;
+    const all = summarize(familyPeriods, family.categories, settings, todayIso);
+    const byMember = new Map<string, BookSummaries>();
+    for (const m of familyMembers) {
+      byMember.set(
+        m.id,
+        payMode === 'each' && memberEarns(m)
+          ? computeMemberOwnBooks(
+              family.transactions,
+              m,
+              familyPengelolaId,
+              family.categories,
+              state.holidays,
+              settings,
+              todayIso
+            )
+          : summarize(familyPeriods, family.categories, settings, todayIso, (t) =>
+              recordedBy(t, m.id, familyPengelolaId)
+            )
+      );
+    }
+    return { all, byMember };
     // Only the settings fields the computation reads
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    inFamily,
-    family?.transactions,
+    familyPeriods,
     family?.categories,
+    family?.transactions,
     familyMembers,
     familyPengelolaId,
+    payMode,
     state.holidays,
     state.settings.savingsTargetPercent,
     state.settings.savingsTargetBase,
@@ -599,29 +689,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     familyView !== 'all' && !familyMembers.some((m) => m.id === familyView) ? 'all' : familyView;
 
   const familyComputed = useMemo(() => {
-    if (!memberBooks || !family) return null;
-    if (effectiveView === 'all') {
-      const combined = combineFamilyBooks(memberBooks, family.categories, state.settings, todayIso);
-      return {
-        periodSummaries: combined,
-        activePeriodId: combined[combined.length - 1]?.period.id ?? '',
-      };
+    if (!familyBooksByView) return null;
+    if (effectiveView === 'all') return familyBooksByView.all;
+    return familyBooksByView.byMember.get(effectiveView) ?? familyBooksByView.all;
+  }, [familyBooksByView, effectiveView]);
+
+  // Family, one pay date: whoever records the salary that opens a new period, the
+  // pengelola's phone offers "Tutup periode lalu" once (the waiting id is device-local)
+  useEffect(() => {
+    const fam = familyRef.current;
+    if (!inFamily || payMode !== 'single' || !fam || fam.link.role !== 'pengelola') return;
+    if (!familyPeriods) return;
+    const periods = familyPeriods.periods;
+    const idx = periods.findIndex((p) => p.id === familyPeriods.activePeriodId);
+    const trigger = idx > 0 ? periods[idx].triggerTransactionId : null;
+    if (!trigger) return;
+    // Keyed by the period being closed, not by the salary: the salary that opens a cycle
+    // can change (a back-dated one), the period it closes does not
+    const previous = periods[idx - 1];
+    const key = previous.startDate;
+    const offered = fam.offeredCloseIds;
+    // First run after an update or a recovery: remember what is there, offer nothing old
+    if (offered === undefined) {
+      setFamily({ ...fam, offeredCloseIds: [key] });
+      return;
     }
-    const book = memberBooks.find((b) => b.member.id === effectiveView) ?? memberBooks[0];
-    return {
-      periodSummaries: book.summaries,
-      activePeriodId: book.summaries[book.activeIndex]?.period.id ?? '',
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memberBooks, effectiveView, family?.categories, state.settings.savingsTargetPercent, state.settings.savingsTargetBase, todayIso]);
+    if (offered.includes(key)) return;
+    const remember = [...offered, key].slice(-24);
+    const alreadyClosed = fam.transactions.some(
+      (t) =>
+        !t.deletedAt &&
+        Boolean(t.periodCloseOf) &&
+        t.date >= previous.startDate &&
+        t.date <= periods[idx].endDate
+    );
+    const hasRecords = (familyPeriods.transactionsByPeriod.get(previous.id) ?? []).length > 0;
+    setFamily({
+      ...fam,
+      offeredCloseIds: remember,
+      periodClosePendingTriggerId:
+        alreadyClosed || !hasRecords ? fam.periodClosePendingTriggerId : trigger,
+    });
+  }, [familyPeriods, inFamily, payMode, setFamily]);
 
   const familyMemberSummaries = useMemo(
     () =>
-      (memberBooks ?? []).filter((b) => !b.member.deletedAt).map((b) => ({
-        member: b.member,
-        summary: b.summaries[b.activeIndex] ?? null,
-      })),
-    [memberBooks]
+      familyMembers.map((m) => {
+        const books = familyBooksByView?.byMember.get(m.id);
+        return { member: m, summary: books ? activeSummary(books) : null };
+      }),
+    [familyBooksByView, familyMembers]
   );
 
   // Compute all payday periods and full period summaries deterministically
@@ -665,8 +782,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const previousSummary = selectedIndex > 0 ? periodSummaries[selectedIndex - 1] : null;
 
   const pendingTriggerId = state.settings.periodClosePendingTriggerId ?? null;
+  // In the family book only the one who owns the period closes it: the pengelola for the
+  // family pot ('single'), each earner for their own period ('each')
+  const closeAllowedHere =
+    !inFamily ||
+    (payMode === 'single'
+      ? family?.link.role === 'pengelola' && effectiveView === 'all'
+      : effectiveView === family?.link.myMemberId && familyMe?.earns !== false);
   const pendingPeriodClose = useMemo((): PendingPeriodClose | null => {
-    if (!pendingTriggerId) return null;
+    if (!pendingTriggerId || !closeAllowedHere) return null;
     const idx = periodSummaries.findIndex(
       (s) => s.period.triggerTransactionId === pendingTriggerId
     );
@@ -677,7 +801,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       previous: periodSummaries[idx - 1],
       current: periodSummaries[idx],
     };
-  }, [pendingTriggerId, periodSummaries]);
+  }, [closeAllowedHere, pendingTriggerId, periodSummaries]);
 
   // The salary was undone or the close finished elsewhere: nothing left to show, so the
   // sheet must not pop up later or keep catching Back
@@ -752,16 +876,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         state.categories.some((c) => c.id === input.categoryId && c.isSalaryTrigger);
       // Offer "Tutup periode lalu" only when this salary opens the newest period and an
       // older period with records sits right before it (not for back-dated salaries)
+      const newId = generateId('tx');
+      // Family, one pay date: only the salary near the family date opens a period; the
+      // others are income in the running one. Only the pengelola closes it.
+      const familySingle = inFamily && payMode === 'single';
+      const opensPeriod =
+        !familySingle ||
+        (input.type === 'income' &&
+          familyTriggerIds(
+            [
+              ...state.transactions,
+              { ...input, id: newId, createdAt: nowIso, updatedAt: nowIso, deletedAt: null },
+            ],
+            state.categories,
+            state.holidays,
+            familyPaydayValue,
+            familyPolicy
+          ).has(newId));
       const offerPeriodClose =
         !existingId &&
         input.type === 'income' &&
         isSalaryCategory &&
+        opensPeriod &&
+        (!familySingle || family?.link.role === 'pengelola') &&
         !state.transactions.some(
           (t) =>
             !t.deletedAt && t.type === 'income' && salaryIds.has(t.categoryId) && t.date > input.date
         ) &&
         state.transactions.some((t) => !t.deletedAt && t.date <= input.date);
-      const newId = generateId('tx');
       if (offerPeriodClose) {
         // Undoing this salary brings back whatever close was waiting before it
         prevPendingRef.current.set(
@@ -814,7 +956,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               showToast('Catatan dibatalkan.', 'neutral');
             },
           };
-      if (!existingId && input.type === 'income' && isSalaryCategory) {
+      if (!existingId && input.type === 'income' && isSalaryCategory && !opensPeriod) {
+        showToast('Gaji tercatat sebagai pemasukan di periode keluarga yang sedang jalan.', 'success', undoNew);
+      } else if (!existingId && input.type === 'income' && isSalaryCategory) {
         // Switch view immediately to the brand-new payday period
         setSelectedPeriodId(`period_${saved.id}`);
         showToast('Gaji tercatat. Periode gajian baru dimulai dari nol.', 'success', undoNew);
@@ -827,7 +971,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return saved;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mutateWithDirty, showToast, state.categories, state.transactions]
+    [
+      mutateWithDirty,
+      showToast,
+      state.categories,
+      state.transactions,
+      state.holidays,
+      inFamily,
+      payMode,
+      familyPaydayValue,
+      familyPolicy,
+      family?.link.role,
+    ]
   );
 
   // A salary goes (and comes back) together with the records its "Tutup periode" made,
@@ -1616,7 +1771,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const completeOnboarding = useCallback(
-    (input: OnboardingCompletionInput) => {
+    (input: OnboardingCompletionInput, opts?: { keepOpen?: boolean; quiet?: boolean }) => {
       const nowIso = new Date().toISOString();
       const sample = input.loadSampleAfter ? buildOptInSampleData(todayIso) : null;
       setPersonalState((prev) => ({
@@ -1627,7 +1782,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recurringBills: sample ? sample.recurringBills : prev.recurringBills,
         settings: {
           ...prev.settings,
-          onboardingCompleted: true,
+          onboardingCompleted: !opts?.keepOpen,
           defaultPayday: input.defaultPayday,
           paydayHolidayPolicy: input.paydayHolidayPolicy,
           savingsTargetPercent: input.savingsTargetPercent,
@@ -1641,6 +1796,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           updatedAt: nowIso,
         },
       }));
+      if (opts?.quiet) return;
       showToast(
         input.loadSampleAfter
           ? 'Pengaturan tersimpan dengan data contoh sementara.'
@@ -1948,6 +2104,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const newKey = pulled.familyKey;
         setFamily({
           ...merged,
+          serverSchema: pulled.payload.schemaVersion,
           // The pengelola changed the invite code: this device moves to the new one
           link: newKey ? { ...merged.link, familyKey: newKey } : merged.link,
           dirtySince: changedMeanwhile ? latest.dirtySince ?? new Date().toISOString() : null,
@@ -2024,7 +2181,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const createFamily = useCallback(
-    async (input: { familyName: string; myName: string }) => {
+    async (input: {
+      familyName: string;
+      myName: string;
+      payMode?: FamilyPayMode;
+      familyPayday?: number;
+      myEarns?: boolean;
+    }) => {
+      const current = familyRef.current;
+      if (current && current.members.some((m) => !m.deletedAt)) {
+        return {
+          ok: false,
+          message: `HP ini sudah tergabung di ${current.shared.familyName || current.link.familyName}. Keluar dulu dari keluarga itu di Pengaturan.`,
+        };
+      }
       const personal = personalRef.current;
       const { syncEndpointUrl, syncKey } = personal.settings;
       if (!syncEndpointUrl.trim() || !syncKey.trim()) {
@@ -2037,13 +2207,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ok: false, message: 'Isi nama keluarga dan nama kamu dulu.' };
       }
       const nowIso = new Date().toISOString();
-      const me = newMember(
-        input.myName,
-        'pengelola',
-        personal.settings.defaultPayday,
-        personal.settings.paydayHolidayPolicy,
-        MEMBER_COLORS[0]
-      );
+      const me = {
+        ...newMember(
+          input.myName,
+          'pengelola',
+          personal.settings.defaultPayday,
+          personal.settings.paydayHolidayPolicy,
+          MEMBER_COLORS[0]
+        ),
+        earns: input.myEarns !== false,
+      };
       // The family starts with the pengelola's own categories and budgets, plus the ones
       // "Tutup periode" needs, so an anggota never records into a category that is missing
       const categories = ensureSystemCategories(
@@ -2053,6 +2226,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       const shared = {
         familyName: input.familyName.trim(),
+        payMode: input.payMode ?? ('single' as FamilyPayMode),
+        familyPayday: Math.min(
+          28,
+          Math.max(1, Math.round(input.familyPayday ?? personal.settings.defaultPayday) || 1)
+        ),
+        familyPaydayPolicy: personal.settings.paydayHolidayPolicy,
         savingsTargetPercent: personal.settings.savingsTargetPercent,
         savingsTargetBase: personal.settings.savingsTargetBase,
         updatedAt: nowIso,
@@ -2093,6 +2272,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           defaultExpenseCategoryId: personal.settings.defaultExpenseCategoryId,
           periodClosePendingTriggerId: null,
           dirtySince: owner ? null : nowIso,
+          serverSchema: p.schemaVersion,
           lastSyncedAt: nowIso,
         });
         return {
@@ -2130,7 +2310,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const joinFamily = useCallback(
-    async (inviteText: string, input: { myName: string; payday: number }) => {
+    async (inviteText: string, input: { myName: string; payday: number | null }) => {
+      const current = familyRef.current;
+      if (current && current.members.some((m) => !m.deletedAt)) {
+        return {
+          ok: false,
+          message: `HP ini sudah tergabung di ${current.shared.familyName || current.link.familyName}. Keluar dulu dari keluarga itu di Pengaturan.`,
+        };
+      }
       const invite = decodeInvite(inviteText);
       if (!invite) {
         return {
@@ -2140,13 +2327,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (!input.myName.trim()) return { ok: false, message: 'Isi nama kamu dulu.' };
       const personal = personalRef.current;
-      const me = newMember(
-        input.myName,
-        'anggota',
-        input.payday,
-        personal.settings.paydayHolidayPolicy,
-        MEMBER_COLORS[1]
-      );
+      const me = {
+        ...newMember(
+          input.myName,
+          'anggota',
+          input.payday ?? personal.settings.defaultPayday,
+          personal.settings.paydayHolidayPolicy,
+          MEMBER_COLORS[1]
+        ),
+        earns: input.payday !== null,
+      };
       const res = await joinFamilyOnServer(invite, me);
       if (!res.ok || !res.payload) {
         return { ok: false, message: res.message || 'Gagal bergabung ke keluarga.' };
@@ -2180,6 +2370,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         defaultExpenseCategoryId: '',
         periodClosePendingTriggerId: null,
+        serverSchema: p.schemaVersion,
         // The chosen color still needs to reach the server
         dirtySince: color !== me.color ? nowIso : null,
         lastSyncedAt: nowIso,
@@ -2212,7 +2403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const updateMyFamilyProfile = useCallback(
-    (patch: { name?: string; color?: string }) => {
+    (patch: { name?: string; color?: string; earns?: boolean; payday?: number }) => {
       editFamily((fam, nowIso) => ({
         ...fam,
         members: fam.members.map((m) =>
@@ -2221,6 +2412,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ...m,
                 name: patch.name !== undefined && patch.name.trim() ? patch.name.trim() : m.name,
                 color: patch.color ?? m.color,
+                earns: patch.earns ?? m.earns,
+                payday:
+                  patch.payday !== undefined
+                    ? Math.min(28, Math.max(1, Math.round(patch.payday) || 1))
+                    : m.payday,
                 updatedAt: nowIso,
               }
             : m
@@ -2229,6 +2425,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [editFamily]
   );
+
+  const updateFamilySettings = useCallback(
+    (patch: {
+      familyName?: string;
+      payMode?: FamilyPayMode;
+      familyPayday?: number;
+      familyPaydayPolicy?: PaydayHolidayPolicy;
+    }) => {
+      const famNow = familyRef.current;
+      if (famNow?.link.role !== 'pengelola') return;
+      // An Apps Script older than v2.3.0 drops these, so phones would disagree
+      const oldServer = famNow.serverSchema !== undefined && famNow.serverSchema < 2;
+      if (oldServer && (patch.payMode || patch.familyPayday !== undefined || patch.familyPaydayPolicy)) {
+        showToast('Perbarui Apps Script di Google Sheet kamu dulu, baru cara dan tanggal gajian keluarga bisa diubah.', 'danger');
+        return;
+      }
+      editFamily((fam, nowIso) => {
+        const name = patch.familyName?.trim();
+        return {
+          ...fam,
+          shared: {
+            ...fam.shared,
+            ...(name ? { familyName: name } : {}),
+            ...(patch.payMode ? { payMode: patch.payMode } : {}),
+            ...(patch.familyPayday !== undefined
+              ? { familyPayday: Math.min(28, Math.max(1, Math.round(patch.familyPayday) || 1)) }
+              : {}),
+            ...(patch.familyPaydayPolicy ? { familyPaydayPolicy: patch.familyPaydayPolicy } : {}),
+            updatedAt: nowIso,
+          },
+          link: name ? { ...fam.link, familyName: name } : fam.link,
+        };
+      });
+      setSelectedPeriodId('');
+    },
+    [editFamily, showToast]
+  );
+
+  // Once, on the pengelola's phone: a family from before v2.3.0 gets its family date
+  // written down, so the date never depends on which phone is looking
+  useEffect(() => {
+    if (!inFamily || !family || family.link.role !== 'pengelola') return;
+    if (family.shared.familyPayday !== undefined || !familyOwner) return;
+    if (family.serverSchema === undefined || family.serverSchema < 2) return;
+    updateFamilySettings({
+      familyPayday: familyOwner.payday,
+      familyPaydayPolicy: familyOwner.paydayHolidayPolicy,
+    });
+  }, [family, familyOwner, inFamily, updateFamilySettings]);
 
   const removeFamilyMember = useCallback(
     (memberId: string) => {
@@ -2427,6 +2672,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     removeFamilyMember,
     leaveFamily,
     rotateFamilyInvite,
+    familyPayMode: payMode,
+    familyPayday: family ? familyPaydayValue : null,
+    familyServerOutdated: Boolean(
+      inFamily && family?.serverSchema !== undefined && family.serverSchema < 2
+    ),
+    canClosePeriod: closeAllowedHere,
+    updateFamilySettings,
   // Every entry is state, a memo or a useCallback, so this list is exactly the deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [
@@ -2446,6 +2698,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     familyMemberSummaries, familySyncing, familySyncError, canEditBudget, canEditTransaction,
     memberById, createFamily, joinFamily, getFamilyInviteMessage, syncFamilyNow,
     updateMyFamilyProfile, removeFamilyMember, leaveFamily, rotateFamilyInvite,
+    payMode, updateFamilySettings, familyPaydayValue, closeAllowedHere,
   ]);
 
   const toastValue = useMemo(() => ({ toast, dismissToast }), [toast, dismissToast]);

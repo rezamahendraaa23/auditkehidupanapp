@@ -14,6 +14,8 @@ interface HeroBalanceCardProps {
   onOpenSavings?: (origin?: HTMLElement) => void;
   /** "Sesuaikan saldo": match the remaining amount to the real balance */
   onAdjustBalance?: () => void;
+  /** Overrides "Sisa sampai gajian" / "Sisa akhir periode" (the family pot, for one) */
+  label?: string;
 }
 
 /**
@@ -27,6 +29,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
   onOpenFlow,
   onOpenSavings,
   onAdjustBalance,
+  label,
 }) => {
   const { state } = useAppStore();
   const hidden = state.settings.privacyHidden;
@@ -152,7 +155,7 @@ export const HeroBalanceCard: React.FC<HeroBalanceCardProps> = ({
     >
       <div className="rk-hero-head">
         <div className="rk-k">
-          {period.isActive ? 'Sisa sampai gajian' : 'Sisa akhir periode'}
+          {label ?? (period.isActive ? 'Sisa sampai gajian' : 'Sisa akhir periode')}
           {statusWord && (
             <span className={`rk-status ${ahead ? 'st-ok' : 'st-over'}`}>{statusWord}</span>
           )}

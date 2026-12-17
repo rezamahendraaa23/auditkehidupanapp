@@ -4,10 +4,11 @@ import { Share } from '@capacitor/share';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { ModalPortal } from '../common/ModalPortal';
 import { NumberField } from '../common/NumberField';
+import { Switch } from '../common/Switch';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { AppIcon } from '../icons/Icons';
 import { useAppStore } from '../../store/useAppStore';
-import type { FamilyMember } from '../../types/family';
+import type { FamilyMember, FamilyPayMode } from '../../types/family';
 import { formatAgo } from './useFamilyTx';
 import './family.css';
 
@@ -20,6 +21,61 @@ interface FamilySheetProps {
 
 type View = 'intro' | 'create' | 'join';
 
+const PAY_MODES: Array<{ id: FamilyPayMode; title: string; desc: string }> = [
+  {
+    id: 'single',
+    title: 'Satu tanggal gajian',
+    desc: 'Disarankan. Satu tanggal dan satu kantong uang untuk semua. Gaji anggota lain masuk sebagai pemasukan keluarga.',
+  },
+  {
+    id: 'each',
+    title: 'Masing-masing punya tanggal gajian',
+    desc: 'Yang gajian punya periodenya sendiri. Tampilan Keluarga tetap dihitung dari tanggal gajian keluarga.',
+  },
+];
+
+/** Pay dates are 1 to 28: '' while empty, 0 while half typed */
+const clampDay = (n: number, raw: string): number | '' =>
+  raw === '' ? '' : Math.min(28, Math.max(0, Math.round(n)));
+const validDay = (d: number | '') => typeof d === 'number' && d >= 1 && d <= 28;
+const DAY_ERROR = 'Tanggal gajian diisi 1 sampai 28 (gajian akhir bulan pilih 28).';
+
+const PayModeChoice: React.FC<{
+  value: FamilyPayMode;
+  onChange: (m: FamilyPayMode) => void;
+  disabled?: boolean;
+}> = ({ value, onChange, disabled }) => (
+  <div role="group" aria-label="Cara gajian" className="fm-modes">
+    {PAY_MODES.map((m) => (
+      <button
+        key={m.id}
+        type="button"
+        aria-pressed={value === m.id}
+        disabled={disabled}
+        onClick={() => onChange(m.id)}
+      >
+        <b>{m.title}</b>
+        <span>{m.desc}</span>
+      </button>
+    ))}
+  </div>
+);
+
+/** "Saya punya gajian sendiri" with its on/off switch */
+const EarnsRow: React.FC<{ checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }> = ({
+  checked,
+  onChange,
+  disabled,
+}) => (
+  <div className="fm-row">
+    <span className="fm-t">
+      <b>Saya punya gajian sendiri</b>
+      <span>{checked ? 'Gaji kamu ikut dicatat di buku keluarga' : 'Kamu memakai uang keluarga'}</span>
+    </span>
+    <Switch checked={checked} onChange={onChange} label="Saya punya gajian sendiri" disabled={disabled} />
+  </div>
+);
+
 type Confirm =
   | { kind: 'remove'; member: FamilyMember }
   | { kind: 'rotate' }
@@ -27,6 +83,7 @@ type Confirm =
   | null;
 
 export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenBackupSetup }) => {
+  const store = useAppStore();
   const {
     state,
     showToast,
@@ -44,14 +101,26 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
     removeFamilyMember,
     leaveFamily,
     rotateFamilyInvite,
-  } = useAppStore();
+    familyPayMode,
+    updateFamilySettings,
+    familyServerOutdated,
+  } = store;
   const sheet = useSheetMotion(open, onClose);
+  // The family's own pay date. In 'single' mode it is also the payday the screens show.
+  const familyPayday: number | null = store.familyPayday;
 
   const [view, setView] = useState<View>('intro');
   const [familyName, setFamilyName] = useState('');
   const [myName, setMyName] = useState('');
   const [inviteText, setInviteText] = useState('');
   const [payday, setPayday] = useState<number | ''>(state.settings.defaultPayday || '');
+  const [payMode, setPayMode] = useState<FamilyPayMode>('single');
+  const [famPayday, setFamPayday] = useState<number | ''>(state.settings.defaultPayday || '');
+  const [myEarns, setMyEarns] = useState(true);
+  const [joinEarns, setJoinEarns] = useState(true);
+  const [famNameDraft, setFamNameDraft] = useState('');
+  const [famPaydayDraft, setFamPaydayDraft] = useState<number | ''>('');
+  const [myPaydayDraft, setMyPaydayDraft] = useState<number | ''>('');
   const [pending, setPending] = useState<null | 'create' | 'join' | 'sync' | 'rotate' | 'share'>(null);
   const [error, setError] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
@@ -71,6 +140,15 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
   useEffect(() => {
     setNameDraft(familyMe?.name ?? '');
   }, [familyMe?.name]);
+  useEffect(() => {
+    setFamNameDraft(familyLink?.familyName ?? '');
+  }, [familyLink?.familyName]);
+  useEffect(() => {
+    setFamPaydayDraft(familyPayday ?? '');
+  }, [familyPayday]);
+  useEffect(() => {
+    setMyPaydayDraft(familyMe?.payday ?? '');
+  }, [familyMe?.payday]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,10 +177,20 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
       setError('Isi nama keluarga dan nama kamu dulu.');
       return;
     }
+    if (!validDay(famPayday)) {
+      setError(DAY_ERROR);
+      return;
+    }
     setError(null);
     setPending('create');
     try {
-      const res = await createFamily({ familyName: fName, myName: mName });
+      const res = await createFamily({
+        familyName: fName,
+        myName: mName,
+        payMode,
+        familyPayday: famPayday as number,
+        myEarns,
+      });
       if (res.ok) showToast(res.message || 'Keluarga siap. Sekarang undang anggotanya.', 'success');
       else setError(res.message || 'Keluarga belum bisa dibuat. Coba lagi.');
     } catch {
@@ -116,7 +204,6 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
     e.preventDefault();
     if (busy) return;
     const mName = myName.trim();
-    const day = typeof payday === 'number' ? payday : 0;
     if (!inviteText.trim()) {
       setError('Tempel dulu pesan undangan dari pengelola.');
       return;
@@ -125,14 +212,17 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
       setError('Isi nama kamu dulu.');
       return;
     }
-    if (day < 1 || day > 28) {
-      setError('Tanggal gajian diisi 1 sampai 28 (gajian akhir bulan pilih 28).');
+    if (joinEarns && !validDay(payday)) {
+      setError(DAY_ERROR);
       return;
     }
     setError(null);
     setPending('join');
     try {
-      const res = await joinFamily(inviteText, { myName: mName, payday: day });
+      const res = await joinFamily(inviteText, {
+        myName: mName,
+        payday: joinEarns ? (payday as number) : null,
+      });
       if (res.ok) showToast(res.message || 'Kamu sudah masuk ke buku keluarga.', 'success');
       else setError(res.message || 'Belum bisa gabung. Cek lagi pesan undangannya.');
     } catch {
@@ -211,6 +301,52 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
     if (!next || next === familyMe?.name) return;
     updateMyFamilyProfile({ name: next });
     showToast('Nama kamu diperbarui.', 'success');
+  };
+
+  const handleSaveFamilyName = () => {
+    const next = famNameDraft.trim();
+    if (!next || next === familyLink?.familyName) return;
+    updateFamilySettings({ familyName: next });
+    showToast('Nama keluarga diperbarui.', 'success');
+  };
+
+  const handlePayMode = (m: FamilyPayMode) => {
+    if (m === familyPayMode) return;
+    updateFamilySettings({ payMode: m });
+    showToast(
+      m === 'single'
+        ? 'Sekarang semua ikut satu tanggal gajian keluarga.'
+        : 'Sekarang yang gajian punya periodenya sendiri.',
+      'success'
+    );
+  };
+
+  const handleSaveFamilyPayday = () => {
+    if (!validDay(famPaydayDraft)) {
+      showToast(DAY_ERROR, 'danger');
+      return;
+    }
+    updateFamilySettings({ familyPayday: famPaydayDraft as number });
+    showToast(`Tanggal gajian keluarga jadi tanggal ${famPaydayDraft}.`, 'success');
+  };
+
+  const myEarnsNow = familyMe?.earns !== false;
+  const handleMyEarns = (next: boolean) => {
+    if (next && !validDay(myPaydayDraft)) {
+      updateMyFamilyProfile({ earns: true, payday: state.settings.defaultPayday || 28 });
+    } else {
+      updateMyFamilyProfile({ earns: next });
+    }
+    showToast(next ? 'Gajian kamu dicatat.' : 'Kamu tercatat tidak gajian sendiri.', 'success');
+  };
+
+  const handleSaveMyPayday = () => {
+    if (!validDay(myPaydayDraft)) {
+      showToast(DAY_ERROR, 'danger');
+      return;
+    }
+    updateMyFamilyProfile({ payday: myPaydayDraft as number });
+    showToast(`Tanggal gajian kamu jadi tanggal ${myPaydayDraft}.`, 'success');
   };
 
   const runConfirm = async () => {
@@ -337,10 +473,99 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                   </button>
                 </div>
 
+                {isPengelola ? (
+                  <>
+                    <h3 className="fm-h3">Pengaturan keluarga</h3>
+                    <label className="fm-field">
+                      <span>Nama keluarga</span>
+                      <div className="flex gap-2">
+                        <input
+                          className="fm-input"
+                          value={famNameDraft}
+                          maxLength={40}
+                          autoComplete="off"
+                          onChange={(e) => setFamNameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveFamilyName();
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="fm-ghost shrink-0"
+                          onClick={handleSaveFamilyName}
+                          disabled={!famNameDraft.trim() || famNameDraft.trim() === familyLink.familyName}
+                        >
+                          Simpan
+                        </button>
+                      </div>
+                    </label>
+
+                    <div className="fm-field mt-4">
+                      <span>Cara gajian</span>
+                      <PayModeChoice
+                        value={familyPayMode}
+                        onChange={handlePayMode}
+                        disabled={busy || familyServerOutdated}
+                      />
+                      {familyServerOutdated && (
+                        <p className="fm-note">
+                          Apps Script di Google Sheet kamu masih versi lama, jadi cara gajian dan
+                          status tidak gajian belum ikut tersimpan. Perbarui Code.gs lalu deploy
+                          versi baru dulu.
+                        </p>
+                      )}
+                    </div>
+
+                    <label className="fm-field mt-4">
+                      <span>Tanggal gajian keluarga</span>
+                      <div className="flex gap-2">
+                        <NumberField
+                          className="fm-input num-tabular"
+                          value={famPaydayDraft}
+                          emptyWhenZero
+                          maxLength={2}
+                          placeholder="1 sampai 28"
+                          onValueChange={(n, raw) => setFamPaydayDraft(clampDay(n, raw))}
+                        />
+                        <button
+                          type="button"
+                          className="fm-ghost shrink-0"
+                          onClick={handleSaveFamilyPayday}
+                          disabled={famPaydayDraft === (familyPayday ?? '')}
+                        >
+                          Simpan
+                        </button>
+                      </div>
+                    </label>
+                    <p className="mt-2 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      {familyPayMode === 'single'
+                        ? 'Periode semua anggota mulai dari tanggal ini.'
+                        : 'Dipakai untuk tampilan Keluarga. Yang gajian tetap memakai tanggalnya sendiri.'}
+                    </p>
+                  </>
+                ) : (
+                  <div className="fm-note mt-2">
+                    {familyPayMode === 'single'
+                      ? `Keluarga ini memakai satu tanggal gajian${familyPayday ? `, tanggal ${familyPayday}` : ''}. Semua anggota berbagi satu kantong uang.`
+                      : 'Di keluarga ini yang gajian punya periodenya sendiri. Cara gajian diatur oleh pengelola.'}
+                  </div>
+                )}
+
                 <h3 className="fm-h3">Anggota ({familyMembers.length})</h3>
+                {familyPayMode === 'single' && familyPayday && (
+                  <p className="mb-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Gajian keluarga tanggal {familyPayday}
+                  </p>
+                )}
                 <div style={{ borderTop: '1px solid var(--line)' }}>
                   {familyMembers.map((m) => {
                     const isMe = familyMe?.id === m.id;
+                    const earns = m.earns !== false;
+                    const payLine = !earns
+                      ? 'Tidak gajian'
+                      : familyPayMode === 'single'
+                        ? 'Punya gajian'
+                        : `Gajian tgl ${m.payday}`;
                     return (
                       <div key={m.id} className="fm-member">
                         <span aria-hidden="true" className="fm-dot" style={{ backgroundColor: m.color, width: 9, height: 9 }} />
@@ -350,7 +575,7 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                             {isMe && <span className="fm-me">kamu</span>}
                           </b>
                           <span>
-                            {m.role === 'pengelola' ? 'Pengelola' : 'Anggota'}, gajian tgl {m.payday}
+                            {m.role === 'pengelola' ? 'Pengelola' : 'Anggota'}, {payLine.charAt(0).toLowerCase() + payLine.slice(1)}
                           </span>
                         </span>
                         {isPengelola && !isMe && (
@@ -382,34 +607,64 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                   Anggota baru tinggal salin pesannya, lalu pilih Gabung keluarga.
                 </p>
 
-                <h3 className="fm-h3">Nama kamu di keluarga</h3>
-                <div className="flex gap-2">
-                  <label htmlFor="family-my-name" className="sr-only">
-                    Nama kamu
-                  </label>
-                  <input
-                    id="family-my-name"
-                    className="fm-input"
-                    value={nameDraft}
-                    maxLength={30}
-                    autoComplete="off"
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSaveName();
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="fm-ghost shrink-0"
-                    onClick={handleSaveName}
-                    disabled={!nameDraft.trim() || nameDraft.trim() === familyMe?.name}
-                  >
-                    Simpan
-                  </button>
+                <h3 className="fm-h3">Kamu di keluarga</h3>
+                <label className="fm-field">
+                  <span>Nama kamu</span>
+                  <div className="flex gap-2">
+                    <input
+                      id="family-my-name"
+                      className="fm-input"
+                      value={nameDraft}
+                      maxLength={30}
+                      autoComplete="off"
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveName();
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="fm-ghost shrink-0"
+                      onClick={handleSaveName}
+                      disabled={!nameDraft.trim() || nameDraft.trim() === familyMe?.name}
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </label>
+                <div className="mt-2">
+                  <EarnsRow checked={myEarnsNow} onChange={handleMyEarns} disabled={busy} />
                 </div>
-                <p className="mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  Tanggal gajian kamu diatur di Pengaturan, Siklus. Tiap anggota punya periodenya sendiri.
-                </p>
+                {myEarnsNow && (
+                  <>
+                    <label className="fm-field mt-3">
+                      <span>Tanggal gajian kamu</span>
+                      <div className="flex gap-2">
+                        <NumberField
+                          className="fm-input num-tabular"
+                          value={myPaydayDraft}
+                          emptyWhenZero
+                          maxLength={2}
+                          placeholder="1 sampai 28"
+                          onValueChange={(n, raw) => setMyPaydayDraft(clampDay(n, raw))}
+                        />
+                        <button
+                          type="button"
+                          className="fm-ghost shrink-0"
+                          onClick={handleSaveMyPayday}
+                          disabled={myPaydayDraft === (familyMe?.payday ?? '')}
+                        >
+                          Simpan
+                        </button>
+                      </div>
+                    </label>
+                    <p className="mt-2 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      {familyPayMode === 'single'
+                        ? 'Baru dipakai kalau keluarga memakai cara Masing-masing punya tanggal gajian. Sekarang semua ikut tanggal gajian keluarga.'
+                        : 'Periode kamu dihitung dari tanggal ini, terpisah dari anggota lain.'}
+                    </p>
+                  </>
+                )}
 
                 {isPengelola && (
                   <>
@@ -444,8 +699,8 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
             ) : view === 'intro' ? (
               <>
                 <p className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Satu buku bareng keluarga. Tiap orang mencatat dari HP sendiri, gajiannya tetap
-                  masing-masing, dan kamu bisa lihat siapa pakai berapa.
+                  Satu buku bareng keluarga. Tiap orang mencatat dari HP sendiri, dan kamu bisa
+                  lihat siapa pakai berapa.
                 </p>
                 <div className="mt-4" style={{ borderTop: '1px solid var(--line)' }}>
                   <button type="button" className="fm-choice" onClick={() => go('create')}>
@@ -468,7 +723,7 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                   </button>
                 </div>
                 <p className="mt-4 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Buku Pribadi kamu tidak ikut dibagikan. Pindah kapan saja lewat tombol Pribadi di atas.
+                  Buku Pribadi kamu tidak ikut dibagikan. Pindah kapan saja di Pengaturan, Mode.
                 </p>
               </>
             ) : view === 'create' ? (
@@ -515,6 +770,23 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                       onChange={(e) => setMyName(e.target.value)}
                     />
                   </label>
+                  <div className="fm-field">
+                    <span>Cara gajian</span>
+                    <PayModeChoice value={payMode} onChange={setPayMode} disabled={busy} />
+                  </div>
+                  <label className="fm-field">
+                    <span>Tanggal gajian keluarga</span>
+                    <NumberField
+                      className="fm-input num-tabular"
+                      value={famPayday}
+                      emptyWhenZero
+                      maxLength={2}
+                      placeholder="1 sampai 28"
+                      disabled={busy}
+                      onValueChange={(n, raw) => setFamPayday(clampDay(n, raw))}
+                    />
+                  </label>
+                  <EarnsRow checked={myEarns} onChange={setMyEarns} disabled={busy} />
                   <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                     Data keluarga masuk ke Google Sheet kamu, di tab terpisah dari cadangan pribadi.
                   </p>
@@ -573,20 +845,25 @@ export const FamilySheet: React.FC<FamilySheetProps> = ({ open, onClose, onOpenB
                     onChange={(e) => setMyName(e.target.value)}
                   />
                 </label>
-                <label className="fm-field">
-                  <span>Tanggal gajian kamu</span>
-                  <NumberField
-                    className="fm-input num-tabular"
-                    value={payday}
-                    emptyWhenZero
-                    maxLength={2}
-                    placeholder="1 sampai 28"
-                    disabled={busy}
-                    onValueChange={(n, raw) => setPayday(raw === '' ? '' : Math.min(28, Math.max(0, Math.round(n))))}
-                  />
-                </label>
+                <EarnsRow checked={joinEarns} onChange={setJoinEarns} disabled={busy} />
+                {joinEarns && (
+                  <label className="fm-field">
+                    <span>Tanggal gajian kamu</span>
+                    <NumberField
+                      className="fm-input num-tabular"
+                      value={payday}
+                      emptyWhenZero
+                      maxLength={2}
+                      placeholder="1 sampai 28"
+                      disabled={busy}
+                      onValueChange={(n, raw) => setPayday(clampDay(n, raw))}
+                    />
+                  </label>
+                )}
                 <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Periode kamu dihitung dari tanggal ini, terpisah dari anggota lain.
+                  {joinEarns
+                    ? 'Kalau keluarga memakai satu tanggal gajian, periode kamu ikut tanggal keluarga.'
+                    : 'Kamu tetap bisa mencatat pengeluaran dari uang keluarga.'}
                 </p>
                 {error && (
                   <p role="alert" className="fm-error">

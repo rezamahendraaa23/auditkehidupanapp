@@ -562,7 +562,6 @@ const AppShell: React.FC = () => {
           activeTab={activeTab}
           showPeriodSelector={activeTab !== 'pengaturan'}
           onOpenSettings={handleOpenSettings}
-          onOpenFamily={() => setFamilyOpen(true)}
         />
 
         {/* Home: a clear "update needed" card with what changed, only on Ringkasan */}

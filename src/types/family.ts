@@ -16,9 +16,14 @@ export interface FamilyMember {
   id: string;
   name: string;
   role: FamilyRole;
-  /** Each member keeps their own pay period */
+  /**
+   * Their own pay date. Only used when they earn and the family runs on 'each'; kept so
+   * a switch of mode needs no re-entry.
+   */
   payday: number;
   paydayHolidayPolicy: PaydayHolidayPolicy;
+  /** false: no salary of their own (they spend from the family pot). Missing = true. */
+  earns?: boolean;
   color: string;
   joinedAt: string;
   updatedAt: string;
@@ -38,8 +43,19 @@ export interface FamilyLink {
 }
 
 /** Settings the whole family shares (set by the pengelola) */
+/**
+ * single: one family pay date, one pot, one period for everyone.
+ * each: every earner keeps their own period; the family view still runs on familyPayday.
+ */
+export type FamilyPayMode = 'single' | 'each';
+
 export interface FamilySharedSettings {
   familyName: string;
+  /** Missing = 'single' */
+  payMode?: FamilyPayMode;
+  /** The family's pay date (1 to 28), chosen by the pengelola */
+  familyPayday?: number;
+  familyPaydayPolicy?: PaydayHolidayPolicy;
   savingsTargetPercent: number;
   savingsTargetBase: 'all_income' | 'salary_only';
   updatedAt: string;
@@ -87,6 +103,10 @@ export interface FamilyStore {
   /** Device-local, like the personal book's settings of the same name */
   defaultExpenseCategoryId: string;
   periodClosePendingTriggerId: string | null;
+  /** Salaries whose "Tutup periode lalu" this device already offered (device-local) */
+  offeredCloseIds?: string[];
+  /** Family data version the pengelola's Apps Script answers with (missing: too old) */
+  serverSchema?: number;
   dirtySince: string | null;
   lastSyncedAt: string | null;
 }

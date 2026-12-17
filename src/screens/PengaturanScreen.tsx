@@ -113,11 +113,27 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
     pendingPeriodClose,
     openPeriodClose,
     workspaceMode,
+    switchWorkspace,
     canEditBudget,
     familyLink,
+    familyMe,
+    familyPayMode,
   } = useAppStore();
   // Anggota in family mode: categories and the shared savings target are the pengelola's
   const budgetReadOnly = workspaceMode === 'family' && !canEditBudget;
+  const inFamilyMode = workspaceMode === 'family';
+  // The payday control in family mode: the family's date ('single', the pengelola's to set)
+  // or my own ('each', only when I earn)
+  const paydayControl: 'personal' | 'family' | 'family-read' | 'mine' | 'none' = !inFamilyMode
+    ? 'personal'
+    : familyPayMode === 'single'
+      ? familyLink?.role === 'pengelola'
+        ? 'family'
+        : 'family-read'
+      : familyMe?.earns === false
+        ? 'none'
+        : 'mine';
+  const paydayLocked = paydayControl === 'family-read';
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => tabRequest?.tab ?? 'umum');
   useEffect(() => {
@@ -842,6 +858,90 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
       {activeTab === 'umum' && (
         <div key="tab-umum" className="tab-panel-enter space-y-3.5">
           <section className={CARD_CLASS} style={CARD_STYLE}>
+            <h2 className="font-display text-sm font-bold">Mode</h2>
+
+            <SettingRow
+              title="Buku yang dipakai"
+              hint={
+                inFamilyMode
+                  ? 'Buku bersama keluarga. Buku Pribadi tetap aman di HP ini.'
+                  : 'Catatan kamu sendiri, tidak dibagikan ke siapa pun'
+              }
+            >
+              <div
+                role="group"
+                aria-label="Mode buku"
+                className="grid shrink-0 grid-cols-2 gap-0.5 rounded-xl border p-0.5"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {(
+                  [
+                    { id: 'personal', label: 'Pribadi' },
+                    { id: 'family', label: 'Keluarga' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = workspaceMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (selected) return;
+                        if (opt.id === 'family') {
+                          if (familyLink) switchWorkspace('family');
+                          else onOpenFamily?.();
+                          return;
+                        }
+                        setPendingConfirm({
+                          title: 'Pindah ke buku Pribadi?',
+                          description: 'Buku keluarga tetap aman di HP ini, kamu bisa balik kapan saja.',
+                          confirmLabel: 'Pindah',
+                          onConfirm: () => {
+                            setPendingConfirm(null);
+                            switchWorkspace('personal');
+                          },
+                        });
+                      }}
+                      className="pressable flex min-h-[40px] items-center justify-center rounded-[10px] px-3 text-xs font-semibold"
+                      style={
+                        selected
+                          ? { backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)' }
+                          : { backgroundColor: 'transparent', color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </SettingRow>
+
+            {familyLink && onOpenFamily && (
+              <button
+                type="button"
+                onClick={onOpenFamily}
+                className="pressable mt-3 flex min-h-[56px] w-full items-center gap-3 border-t pt-3 text-left"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  <AppIcon name="users" size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13.5px] font-semibold leading-snug">Keluarga</span>
+                  <span className="mt-0.5 block truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    {familyLink.familyName}, kamu {familyLink.role === 'pengelola' ? 'pengelola' : 'anggota'}
+                  </span>
+                </span>
+                <AppIcon name="chevron-right" size={18} />
+              </button>
+            )}
+          </section>
+
+          <section className={CARD_CLASS} style={CARD_STYLE}>
             <h2 className="font-display text-sm font-bold">Tampilan dan privasi</h2>
 
             <SettingRow
@@ -1235,14 +1335,19 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid gap-3 ${paydayControl === 'none' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {paydayControl !== 'none' && (
               <div>
                 <label
                   htmlFor="default-payday"
                   className="mb-1.5 block text-xs font-semibold"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Tanggal gajian
+                  {paydayControl === 'personal'
+                    ? 'Tanggal gajian'
+                    : paydayControl === 'mine'
+                      ? 'Tanggal gajian kamu'
+                      : 'Tanggal gajian keluarga'}
                 </label>
                 <input
                   id="default-payday"
@@ -1250,11 +1355,12 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
                   min="1"
                   max="28"
                   value={draftPayday}
+                  disabled={paydayLocked}
                   onChange={(e) => {
                     const v = Math.min(28, Math.max(1, Number(e.target.value) || 28));
                     setDraftPayday(v);
                   }}
-                  className="num-tabular min-h-[44px] w-full rounded-xl border px-3 text-sm font-bold"
+                  className="num-tabular min-h-[44px] w-full rounded-xl border px-3 text-sm font-bold disabled:opacity-60"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -1262,6 +1368,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
                   }}
                 />
               </div>
+              )}
 
               <div>
                 <label
@@ -1287,6 +1394,19 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
               </div>
             </div>
 
+            {inFamilyMode && (
+              <p className="text-[11.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                {paydayControl === 'family'
+                  ? 'Satu tanggal untuk seluruh keluarga. Periode semua anggota ikut tanggal ini.'
+                  : paydayControl === 'family-read'
+                    ? 'Tanggal gajian keluarga diatur oleh pengelola. Periode kamu ikut tanggal ini.'
+                    : paydayControl === 'mine'
+                      ? 'Periode kamu dihitung dari tanggal ini, terpisah dari anggota lain.'
+                      : 'Kamu tidak punya gajian sendiri, jadi tidak ada tanggal gajian untuk diatur. Sudah gajian sekarang? Ubah di tab Umum, Keluarga.'}
+              </p>
+            )}
+
+            {paydayControl !== 'none' && (
             <div>
               <label
                 htmlFor="payday-holiday-policy"
@@ -1298,10 +1418,11 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
               <select
                 id="payday-holiday-policy"
                 value={draftHolidayPolicy}
+                disabled={paydayLocked}
                 onChange={(e) =>
                   setDraftHolidayPolicy(e.target.value as PaydayHolidayPolicy)
                 }
-                className="min-h-[44px] w-full rounded-xl border px-3 text-xs font-semibold"
+                className="min-h-[44px] w-full rounded-xl border px-3 text-xs font-semibold disabled:opacity-60"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -1315,6 +1436,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
                 <option value="exact">Tetap di tanggal tersebut (tanpa geser)</option>
               </select>
             </div>
+            )}
 
             <div>
               <div
@@ -1390,6 +1512,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
               </button>
             </div>
 
+            {paydayControl !== 'none' && (
             <div
               className="rounded-2xl border p-3"
               style={{
@@ -1423,6 +1546,7 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
                 ))}
               </div>
             </div>
+            )}
           </section>
 
           {budgetReadOnly ? (

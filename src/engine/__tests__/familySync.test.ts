@@ -140,6 +140,83 @@ describe('normalizeFamilyPayload', () => {
       savingsTargetBase: 'salary_only',
       updatedAt: '',
     });
+    expect(out!.settings).not.toHaveProperty('payMode');
+    expect(out!.settings).not.toHaveProperty('familyPayday');
+    expect(out!.settings).not.toHaveProperty('familyPaydayPolicy');
+  });
+
+  it('passes earns through; missing or blank means the member earns', () => {
+    const out = normalizeFamilyPayload({
+      familyId: 'fam_1',
+      members: [
+        { id: 'm_missing', name: 'A' },
+        { id: 'm_blank', name: 'B', earns: '' },
+        { id: 'm_true', name: 'C', earns: true },
+        { id: 'm_false', name: 'D', earns: false },
+        { id: 'm_false_text', name: 'E', earns: 'FALSE' },
+        { id: 'm_zero', name: 'F', earns: 0 },
+      ],
+    });
+    expect(out!.members.map((m) => [m.id, m.earns])).toEqual([
+      ['m_missing', true],
+      ['m_blank', true],
+      ['m_true', true],
+      ['m_false', false],
+      ['m_false_text', false],
+      ['m_zero', false],
+    ]);
+  });
+
+  it('clamps member pay dates to 1 to 28', () => {
+    const out = normalizeFamilyPayload({
+      familyId: 'fam_1',
+      members: [
+        { id: 'a', payday: 31 },
+        { id: 'b', payday: '0' },
+        { id: 'c', payday: '15.4' },
+        { id: 'd', payday: '' },
+        { id: 'e', payday: 'x' },
+      ],
+    });
+    expect(out!.members.map((m) => m.payday)).toEqual([28, 1, 15, 28, 28]);
+  });
+
+  it('passes the family pay settings through, sanitized', () => {
+    const good = normalizeFamilyPayload({
+      familyId: 'fam_1',
+      settings: {
+        familyName: 'Keluarga Kita',
+        payMode: 'each',
+        familyPayday: '25',
+        familyPaydayPolicy: 'next_workday',
+        savingsTargetPercent: 10,
+        savingsTargetBase: 'all_income',
+        updatedAt: '2026-12-18T00:00:00.000Z',
+      },
+    });
+    expect(good!.settings).toEqual({
+      familyName: 'Keluarga Kita',
+      payMode: 'each',
+      familyPayday: 25,
+      familyPaydayPolicy: 'next_workday',
+      savingsTargetPercent: 10,
+      savingsTargetBase: 'all_income',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+    });
+
+    expect(normalizeFamilyPayload({ settings: { payMode: 'single', familyPayday: 31 } })!.settings).toMatchObject({
+      payMode: 'single',
+      familyPayday: 28,
+    });
+    expect(normalizeFamilyPayload({ settings: { familyPayday: -3 } })!.settings!.familyPayday).toBe(1);
+
+    const bad = normalizeFamilyPayload({
+      settings: { payMode: 'both', familyPayday: 'abc', familyPaydayPolicy: 'whenever' },
+    });
+    expect(bad!.settings).not.toHaveProperty('payMode');
+    expect(bad!.settings).not.toHaveProperty('familyPayday');
+    expect(bad!.settings).not.toHaveProperty('familyPaydayPolicy');
+    expect(normalizeFamilyPayload({ settings: { familyPayday: true } })!.settings).not.toHaveProperty('familyPayday');
   });
 });
 

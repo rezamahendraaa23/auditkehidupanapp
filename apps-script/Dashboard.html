@@ -179,6 +179,15 @@
     .period-nav .select { max-width: min(360px, 60vw); border-color: transparent; font-weight: 600; color: var(--text-2); padding: 0 8px; }
     .period-nav .select:hover { border-color: var(--line-2); }
 
+    /* Book switch: Keluarga or Pribadi, only when the sheet has a family */
+    .book-switch { display: inline-flex; gap: 2px; margin-top: 30px; padding: 3px; border: 1px solid var(--line-2); border-radius: 999px; }
+    .book-btn { min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s; }
+    .book-btn:hover { color: var(--text); }
+    .book-btn.active { background: var(--ink); color: var(--on-ink); }
+    .fam-head { align-items: flex-end; padding-bottom: 12px; }
+    .fam-title { font-weight: 300; font-size: clamp(26px, 3vw, 40px); letter-spacing: -0.02em; margin-top: 4px; overflow-wrap: anywhere; }
+    .who { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
     .dash-notice { margin-top: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--over); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 
     /* Hero: the number is the design */
@@ -491,7 +500,12 @@
       <button id="dashNoticeClose" type="button" class="btn btn-sm">Tutup</button>
     </div>
 
-    <div class="view-bar">
+    <div id="bookSwitch" class="book-switch hidden" role="group" aria-label="Pilih buku">
+      <button id="bookFamilyBtn" type="button" class="book-btn" aria-pressed="false">Keluarga</button>
+      <button id="bookPersonalBtn" type="button" class="book-btn active" aria-pressed="true">Pribadi</button>
+    </div>
+
+    <div id="personalBar" class="view-bar">
       <div class="tabs" role="tablist" aria-label="Halaman dashboard">
         <button id="tabPeriodBtn" type="button" role="tab" aria-selected="true" class="tab-btn active">Ringkasan periode</button>
         <button id="tabMonthlyBtn" type="button" role="tab" aria-selected="false" class="tab-btn">Audit periode</button>
@@ -691,6 +705,83 @@
         <div id="mMonthList"></div>
       </section>
     </div>
+
+    <!-- Keluarga: the shared family book (Kel_ tabs), read with the pengelola's SYNC_KEY -->
+    <div id="familyView" class="hidden">
+      <div class="view-bar fam-head">
+        <div style="min-width:0;">
+          <div class="k">Buku keluarga</div>
+          <h2 id="famName" class="fam-title">Keluarga</h2>
+        </div>
+        <div class="period-nav">
+          <button id="famPrevBtn" type="button" class="btn btn-icon btn-sm" aria-label="Periode keluarga sebelumnya" title="Periode sebelumnya (panah kiri)">&#8249;</button>
+          <select id="famPeriodSelect" class="select" aria-label="Pilih periode keluarga"></select>
+          <button id="famNextBtn" type="button" class="btn btn-icon btn-sm" aria-label="Periode keluarga berikutnya" title="Periode berikutnya (panah kanan)">&#8250;</button>
+        </div>
+      </div>
+
+      <div class="page-grid">
+        <section id="famHero" class="hero c-7" aria-labelledby="famRange">
+          <div id="famRange" class="k">Sisa dana keluarga</div>
+          <div id="famBalance" class="big num">Rp0</div>
+          <p id="famCap" class="cap"></p>
+          <div id="famLine" class="line" aria-hidden="true"></div>
+          <div class="ruas-cap" style="margin-top:6px;"><span id="famUsedPct"></span><span id="famDays"></span></div>
+          <div class="trio">
+            <div><span class="k">Pemasukan</span><strong id="famIncome" class="num">Rp0</strong></div>
+            <div><span class="k">Pengeluaran</span><strong id="famExpense" class="num">Rp0</strong></div>
+            <div><span class="k">Tabungan</span><strong id="famSavings" class="num">Rp0</strong></div>
+          </div>
+          <p id="famOther" class="sub"></p>
+        </section>
+
+        <section class="c-5">
+          <div class="sec">
+            <h2>Cara gajian</h2>
+            <span id="famModePill" class="pill badge-info"></span>
+          </div>
+          <div id="famPayInfo" class="rows"></div>
+        </section>
+
+        <section class="c-6">
+          <div class="sec">
+            <h2>Per anggota</h2>
+            <span id="famMemberCount" class="k"></span>
+          </div>
+          <div id="famMembers" class="rows"></div>
+        </section>
+
+        <section class="c-6">
+          <div class="sec">
+            <h2>Jatah per kategori</h2>
+            <span id="famCatCount" class="k"></span>
+          </div>
+          <div id="famCats" class="rows"></div>
+        </section>
+
+        <section class="c-12">
+          <div class="sec">
+            <h2>Transaksi terbaru</h2>
+            <span id="famTxCount" class="k"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tanggal</th>
+                  <th scope="col">Dicatat oleh</th>
+                  <th scope="col">Jenis</th>
+                  <th scope="col">Kategori</th>
+                  <th scope="col">Catatan</th>
+                  <th scope="col" style="text-align:right;">Nominal</th>
+                </tr>
+              </thead>
+              <tbody id="famTxBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 
   <!-- Keys, SYNC_KEY change, and holiday sync (only after the key is verified) -->
@@ -816,6 +907,13 @@
     let selectedMonthKey = '';
     let hideNumbers = false;
     let txPage = 1;
+    // Family book: null until loaded. sheetHasFamily is null while unknown.
+    let familyData = null;
+    let sheetHasFamily = null;
+    let bookMode = 'personal';
+    let bookChosen = false;
+    let famPeriods = [];
+    let famSelectedId = '';
 
     function fmtRp(n, compact) {
       const sign = n < 0 ? '-' : '';
@@ -1183,6 +1281,25 @@
 
     function renderDashboard() {
       if (!appData) return;
+      const hasFamilyBook = Boolean(familyData && familyData.hasFamily && familyData.family);
+      if (!hasFamilyBook) bookMode = 'personal';
+      const inFamily = bookMode === 'family';
+      renderBookSwitch(hasFamilyBook);
+      document.getElementById('familyView').classList.toggle('hidden', !inFamily);
+      document.getElementById('personalBar').classList.toggle('hidden', inFamily);
+      if (inFamily) {
+        ['emptyNotice', 'periodView', 'monthlyView'].forEach((id) => document.getElementById(id).classList.add('hidden'));
+        document.getElementById('greetText').textContent = greetWord();
+        const famSynced = familyData.syncedAt ? new Date(familyData.syncedAt) : null;
+        document.getElementById('syncInfo').textContent = famSynced && !isNaN(famSynced.getTime())
+          ? 'Sinkron keluarga terakhir ' + famSynced.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+          : 'Belum ada sinkron dari HP keluarga.';
+        renderFamilyView();
+        applyPrivacyBlur();
+        forceRender = false;
+        return;
+      }
+
       const payload = appData.payload || {};
       computedPeriods = computePeriodsFromSheet(payload);
 
@@ -1735,11 +1852,441 @@
           }).join(''));
     }
 
+    // ---------- Family book ----------
+    // Periods mirror src/engine/familyBooks.ts and src/engine/payday.ts, budgets mirror
+    // resolveCategoryLimit in src/engine/budget.ts. Change them together.
+
+    const FAMILY_PAYDAY_TOLERANCE_DAYS = 7;
+    const POLICY_LABEL = {
+      previous_workday: 'Pakai hari kerja sebelumnya',
+      next_workday: 'Pakai hari kerja sesudahnya',
+      exact: 'Tetap di tanggalnya, libur atau tidak',
+    };
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function diffDays(a, b) { return Math.round((dateOf(b) - dateOf(a)) / 86400000); }
+    function holidayMapOf(list) {
+      const map = {};
+      (list || []).forEach((h) => { if (h && !h.deletedAt && h.date) map[String(h.date).slice(0, 10)] = h.name || 'Libur'; });
+      return map;
+    }
+    function paydayForMonth(year, month, payday, hmap, policy) {
+      const day = Math.min(Math.max(1, Math.floor(payday)), new Date(year, month + 1, 0).getDate());
+      const nominal = year + '-' + pad2(month + 1) + '-' + pad2(day);
+      if (policy === 'exact') return { nominal: nominal, date: nominal };
+      const step = policy === 'next_workday' ? 1 : -1;
+      let cur = nominal;
+      for (let i = 0; i < 15; i += 1) {
+        const dow = dateOf(cur).getDay();
+        if (dow === 0 || dow === 6 || hmap[cur]) { cur = addDays(cur, step); continue; }
+        break;
+      }
+      return { nominal: nominal, date: cur };
+    }
+    function nextPaydayAfter(startIso, payday, hmap, policy) {
+      const d = dateOf(startIso);
+      let year = d.getFullYear();
+      let month = d.getMonth();
+      for (let step = 0; step < 3; step += 1) {
+        const c = paydayForMonth(year, month, payday, hmap, policy);
+        if (diffDays(startIso, c.date) >= 14) return c;
+        month += 1;
+        if (month > 11) { month = 0; year += 1; }
+      }
+      return paydayForMonth(year, month, payday, hmap, policy);
+    }
+    function paydayOnOrBefore(refIso, payday, hmap, policy) {
+      const d = dateOf(refIso);
+      const cur = paydayForMonth(d.getFullYear(), d.getMonth(), payday, hmap, policy);
+      if (cur.date <= refIso) return cur;
+      const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+      return paydayForMonth(prev.getFullYear(), prev.getMonth(), payday, hmap, policy);
+    }
+    function cmpTx(a, b) {
+      const ad = String(a.date), bd = String(b.date);
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      const ac = String(a.createdAt || ''), bc = String(b.createdAt || '');
+      if (ac !== bc) return ac < bc ? -1 : 1;
+      return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+    }
+    // Salary categories that may open a period; carry-over and surplus never do
+    function salaryIdsOf(cats) {
+      const excluded = notIncomeIds(cats);
+      const ids = new Set((cats || []).filter((c) => c.kind === 'income' && c.isSalaryTrigger === true && !c.deletedAt && !excluded.has(c.id)).map((c) => c.id));
+      if (ids.size === 0) ids.add('inc_gaji');
+      return ids;
+    }
+    function makePeriod(id, start, end, isActive, nextPayday, totalDays, txs) {
+      const elapsed = isActive ? Math.min(totalDays, Math.max(1, diffDays(start, TODAY_ISO) + 1)) : totalDays;
+      return {
+        id: id, startDate: start, endDate: end, isActive: isActive, nextPayday: nextPayday,
+        totalDays: totalDays, elapsedDays: elapsed,
+        remainingDays: isActive ? Math.max(0, diffDays(TODAY_ISO, nextPayday)) : 0,
+        transactions: txs,
+      };
+    }
+
+    // 'single': each family pay date starts a cycle 7 days before it; the first salary in a
+    // cycle opens the period, later salaries in it are just income. Ends on familyPayday.
+    function familySalaryPeriods(allTx, cats, hmap, payday, policy) {
+      const txs = allTx.filter((t) => !t.deletedAt).slice().sort(cmpTx);
+      const salIds = salaryIdsOf(cats);
+      const triggers = [];
+      const opened = {};
+      txs.forEach((t) => {
+        if (t.type !== 'income' || !salIds.has(t.categoryId)) return;
+        const cycle = paydayOnOrBefore(addDays(t.date, FAMILY_PAYDAY_TOLERANCE_DAYS), payday, hmap, policy).date;
+        if (!opened[cycle]) {
+          opened[cycle] = true;
+          triggers.push(t);
+        }
+      });
+
+      if (triggers.length === 0) {
+        const start = paydayOnOrBefore(TODAY_ISO, payday, hmap, policy).date;
+        const next = nextPaydayAfter(start, payday, hmap, policy).date;
+        return [makePeriod('auto_' + start, start, addDays(next, -1), true, next, Math.max(1, diffDays(start, next)), txs)];
+      }
+
+      const periods = [];
+      const first = triggers[0];
+      const pre = txs.filter((t) => cmpTx(t, first) < 0);
+      if (pre.length > 0) {
+        const preStart = paydayOnOrBefore(pre[0].date, payday, hmap, policy).date;
+        const preEnd = addDays(first.date, -1);
+        const safeStart = preStart <= preEnd ? preStart : pre[0].date;
+        periods.push(makePeriod('pre_' + safeStart, safeStart, preEnd >= safeStart ? preEnd : safeStart, false, first.date,
+          Math.max(1, diffDays(safeStart, first.date)), pre));
+      }
+      triggers.forEach((trig, i) => {
+        const nxt = triggers[i + 1] || null;
+        const estimate = nextPaydayAfter(trig.date, payday, hmap, policy).date;
+        const end = nxt ? (addDays(nxt.date, -1) >= trig.date ? addDays(nxt.date, -1) : trig.date) : addDays(estimate, -1);
+        const total = Math.max(1, diffDays(trig.date, nxt ? nxt.date : estimate));
+        const pTx = txs.filter((t) => cmpTx(t, trig) >= 0 && (!nxt || cmpTx(t, nxt) < 0));
+        periods.push(makePeriod('period_' + trig.id, trig.date, end, !nxt, nxt ? nxt.date : estimate, total, pTx));
+      });
+      return periods;
+    }
+
+    // 'each': plain date windows on familyPayday; every record falls in the window of its date
+    function familyDateWindows(allTx, hmap, payday, policy) {
+      const live = allTx.filter((t) => !t.deletedAt);
+      // Mirrors computeDateWindows: at most 20 years back, and future-dated records still fit
+      const floor = addDays(TODAY_ISO, -365 * 20);
+      const earliest = live.reduce((m, t) => (String(t.date) < m && String(t.date) >= floor ? String(t.date) : m), TODAY_ISO);
+      const latest = live.reduce((m, t) => (String(t.date) > m ? String(t.date) : m), TODAY_ISO);
+      let start = paydayOnOrBefore(earliest, payday, hmap, policy).date;
+      const periods = [];
+      let guard = 0;
+      while (start <= latest && guard < 400) {
+        guard += 1;
+        const next = nextPaydayAfter(start, payday, hmap, policy).date;
+        const end = addDays(next, -1);
+        const s = start;
+        periods.push(makePeriod('window_' + s, s, end, TODAY_ISO >= s && TODAY_ISO <= end, next,
+          Math.max(1, diffDays(s, next)), live.filter((t) => t.date >= s && t.date <= end)));
+        start = next;
+      }
+      // Safety net, like activePeriodId falling back to the last window in the app
+      if (periods.length > 0 && !periods.some((p) => p.isActive)) periods[periods.length - 1].isActive = true;
+      return periods;
+    }
+
+    function familyLimit(c, totalIncome, salaryIncome) {
+      if (c.budgetType === 'unlimited') return null;
+      if (c.budgetType === 'fixed') return Math.max(0, Math.round(Number(c.budgetValue) || 0));
+      const base = c.percentageBase === 'salary_only' ? salaryIncome : totalIncome;
+      return Math.max(0, Math.round((base * (Number(c.budgetValue) || 0)) / 100));
+    }
+    function budgetStatus(spent, limit) {
+      if (limit === null) return 'Bebas';
+      if (limit === 0) return spent > 0 ? 'Melebihi' : 'Aman';
+      if (spent > limit) return 'Melebihi';
+      if ((spent / limit) * 100 >= 80) return 'Hampir habis';
+      return 'Aman';
+    }
+
+    function tallyMoney(txs, cats) {
+      const salIds = salaryIdsOf(cats);
+      const notIncome = notIncomeIds(cats);
+      const out = { income: 0, salary: 0, other: 0, expense: 0, savings: 0, count: 0, byCat: {} };
+      txs.forEach((t) => {
+        if (t.deletedAt) return;
+        const amt = Number(t.amount) || 0;
+        out.count += 1;
+        if (t.type === 'income' && notIncome.has(t.categoryId)) out.other += amt;
+        else if (t.type === 'income') {
+          out.income += amt;
+          if (salIds.has(t.categoryId)) out.salary += amt;
+        } else if (t.type === 'expense') {
+          out.expense += amt;
+          out.byCat[t.categoryId] = (out.byCat[t.categoryId] || 0) + amt;
+        } else if (t.type === 'saving') out.savings += amt;
+      });
+      // Spendable money that is not income still adds to what is left
+      out.remaining = out.income + out.other - out.expense - out.savings;
+      return out;
+    }
+
+    function memberColor(m) {
+      const c = m && m.color;
+      return /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : 'var(--muted)';
+    }
+
+    function familyContext() {
+      const fam = familyData.family || {};
+      const settings = fam.settings || {};
+      const members = fam.members || [];
+      const pengelola = members.find((m) => m.role === 'pengelola' && !m.deletedAt) || members.find((m) => m.role === 'pengelola') || null;
+      const personal = (appData && appData.payload && appData.payload.settings) || {};
+      const payMode = settings.payMode === 'each' ? 'each' : 'single';
+      // Same fallback chain as the app: family date, then the pengelola's own date
+      const rawDay = Number(settings.familyPayday || (pengelola && pengelola.payday) || personal.defaultPayday || 25);
+      const payday = Math.min(28, Math.max(1, Math.round(rawDay) || 25));
+      const policy = POLICY_LABEL[settings.familyPaydayPolicy] ? settings.familyPaydayPolicy
+        : (pengelola && POLICY_LABEL[pengelola.paydayHolidayPolicy]) ? pengelola.paydayHolidayPolicy
+        : POLICY_LABEL[personal.paydayHolidayPolicy] ? personal.paydayHolidayPolicy : 'previous_workday';
+      return {
+        fam: fam, settings: settings, members: members, pengelolaId: pengelola ? pengelola.id : null,
+        cats: (fam.categories || []).filter((c) => !c.deletedAt),
+        allCats: fam.categories || [],
+        payMode: payMode, payday: payday, policy: policy,
+      };
+    }
+
+    function famPeriodLabel(p) {
+      return dayLabel(p.startDate) + ' – ' + dayLabel(p.endDate) + (p.isActive ? ' (berjalan)' : '');
+    }
+
+    function renderBookSwitch(hasFamilyBook) {
+      document.getElementById('bookSwitch').classList.toggle('hidden', !hasFamilyBook);
+      const fam = bookMode === 'family';
+      const fb = document.getElementById('bookFamilyBtn');
+      const pb = document.getElementById('bookPersonalBtn');
+      fb.classList.toggle('active', fam);
+      pb.classList.toggle('active', !fam);
+      fb.setAttribute('aria-pressed', String(fam));
+      pb.setAttribute('aria-pressed', String(!fam));
+    }
+
+    function switchBook(next) {
+      if (next === bookMode) return;
+      bookChosen = true;
+      bookMode = next;
+      renderDashboard();
+    }
+
+    function renderFamilyView() {
+      const ctx = familyContext();
+      const fam = ctx.fam;
+      const hmap = holidayMapOf(familyData.holidays);
+      const txs = (fam.transactions || []).filter((t) => !t.deletedAt);
+      famPeriods = ctx.payMode === 'single'
+        ? familySalaryPeriods(txs, ctx.allCats, hmap, ctx.payday, ctx.policy)
+        : familyDateWindows(txs, hmap, ctx.payday, ctx.policy);
+
+      document.getElementById('famName').textContent = String(fam.familyName || (ctx.settings && ctx.settings.familyName) || 'Keluarga');
+
+      // Period picker, newest first
+      const select = document.getElementById('famPeriodSelect');
+      setHtml(select, famPeriods.slice().reverse().map((p) =>
+        '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(famPeriodLabel(p)) + '</option>').join(''));
+      if (!famSelectedId || !famPeriods.some((p) => p.id === famSelectedId)) {
+        const active = famPeriods.find((p) => p.isActive) || famPeriods[famPeriods.length - 1];
+        famSelectedId = active ? active.id : '';
+      }
+      select.value = famSelectedId;
+      const idx = famPeriods.findIndex((p) => p.id === famSelectedId);
+      document.getElementById('famPrevBtn').disabled = idx <= 0;
+      document.getElementById('famNextBtn').disabled = idx < 0 || idx >= famPeriods.length - 1;
+      const cur = famPeriods[idx];
+      if (!cur) return;
+
+      const sum = tallyMoney(cur.transactions, ctx.allCats);
+      const catMap = {};
+      ctx.allCats.forEach((c) => { catMap[c.id] = c; });
+
+      // Hero: what is left of the family money
+      const usedPct = sum.income > 0 ? Math.max(0, Math.min(100, Math.round(((sum.expense + sum.savings) / sum.income) * 100))) : 0;
+      const elapsedPct = cur.isActive ? Math.round((cur.elapsedDays / Math.max(1, cur.totalDays)) * 100) : 100;
+      document.getElementById('famRange').textContent = (cur.isActive ? 'Sisa dana keluarga periode ini, ' : 'Sisa dana keluarga, ') +
+        dayLabel(cur.startDate) + ' – ' + dayLabel(cur.endDate);
+      document.getElementById('famBalance').textContent = fmtRp(sum.remaining);
+      document.getElementById('famIncome').textContent = fmtRp(sum.income, true);
+      document.getElementById('famExpense').textContent = fmtRp(sum.expense, true);
+      document.getElementById('famSavings').textContent = fmtRp(sum.savings, true);
+      document.getElementById('famUsedPct').textContent = 'Terpakai ' + usedPct + '%';
+      document.getElementById('famDays').textContent = cur.isActive
+        ? 'Hari ke-' + cur.elapsedDays + ' dari ' + cur.totalDays
+        : cur.totalDays + ' hari';
+      const hero = document.getElementById('famHero');
+      hero.classList.toggle('ahead', sum.income > 0 && usedPct <= elapsedPct);
+      hero.classList.toggle('behind', sum.income > 0 && usedPct > elapsedPct);
+      const daysLeft = cur.isActive ? cur.remainingDays : 0;
+      let cap;
+      if (sum.count === 0) {
+        cap = 'Belum ada transaksi keluarga di periode ini. Catatan anggota muncul di sini setelah HP mereka sinkron.';
+      } else if (sum.income <= 0) {
+        cap = 'Belum ada pemasukan keluarga tercatat di periode ini.';
+      } else {
+        cap = (cur.isActive && daysLeft > 0
+          ? 'Aman dipakai <b class="num">' + fmtRp(Math.max(0, sum.remaining) / daysLeft) + '</b> per hari untuk ' + daysLeft + ' hari lagi. '
+          : 'Periode ini sudah selesai. ') +
+          '<span class="status-word ' + (usedPct <= elapsedPct ? 'st-ok' : 'st-over') + '">' +
+          (usedPct <= elapsedPct ? 'Lebih hemat dari laju waktu.' : 'Lebih cepat dari laju waktu.') + '</span>';
+      }
+      document.getElementById('famCap').innerHTML = cap;
+      const line = document.getElementById('famLine');
+      line.classList.toggle('over', sum.remaining < 0);
+      setHtml(line, '<b style="width:' + usedPct + '%;"></b><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>' +
+        (cur.isActive ? '<em style="left:' + elapsedPct + '%"></em>' : ''));
+      const targetPct = Number(ctx.settings.savingsTargetPercent) || 0;
+      const savBase = ctx.settings.savingsTargetBase === 'salary_only' ? sum.salary : sum.income;
+      const otherParts = [];
+      if (sum.other > 0) otherParts.push('Termasuk ' + fmtRp(sum.other) + ' sisa periode lalu atau selisih saldo: bisa dipakai, tapi tidak dihitung pemasukan.');
+      if (targetPct > 0 && savBase > 0) {
+        otherParts.push('Tabungan ' + ((sum.savings / savBase) * 100).toFixed(1).replace('.', ',').replace(/,0$/, '') + '% dari target ' + targetPct + '%.');
+      }
+      document.getElementById('famOther').textContent = otherParts.join(' ');
+
+      // How the family gets paid
+      const active = ctx.members.filter((m) => !m.deletedAt);
+      const noSalary = active.filter((m) => m.earns === false);
+      const earners = active.filter((m) => m.earns !== false);
+      document.getElementById('famModePill').textContent = ctx.payMode === 'single' ? 'Satu tanggal gajian' : 'Gajian masing-masing';
+      const payRows = [];
+      payRows.push({
+        t: ctx.payMode === 'single' ? 'Gajian keluarga tanggal ' + ctx.payday : 'Periode keluarga mulai tanggal ' + ctx.payday,
+        s: ctx.payMode === 'single'
+          ? 'Satu dompet untuk semua. Periode dibuka oleh gaji pertama yang masuk sekitar tanggal gajian keluarga; gaji lain di bulan itu ikut jadi pemasukan periode yang sama.'
+          : 'Tiap yang bergaji punya periode sendiri di HP-nya. Tampilan keluarga di sini memakai rentang tanggal ' + ctx.payday + ' sampai sebelum tanggal ' + ctx.payday + ' bulan berikutnya.',
+      });
+      payRows.push({ t: 'Kalau jatuh di hari libur', s: POLICY_LABEL[ctx.policy] });
+      if (cur.isActive) {
+        payRows.push({ t: 'Gajian berikutnya', s: 'Perkiraan ' + dayLabel(cur.nextPayday, true) + (daysLeft > 0 ? ', ' + daysLeft + ' hari lagi' : '') });
+      }
+      payRows.push({
+        t: earners.length + ' bergaji, ' + noSalary.length + ' tanpa gaji sendiri',
+        s: noSalary.length > 0
+          ? 'Tanpa gaji sendiri: ' + noSalary.map((m) => m.name || 'Tanpa nama').join(', ') + '. Belanjanya dari dompet keluarga.'
+          : 'Semua anggota punya gaji sendiri.',
+      });
+      setHtml(document.getElementById('famPayInfo'), payRows.map((r) =>
+        '<div class="r"><div class="t"><b>' + escapeHtml(r.t) + '</b><span style="white-space:normal;">' + escapeHtml(r.s) + '</span></div></div>'
+      ).join(''));
+
+      // Per member: records belong to whoever made them; rows without a recorder are the pengelola's
+      const byMember = {};
+      const unknownTx = [];
+      const memberById = {};
+      ctx.members.forEach((m) => { memberById[m.id] = m; byMember[m.id] = []; });
+      cur.transactions.forEach((t) => {
+        const id = t.memberId ? t.memberId : ctx.pengelolaId;
+        if (id && byMember[id]) byMember[id].push(t);
+        else unknownTx.push(t);
+      });
+      const memberRows = ctx.members
+        .filter((m) => !m.deletedAt || byMember[m.id].length > 0)
+        .map((m) => ({ m: m, sum: tallyMoney(byMember[m.id], ctx.allCats) }));
+      if (unknownTx.length > 0) {
+        memberRows.push({ m: { id: '', name: 'Tidak diketahui', role: 'anggota', color: '' }, sum: tallyMoney(unknownTx, ctx.allCats), unknown: true });
+      }
+      memberRows.sort((a, b) => (a.m.role === 'pengelola' ? -1 : 0) - (b.m.role === 'pengelola' ? -1 : 0) || b.sum.expense - a.sum.expense);
+      const maxMemberExp = Math.max(1, ...memberRows.map((r) => r.sum.expense));
+      document.getElementById('famMemberCount').textContent = active.length + ' anggota';
+      setHtml(document.getElementById('famMembers'), memberRows.length === 0
+        ? '<p class="sub" style="padding:14px 0;">Belum ada anggota.</p>'
+        : memberRows.map((r) => {
+            const m = r.m;
+            const tags = [];
+            if (!r.unknown) tags.push(m.role === 'pengelola' ? 'Pengelola' : 'Anggota');
+            if (m.deletedAt) tags.push('sudah keluar');
+            else if (!r.unknown && m.earns === false) tags.push('tanpa gaji sendiri');
+            else if (!r.unknown && ctx.payMode === 'each') tags.push('gajian tgl ' + m.payday);
+            const w = r.sum.expense > 0 ? Math.max(1, Math.round((r.sum.expense / maxMemberExp) * 100)) : 0;
+            return '<div class="r stacked">' +
+              '<span class="dot" style="background:' + memberColor(m) + '"></span>' +
+              '<div class="t"><b>' + escapeHtml(m.name || 'Tanpa nama') + '</b><span>' + escapeHtml(tags.join(', ')) +
+                ', masuk ' + fmtRp(r.sum.income, true) + (r.sum.savings > 0 ? ', tabung ' + fmtRp(r.sum.savings, true) : '') + '</span></div>' +
+              '<div class="n">' + fmtRp(r.sum.expense) + '<small>keluar, ' + r.sum.count + ' catatan</small></div>' +
+              '<div class="line slim"><b style="width:' + w + '%;"></b></div>' +
+            '</div>';
+          }).join(''));
+
+      // Category budgets for the whole family
+      const expCats = ctx.cats.filter((c) => c.kind === 'expense')
+        .slice().sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0))
+        .map((c) => {
+          const spent = sum.byCat[c.id] || 0;
+          const limit = familyLimit(c, sum.income, sum.salary);
+          return { cat: c, spent: spent, limit: limit, status: budgetStatus(spent, limit) };
+        });
+      document.getElementById('famCatCount').textContent = expCats.length + ' kategori';
+      setHtml(document.getElementById('famCats'), expCats.length === 0
+        ? '<p class="sub" style="padding:14px 0;">Belum ada kategori pengeluaran keluarga.</p>'
+        : expCats.map((item) => {
+            const st = item.status === 'Melebihi' ? 'st-over' : item.status === 'Hampir habis' ? 'st-warn' : item.status === 'Aman' ? 'st-ok' : '';
+            const pct = item.limit && item.limit > 0 ? Math.min(100, Math.round((item.spent / item.limit) * 100)) : (item.limit === 0 && item.spent > 0 ? 100 : 0);
+            return '<div class="r stacked">' +
+              '<span class="dot" style="background:' + catColor(item.cat) + '"></span>' +
+              '<div class="t"><b>' + escapeHtml(item.cat.name) + '</b><span class="' + st + '">' + item.status + '</span></div>' +
+              '<div class="n">' + fmtRp(item.spent) + '<small>' + (item.limit !== null ? 'dari ' + fmtRp(item.limit) : 'tanpa batas') + '</small></div>' +
+              (item.limit !== null
+                ? '<div class="line slim' + (item.status === 'Melebihi' ? ' over' : '') + '"><b style="width:' + pct + '%;"></b><i style="left:80%"></i></div>'
+                : '') +
+            '</div>';
+          }).join(''));
+
+      // Recent records with who made them
+      const labels = { expense: 'Pengeluaran', income: 'Pemasukan', saving: 'Tabungan' };
+      const recent = cur.transactions.slice().sort((a, b) => cmpTx(b, a)).slice(0, 30);
+      document.getElementById('famTxCount').textContent = cur.transactions.length > recent.length
+        ? recent.length + ' terbaru dari ' + cur.transactions.length
+        : cur.transactions.length + ' transaksi';
+      setHtml(document.getElementById('famTxBody'), recent.length === 0
+        ? '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px 0;">Belum ada transaksi keluarga di periode ini.</td></tr>'
+        : recent.map((t) => {
+            const cat = catMap[t.categoryId];
+            const who = memberById[t.memberId ? t.memberId : ctx.pengelolaId];
+            const catName = t.type === 'saving' ? 'Tabungan' : ((cat && cat.name) || t.categoryId);
+            return '<tr>' +
+              '<td class="num" style="white-space:nowrap;color:var(--text-2);">' + escapeHtml(dayLabel(t.date)) + '</td>' +
+              '<td><span class="who"><span class="dot" style="background:' + memberColor(who) + '"></span>' + escapeHtml(who ? (who.name || 'Tanpa nama') : 'Tidak diketahui') + '</span></td>' +
+              '<td>' + escapeHtml(labels[t.type] || t.type) + '</td>' +
+              '<td><span class="dot" style="background:' + catColor(cat) + ';margin-right:8px;"></span>' + escapeHtml(catName) + '</td>' +
+              '<td style="color:var(--text-2);">' + escapeHtml(t.note || '-') + '</td>' +
+              '<td class="amt-cell' + (t.type === 'expense' ? '' : ' st-ok') + '">' + (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) + '</td>' +
+            '</tr>';
+          }).join(''));
+    }
+
+    function stepFamilyPeriod(delta) {
+      const ids = famPeriods.map((p) => p.id);
+      const i = ids.indexOf(famSelectedId);
+      const next = ids[Math.max(0, Math.min(ids.length - 1, (i < 0 ? ids.length - 1 : i) + delta))];
+      if (next && next !== famSelectedId) {
+        famSelectedId = next;
+        renderDashboard();
+      }
+    }
+
+    document.getElementById('bookFamilyBtn').addEventListener('click', function () { switchBook('family'); });
+    document.getElementById('bookPersonalBtn').addEventListener('click', function () { switchBook('personal'); });
+    document.getElementById('famPrevBtn').addEventListener('click', function () { stepFamilyPeriod(-1); });
+    document.getElementById('famNextBtn').addEventListener('click', function () { stepFamilyPeriod(1); });
+    document.getElementById('famPeriodSelect').addEventListener('change', function (e) {
+      famSelectedId = e.target.value;
+      renderDashboard();
+    });
+
     // ---------- Interactions that answer input ----------
 
     function stepPeriod(delta) {
       if (!appData) return;
-      if (activeView === 'period') {
+      if (bookMode === 'family') {
+        stepFamilyPeriod(delta);
+      } else if (activeView === 'period') {
         const ids = computedPeriods.map((p) => p.id);
         const i = ids.indexOf(selectedPeriodId);
         const next = ids[Math.max(0, Math.min(ids.length - 1, (i < 0 ? ids.length - 1 : i) + delta))];
@@ -1898,6 +2445,8 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); stepPeriod(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); stepPeriod(1); }
       else if (e.key === '/') {
+        // Search lives in the Pribadi book only
+        if (bookMode === 'family') return;
         e.preventDefault();
         if (activeView !== 'period') switchMainTab('period');
         const s = document.getElementById('txSearch');
@@ -1948,6 +2497,34 @@
       document.getElementById('keyInput').focus();
     }
 
+    // Reads the family book. Calls done(notice) with '' when fine; a failure keeps the last
+    // family data (or none) and the Pribadi book stays usable.
+    function loadFamilyData(key, done) {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res === null || res === undefined) {
+            done('Buku keluarga tidak bisa dibaca. Pastikan Code.gs terbaru sudah dideploy sebagai versi baru.');
+            return;
+          }
+          if (!res.ok) {
+            done(res.message || 'Buku keluarga belum bisa dimuat. Coba Muat ulang ya.');
+            return;
+          }
+          sheetHasFamily = res.hasFamily === true;
+          if (sheetHasFamily && res.family) {
+            if (!familyData && !bookChosen) bookMode = 'family';
+            familyData = res;
+          } else {
+            familyData = null;
+          }
+          done('');
+        })
+        .withFailureHandler(function (err) {
+          done('Buku keluarga belum bisa dimuat. ' + friendlyServerError(err));
+        })
+        .getFamilyDashboardData(key);
+    }
+
     // auto: the key came from the app link or this browser session, so the user sees a
     // loading step instead of an empty key field; the form only appears if the key fails.
     // refresh: the dashboard is already open; errors show in a notice above the content.
@@ -1975,6 +2552,21 @@
 
       google.script.run
         .withSuccessHandler(function (res) {
+          if (res && res.ok && (refresh || sheetHasFamily !== false)) {
+            // Family sheets open on the Keluarga book, so fetch it before showing anything
+            if (!refresh) document.getElementById('checkingText').textContent = 'Membuka buku keluarga...';
+            currentKey = key;
+            sessionStorage.setItem('ak_sync_key', key);
+            appData = res;
+            loadFamilyData(key, function (notice) {
+              done();
+              showDashNotice(notice);
+              showDashboard();
+              renderDashboard();
+              smile();
+            });
+            return;
+          }
           done();
           if (res === null || res === undefined) {
             // google.script.run hands back null when the server result cannot be sent
@@ -2324,6 +2916,7 @@
         google.script.run
           .withSuccessHandler(function (status) {
             cachedWebAppUrl = (status && status.webAppUrl) || '';
+            if (status && typeof status.hasFamily === 'boolean') sheetHasFamily = status.hasFamily;
             if (status && !status.initialized) {
               sessionStorage.removeItem('ak_sync_key');
               currentKey = '';
@@ -2380,6 +2973,27 @@
           ],
         },
       };
+      if (window.location.search.indexOf('keluarga') !== -1) {
+        // ?preview=demo&keluarga: the Keluarga book with two earners and one member without salary
+        const famTx = appData.payload.transactions.map((t, i) => Object.assign({}, t, { memberId: i % 3 === 0 ? 'm_budi' : i % 3 === 1 ? 'm_ani' : 'm_dita' }));
+        famTx.push({ id: 'f1', type: 'income', amount: 6200000, date: '2026-12-01', categoryId: 'inc_gaji', note: 'Gaji Ani', createdAt: '13', memberId: 'm_ani' });
+        familyData = {
+          ok: true, hasFamily: true, syncedAt: '2026-12-13T02:00:00.000Z', holidays: [],
+          family: {
+            familyName: 'Keluarga Bahagia',
+            settings: { familyName: 'Keluarga Bahagia', payMode: 'single', familyPayday: 28, familyPaydayPolicy: 'previous_workday', savingsTargetPercent: 20, savingsTargetBase: 'all_income' },
+            members: [
+              { id: 'm_budi', name: 'Budi', role: 'pengelola', payday: 28, earns: true, color: '#1958B8' },
+              { id: 'm_ani', name: 'Ani', role: 'anggota', payday: 1, earns: true, color: '#8F2D5E' },
+              { id: 'm_dita', name: 'Dita', role: 'anggota', payday: 28, earns: false, color: '#157A4C' },
+            ],
+            categories: appData.payload.categories,
+            transactions: famTx,
+          },
+        };
+        sheetHasFamily = true;
+        bookMode = 'family';
+      }
       showDashboard();
       renderDashboard();
     } else {

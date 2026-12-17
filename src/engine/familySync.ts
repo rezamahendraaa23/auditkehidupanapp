@@ -142,16 +142,31 @@ function num(v: unknown, fallback = 0): number {
 
 const PAYDAY_POLICIES: PaydayHolidayPolicy[] = ['previous_workday', 'next_workday', 'exact'];
 
+function isPolicy(v: unknown): v is PaydayHolidayPolicy {
+  return PAYDAY_POLICIES.includes(v as PaydayHolidayPolicy);
+}
+
+/** Pay dates run 1 to 28 so every month has one; anything that is not a number gives 28 */
+function clampPayday(v: unknown): number {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return 28;
+  const n = Math.round(num(v, NaN));
+  return Number.isFinite(n) ? Math.min(28, Math.max(1, n)) : 28;
+}
+
+/** Missing or blank means true (members from before the field existed) */
+function earnsFlag(v: unknown): boolean {
+  if (v === null || v === undefined || v === '') return true;
+  return !(v === false || v === 0 || v === '0' || String(v).toLowerCase() === 'false');
+}
+
 function normalizeMember(r: Row & { id: string }): FamilyMember {
-  const payday = Math.round(num(r.payday, 28));
   return {
     id: r.id,
     name: str(r.name),
     role: r.role === 'pengelola' ? 'pengelola' : 'anggota',
-    payday: payday >= 1 && payday <= 31 ? payday : 28,
-    paydayHolidayPolicy: PAYDAY_POLICIES.includes(r.paydayHolidayPolicy as PaydayHolidayPolicy)
-      ? (r.paydayHolidayPolicy as PaydayHolidayPolicy)
-      : 'previous_workday',
+    payday: clampPayday(r.payday),
+    paydayHolidayPolicy: isPolicy(r.paydayHolidayPolicy) ? r.paydayHolidayPolicy : 'previous_workday',
+    earns: earnsFlag(r.earns),
     color: str(r.color) || '#1958B8',
     joinedAt: str(r.joinedAt),
     updatedAt: str(r.updatedAt),
@@ -180,19 +195,33 @@ function rowsWithId<T>(value: unknown, map: (r: Row & { id: string }) => T): T[]
 
 function normalizeSettings(v: unknown): FamilySharedSettings | undefined {
   if (!isRow(v)) return undefined;
-  return {
+  const out: FamilySharedSettings = {
     familyName: str(v.familyName),
     savingsTargetPercent: num(v.savingsTargetPercent),
     savingsTargetBase: v.savingsTargetBase === 'salary_only' ? 'salary_only' : 'all_income',
     updatedAt: str(v.updatedAt),
   };
+  // Optional fields stay out when unset or broken, so the app's own defaults apply
+  if (v.payMode === 'single' || v.payMode === 'each') out.payMode = v.payMode;
+  if (
+    v.familyPayday !== null &&
+    v.familyPayday !== undefined &&
+    v.familyPayday !== '' &&
+    typeof v.familyPayday !== 'boolean' &&
+    Number.isFinite(num(v.familyPayday, NaN))
+  ) {
+    out.familyPayday = clampPayday(v.familyPayday);
+  }
+  if (isPolicy(v.familyPaydayPolicy)) out.familyPaydayPolicy = v.familyPaydayPolicy;
+  return out;
 }
 
 /** Defensive parse of a payload from the server: arrays default to [], rows without id are dropped. */
 export function normalizeFamilyPayload(raw: unknown): FamilySyncPayload | null {
   if (!isRow(raw)) return null;
   const payload: FamilySyncPayload = {
-    schemaVersion: num(raw.schemaVersion, FAMILY_SCHEMA_VERSION),
+    // An Apps Script from before v2.3.0 sends 1 or nothing: the app then knows to warn
+    schemaVersion: num(raw.schemaVersion, 1),
     familyId: str(raw.familyId),
     exportedAt: str(raw.exportedAt),
     memberId: str(raw.memberId),
