@@ -55,7 +55,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
     if (editingGoal) {
       setKind(goalAssetKind(editingGoal));
       setName(editingGoal.name);
-      setTargetAmount(String(editingGoal.targetAmount));
+      setTargetAmount(editingGoal.targetAmount > 0 ? String(editingGoal.targetAmount) : '');
       setInitialSaved(String(editingGoal.initialSaved || ''));
       setTargetDate(editingGoal.targetDate ?? '');
       setColor(editingGoal.color);
@@ -102,8 +102,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       setError('Nama tujuan tabungan wajib diisi.');
       return;
     }
-    if (Number.isNaN(target) || target <= 0) {
-      setError('Masukkan target nominal tabungan lebih dari Rp0.');
+    // No target is fine: then it is just savings
+    if (Number.isNaN(target) || target < 0) {
+      setError('Target nominal tidak valid. Kosongkan saja kalau tidak pakai target.');
       return;
     }
 
@@ -251,7 +252,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 className="mb-1 block text-xs font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Target nominal (Rp)
+                Target Rp (boleh kosong)
               </label>
               <NumberField
                 id="goal-target"

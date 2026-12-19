@@ -78,15 +78,18 @@ export const RingkasanScreen: React.FC<RingkasanScreenProps> = ({
       material: 'hutan',
       eyebrow: 'Tabungan',
       title: gp.goal.name,
-      subtitle: `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}`,
+      subtitle:
+        gp.goal.targetAmount > 0 ? `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}` : 'Tanpa target',
       amount: gp.totalSaved,
-      progressPercent: gp.percent,
+      progressPercent: gp.goal.targetAmount > 0 ? gp.percent : undefined,
       rightBottomText:
-        gp.remaining > 0
-          ? `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}`
-          : 'Target tercapai',
+        gp.goal.targetAmount <= 0
+          ? 'Tabungan bebas'
+          : gp.remaining > 0
+            ? `${Math.round(gp.percent)}% dari ${rp(gp.goal.targetAmount)}`
+            : 'Target tercapai',
       icon: gp.goal.icon,
-      actionLabel: 'Setor',
+      actionLabel: gp.goal.assetKind === 'gold' || gp.goal.assetKind === 'stock' ? 'Beli' : 'Setor',
       onAction: () => onOpenQuickAdd({ type: 'saving', goalId: gp.goal.id }),
       onCardClick: () => onNavigateBudget('tabungan'),
     });

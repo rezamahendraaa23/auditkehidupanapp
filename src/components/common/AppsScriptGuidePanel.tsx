@@ -105,9 +105,10 @@ const SETUP_STEPS: GuideItem[] = [
     ],
   },
   {
-    title: 'Memperbarui kode tanpa mengganti URL',
+    title: 'Memperbarui kode',
     lines: [
-      'Tempel Code.gs dan Dashboard.html versi baru, lalu Ctrl + S.',
+      'Sejak versi 2.4.1 tidak perlu lagi: setiap kali aplikasi di-update, Apps Script ikut memperbarui dirinya sendiri dari rilis resmi RÉKA. URL dan SYNC_KEY tetap sama.',
+      'Cara manual (kalau Pengaturan, Cadangan memintanya): tempel Code.gs dan Dashboard.html versi baru, lalu Ctrl + S.',
       'Klik Terapkan (Deploy), Kelola deployment (Manage deployments), ikon pensil Edit.',
       'Di kolom Versi (Version) pilih Versi baru (New version), lalu Terapkan. URL dan SYNC_KEY tetap sama.',
       'Jangan pakai Deployment baru untuk memperbarui, karena URL-nya akan berubah.',

@@ -1,0 +1,45 @@
+/* Beli emas atau saham: what was bought first, the money follows */
+.ab-sheet { background: var(--bg-surface); padding-bottom: var(--safe-bottom); box-shadow: 0 -20px 50px -24px rgba(0, 0, 0, 0.5); }
+.ab-goal { display: block; margin-top: 1px; font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--text-muted); text-align: center; }
+
+.ab-block { padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+.ab-k { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+/* Codes and quick grams as words; the chosen one underlined in gold */
+.ab-chips { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 4px; }
+.ab-chips-center { justify-content: center; margin-top: 6px; }
+.ab-chips > button { display: inline-flex; align-items: baseline; gap: 4px; min-height: 40px; font-size: 14px; font-weight: 600; color: var(--text-muted); text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 7px; }
+.ab-chips > button[aria-pressed='true'] { color: var(--text-primary); text-decoration-line: underline; }
+.ab-chips > button small { font-size: 10.5px; font-weight: 600; color: var(--accent); }
+.ab-chips > button:active { opacity: 0.6; }
+
+.ab-input { width: 100%; min-height: 44px; border-bottom: 1px solid var(--line-2); background: transparent; font-size: 15px; font-weight: 600; text-transform: uppercase; color: var(--text-primary); caret-color: var(--accent); outline: none; }
+.ab-input:focus { border-color: var(--accent); }
+
+/* − 2 lot +: the big number in the middle can also be typed */
+.ab-stepper { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 6px; }
+.ab-stepper > button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line-2); font-size: 24px; line-height: 1; color: var(--text-primary); transition: opacity 0.15s ease; }
+.ab-stepper > button:active { opacity: 0.6; }
+.ab-stepper > button:disabled { opacity: 0.3; }
+.ab-qty { display: flex; flex-direction: column; align-items: center; min-width: 110px; }
+.ab-qty input { width: 130px; background: transparent; text-align: center; font-family: var(--font-display); font-size: 44px; font-weight: 250; letter-spacing: -0.03em; line-height: 1.1; color: var(--text-primary); caret-color: var(--accent); outline: none; }
+.ab-qty small { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+
+.ab-sub { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--text-muted); text-align: center; }
+.ab-left { text-align: left; margin-top: 2px; }
+
+.ab-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.ab-row label { font-size: 13px; color: var(--text-muted); }
+.ab-num { width: 150px; min-height: 44px; background: transparent; text-align: right; font-size: 15px; font-weight: 600; color: var(--text-primary); outline: none; }
+.ab-date { min-height: 44px; background: transparent; text-align: right; font-size: 13.5px; font-weight: 600; color: var(--text-primary); outline: none; }
+
+.ab-total { display: flex; flex-direction: column; align-items: center; padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
+.ab-total b { margin-top: 2px; font-family: var(--font-display); font-size: 30px; font-weight: 350; letter-spacing: -0.02em; }
+.ab-total-input { width: 220px; margin-top: 2px; border-bottom: 1px solid var(--accent); background: transparent; text-align: center; font-family: var(--font-display); font-size: 26px; color: var(--text-primary); outline: none; }
+.ab-link { min-height: 36px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 4px; }
+
+.ab-note { width: 100%; height: 46px; margin-top: 4px; border-bottom: 1px solid var(--line-2); background: transparent; text-align: center; font-size: 14.5px; color: var(--text-primary); caret-color: var(--accent); outline: none; }
+.ab-note:focus { border-color: var(--accent); }
+.ab-error { margin-top: 10px; font-size: 12.5px; font-weight: 600; text-align: center; color: var(--over); }
+
+.ab-submit { width: 100%; min-height: 54px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 14.5px; font-weight: 700; }

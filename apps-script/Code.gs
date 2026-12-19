@@ -11,6 +11,16 @@
  * 6. Tempel URL web app dan SYNC_KEY di aplikasi RÉKA: Pengaturan -> Cadangan.
  */
 
+/**
+ * Versi kode ini. Selalu sama dengan versi aplikasi RÉKA yang membawanya (dicek oleh tes).
+ * Pembaruan otomatis: aplikasi meminta script mengunduh versi yang lebih baru dari rilis
+ * GitHub di bawah, isinya dicocokkan dengan sidik (SHA-256) yang dibawa aplikasi, lalu
+ * disimpan di Script Properties dan dipakai sebagai ganti kode di file ini. Lihat bagian
+ * "Pembaruan otomatis" di akhir file.
+ */
+const REKA_CODE_VERSION = '2.4.1';
+const REKA_CODE_SOURCE = 'https://raw.githubusercontent.com/rezamahendraaa23/auditkehidupanapp/';
+
 const API_INDONESIA_HOLIDAY_URL = 'https://use.apiindonesia.id/api/v1/libur';
 
 /**
@@ -120,7 +130,12 @@ function setupAuditKehidupan() {
  * Menyajikan Web Dashboard (data baru dikirim setelah SYNC_KEY diverifikasi di sisi server).
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Dashboard')
+  // A downloaded newer version brings its own dashboard
+  const stored = storedCodeFor_(REKA_CODE_VERSION);
+  const page = stored && stored.dashboard
+    ? HtmlService.createHtmlOutput(stored.dashboard)
+    : HtmlService.createHtmlOutputFromFile('Dashboard');
+  return page
     .setTitle('RÉKA | Dashboard Keuangan')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -157,6 +172,14 @@ function doPost(e) {
 
     if (body.action === 'pull') {
       return jsonResponse_(handlePull_());
+    }
+
+    if (body.action === 'codeInfo') {
+      return jsonResponse_(codeInfo_());
+    }
+
+    if (body.action === 'updateCode') {
+      return jsonResponse_(updateCode_(body));
     }
 
     if (body.action === 'syncHolidays') {
@@ -1655,3 +1678,254 @@ function jsonResponse_(obj) {
     ContentService.MimeType.JSON
   );
 }
+
+// ---------------------------------------------------------------------------
+// Pembaruan otomatis
+//
+// A newer Code.gs + Dashboard.html, downloaded on the app's request, is kept gzipped in
+// Script Properties (values are capped near 9 KB, so it is split in parts). On every run
+// the block at the very end of this file evaluates the stored code when it is newer than
+// this file: its function declarations replace the ones above. A copy pasted by hand that
+// is newer than the stored one wins, because it is then the newest.
+// ---------------------------------------------------------------------------
+
+const REKA_STORE_VERSION = 'REKA_CODE_VERSION';
+/** Which of two slots holds the stored copy: a new one is written to the other slot first */
+const REKA_STORE_SLOT = 'REKA_CODE_SLOT';
+/** A stored version that failed to load here: never offered again */
+const REKA_STORE_FAILED = 'REKA_CODE_FAILED';
+/** The copy that was in use before the latest update, kept to fall back to */
+const REKA_STORE_PREV_SLOT = 'REKA_CODE_PREV_SLOT';
+const REKA_STORE_PREV_VERSION = 'REKA_CODE_PREV_VERSION';
+const REKA_PART_SIZE = 8000;
+/** Releases only. A test project may set the script property REKA_ALLOW_TEST_VERSIONS = 1. */
+const REKA_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+const REKA_TEST_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/;
+
+/** -1, 0 or 1. "2.4.1" > "2.4.1-uji.2" > "2.4.1-uji.1" > "2.4.0" */
+function compareCodeVersions_(a, b) {
+  const pa = String(a).split('-');
+  const pb = String(b).split('-');
+  const na = pa[0].split('.').map(Number);
+  const nb = pb[0].split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if ((na[i] || 0) !== (nb[i] || 0)) return (na[i] || 0) < (nb[i] || 0) ? -1 : 1;
+  }
+  const ra = pa.slice(1).join('-');
+  const rb = pb.slice(1).join('-');
+  if (ra === rb) return 0;
+  if (!ra) return 1;
+  if (!rb) return -1;
+  return ra.localeCompare(rb, undefined, { numeric: true }) < 0 ? -1 : 1;
+}
+
+function storePartsKey_(slot) {
+  return 'REKA_CODE_' + slot + '_N';
+}
+
+function storePartKey_(slot, i) {
+  return 'REKA_CODE_' + slot + '_' + i;
+}
+
+/** The stored newer version, as { version, code, dashboard }, or null */
+function readStoredCode_() {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  const version = all[REKA_STORE_VERSION];
+  const slot = all[REKA_STORE_SLOT];
+  if (!version || (slot !== 'A' && slot !== 'B')) return null;
+  const count = Number(all[storePartsKey_(slot)] || 0);
+  if (!count) return null;
+  let b64 = '';
+  for (let i = 0; i < count; i += 1) {
+    const part = all[storePartKey_(slot, i)];
+    if (typeof part !== 'string') return null;
+    b64 += part;
+  }
+  const json = Utilities.ungzip(
+    Utilities.newBlob(Utilities.base64Decode(b64), 'application/x-gzip')
+  ).getDataAsString('UTF-8');
+  const data = JSON.parse(json);
+  if (!data || data.version !== version || typeof data.code !== 'string') return null;
+  return data;
+}
+
+/** The stored code when it is exactly this version (used by the code running from it) */
+function storedCodeFor_(version) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(REKA_STORE_VERSION) !== version) return null;
+    return readStoredCode_();
+  } catch (_e) {
+    return null;
+  }
+}
+
+function sha256Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)
+    .map(function (b) {
+      const v = (b < 0 ? b + 256 : b).toString(16);
+      return v.length === 1 ? '0' + v : v;
+    })
+    .join('');
+}
+
+function fetchReleaseFile_(version, path) {
+  const res = UrlFetchApp.fetch(REKA_CODE_SOURCE + 'v' + version + '/apps-script/' + path, {
+    muteHttpExceptions: true,
+    followRedirects: true,
+  });
+  if (res.getResponseCode() !== 200) {
+    throw new Error(path + ' versi ' + version + ' tidak bisa diunduh (HTTP ' + res.getResponseCode() + ').');
+  }
+  // Line endings differ between Windows and GitHub; the fingerprint is taken without \r
+  return res.getContentText('UTF-8').replace(/\r\n/g, '\n');
+}
+
+/** codeInfo: this code's version, and a stored newer one that failed to load here */
+function codeInfo_() {
+  const failed = PropertiesService.getScriptProperties().getProperty(REKA_STORE_FAILED);
+  const out = { ok: true, version: REKA_CODE_VERSION, autoUpdate: true };
+  if (failed && compareCodeVersions_(failed, REKA_CODE_VERSION) > 0) out.failedVersion = failed;
+  return out;
+}
+
+/**
+ * updateCode {syncKey, version, codeSha256, dashboardSha256}: downloads that version from
+ * the RÉKA GitHub release, checks both files against the fingerprints the app brought,
+ * and keeps it for the next runs. Only ever moves forward.
+ */
+function updateCode_(body) {
+  const props = PropertiesService.getScriptProperties();
+  const version = String(body.version || '');
+  const pattern = props.getProperty('REKA_ALLOW_TEST_VERSIONS') === '1' ? REKA_TEST_VERSION_PATTERN : REKA_VERSION_PATTERN;
+  if (!pattern.test(version)) {
+    return { ok: false, message: 'Versi pembaruan tidak valid.' };
+  }
+  if (compareCodeVersions_(version, REKA_CODE_VERSION) <= 0) {
+    return { ok: true, updated: false, version: REKA_CODE_VERSION, message: 'Apps Script sudah versi terbaru.' };
+  }
+  if (props.getProperty(REKA_STORE_FAILED) === version) {
+    return {
+      ok: false,
+      failedVersion: version,
+      message: 'Apps Script versi ' + version + ' sudah diunduh tapi tidak bisa jalan di Google Sheet ini. Perbarui manual dari Pengaturan, Cadangan.',
+    };
+  }
+  const wantCode = String(body.codeSha256 || '').toLowerCase();
+  const wantDash = String(body.dashboardSha256 || '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(wantCode) || !/^[0-9a-f]{64}$/.test(wantDash)) {
+    return { ok: false, message: 'Sidik kode pembaruan tidak lengkap.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const code = fetchReleaseFile_(version, 'Code.gs');
+    const dashboard = fetchReleaseFile_(version, 'Dashboard.html');
+    if (sha256Hex_(code) !== wantCode || sha256Hex_(dashboard) !== wantDash) {
+      return { ok: false, message: 'Kode yang diunduh tidak sama dengan versi aplikasi. Pembaruan dibatalkan.' };
+    }
+    if (code.indexOf("const REKA_CODE_VERSION = '" + version + "';") === -1) {
+      return { ok: false, message: 'Kode yang diunduh bukan versi ' + version + '. Pembaruan dibatalkan.' };
+    }
+    // Compile only: broken code is never stored
+    new Function(code); // eslint-disable-line no-new-func
+
+    const packed = Utilities.base64Encode(
+      Utilities.gzip(Utilities.newBlob(JSON.stringify({ version: version, code: code, dashboard: dashboard }), 'application/json', 'kode.json')).getBytes()
+    );
+    // Written to the slot not in use; the switch to it is the last write, so a write that
+    // breaks off halfway leaves the copy in use untouched
+    const oldSlot = props.getProperty(REKA_STORE_SLOT);
+    const slot = oldSlot === 'A' ? 'B' : 'A';
+    const staleCount = Number(props.getProperty(storePartsKey_(slot)) || 0);
+    const parts = {};
+    let count = 0;
+    for (let i = 0; i < packed.length; i += REKA_PART_SIZE) {
+      parts[storePartKey_(slot, count)] = packed.slice(i, i + REKA_PART_SIZE);
+      count += 1;
+    }
+    parts[storePartsKey_(slot)] = String(count);
+    props.setProperties(parts);
+    for (let j = count; j < staleCount; j += 1) props.deleteProperty(storePartKey_(slot, j));
+
+    // The copy in use until now stays in the other slot as the fallback: should the new
+    // one fail to load, the block at the end of this file switches back to it
+    const switchTo = {};
+    switchTo[REKA_STORE_SLOT] = slot;
+    switchTo[REKA_STORE_VERSION] = version;
+    const oldVersion = props.getProperty(REKA_STORE_VERSION);
+    if ((oldSlot === 'A' || oldSlot === 'B') && oldVersion) {
+      switchTo[REKA_STORE_PREV_SLOT] = oldSlot;
+      switchTo[REKA_STORE_PREV_VERSION] = oldVersion;
+    }
+    props.setProperties(switchTo);
+    props.deleteProperty(REKA_STORE_FAILED);
+
+    return { ok: true, updated: true, version: version, message: 'Apps Script diperbarui ke versi ' + version + '.' };
+  } catch (err) {
+    return { ok: false, message: 'Pembaruan Apps Script gagal: ' + (err && err.message ? err.message : String(err)) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** The stored copy's code, kept unpacked in the script cache so a run need not unzip it */
+function storedCodeSource_(version) {
+  const cache = CacheService.getScriptCache();
+  const key = 'reka_code_' + version;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const stored = readStoredCode_();
+  if (!stored || stored.version !== version) return null;
+  // Over the cache's 100 KB value limit it is simply read again next time
+  if (stored.code.length < 95000) cache.put(key, stored.code, 21600);
+  return stored.code;
+}
+
+// Runs on every execution, after everything above is defined. The stored copy contains
+// this same block; the flag keeps it from loading itself again.
+(function rekaUseNewerCode_() {
+  if (globalThis.__rekaLoadingStored) return;
+  let version = null;
+  let source = null;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    version = props.getProperty(REKA_STORE_VERSION);
+    if (!version || compareCodeVersions_(version, REKA_CODE_VERSION) <= 0) return;
+    if (props.getProperty(REKA_STORE_FAILED) === version) return;
+    source = storedCodeSource_(version);
+  } catch (_e) {
+    return;
+  }
+  if (!source) return;
+  globalThis.__rekaLoadingStored = true;
+  try {
+    (0, eval)(source);
+  } catch (err) {
+    console.error('Kode RÉKA tersimpan versi ' + version + ' gagal dimuat: ' + err);
+    // Marked so it is not offered again (the app hears of it through codeInfo); the next
+    // run goes back to the copy used before it, or to this file when there is none
+    try {
+      const props = PropertiesService.getScriptProperties();
+      const back = {};
+      back[REKA_STORE_FAILED] = version;
+      const prevSlot = props.getProperty(REKA_STORE_PREV_SLOT);
+      const prevVersion = props.getProperty(REKA_STORE_PREV_VERSION);
+      if ((prevSlot === 'A' || prevSlot === 'B') && prevVersion && prevVersion !== version) {
+        back[REKA_STORE_SLOT] = prevSlot;
+        back[REKA_STORE_VERSION] = prevVersion;
+        props.setProperties(back);
+        props.deleteProperty(REKA_STORE_PREV_SLOT);
+        props.deleteProperty(REKA_STORE_PREV_VERSION);
+      } else {
+        props.setProperties(back);
+        props.deleteProperty(REKA_STORE_VERSION);
+      }
+    } catch (_e2) {
+      // nothing more to do
+    }
+  } finally {
+    globalThis.__rekaLoadingStored = false;
+  }
+})();

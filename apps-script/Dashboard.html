@@ -1678,8 +1678,16 @@
             const on = Math.floor(pct / 5);
             let grains = '';
             for (let i = 0; i < 20; i += 1) grains += '<i class="' + (i < on ? 'on' : '') + '" style="--i:' + i + '"></i>';
+            // A goal without a target is just savings: no percentage, no grains
+            const kindLabel = g.assetKind === 'gold' ? 'Emas, ' : g.assetKind === 'stock' ? 'Saham, ' : '';
+            if (!(g.targetAmount > 0)) {
+              return '<div class="r stacked">' +
+                '<div class="t"><b>' + escapeHtml(g.name) + '</b><span>' + kindLabel + 'tanpa target, nilai saat disetor</span></div>' +
+                '<div class="n">' + fmtRp(total) + '</div>' +
+              '</div>';
+            }
             return '<div class="r stacked">' +
-              '<div class="t"><b>' + escapeHtml(g.name) + '</b><span>' + pct + '% dari ' + fmtRp(g.targetAmount) + '</span></div>' +
+              '<div class="t"><b>' + escapeHtml(g.name) + '</b><span>' + kindLabel + pct + '% dari ' + fmtRp(g.targetAmount) + '</span></div>' +
               '<div class="n">' + fmtRp(total) + '</div>' +
               '<div style="flex-basis:100%;"><div class="grains" role="img" aria-label="' + pct + ' persen terkumpul">' + grains + '</div></div>' +
             '</div>';

@@ -113,7 +113,7 @@ export const HomeDeckEditorModal: React.FC<HomeDeckEditorModalProps> = ({
         .map((g) => ({
           id: `goal:${g.id}`,
           title: g.name,
-          subtitle: `Target Rp${g.targetAmount.toLocaleString('id-ID')}`,
+          subtitle: g.targetAmount > 0 ? `Target Rp${g.targetAmount.toLocaleString('id-ID')}` : 'Tanpa target',
           icon: g.icon,
           color: g.color,
         })),

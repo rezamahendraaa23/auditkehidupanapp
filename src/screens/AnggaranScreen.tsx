@@ -266,11 +266,13 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
 
   // Gold and shares count at what they are worth today
   const goalWorth = (gp: (typeof goalsProgress)[number]) => valuations.get(gp.goal.id)?.value ?? gp.totalSaved;
-  const goalsTargetTotal = goalsProgress.reduce((s, g) => s + g.goal.targetAmount, 0);
   const goalsSavedTotal = goalsProgress.reduce((s, g) => s + goalWorth(g), 0);
-  const goalsRemainingTotal = Math.max(0, goalsTargetTotal - goalsSavedTotal);
-  const goalsPct =
-    goalsTargetTotal > 0 ? Math.round((goalsSavedTotal / goalsTargetTotal) * 100) : 0;
+  // "x% dari target" only over the goals that have one: savings without a target stay out
+  const targeted = goalsProgress.filter((g) => g.goal.targetAmount > 0);
+  const goalsTargetTotal = targeted.reduce((s, g) => s + g.goal.targetAmount, 0);
+  const targetedSaved = targeted.reduce((s, g) => s + goalWorth(g), 0);
+  const goalsRemainingTotal = Math.max(0, goalsTargetTotal - targetedSaved);
+  const goalsPct = goalsTargetTotal > 0 ? Math.round((targetedSaved / goalsTargetTotal) * 100) : 0;
 
   const openNewCategory = () => {
     setEditingCat(null);
@@ -594,32 +596,42 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                 const percent =
                   val && gp.goal.targetAmount > 0 ? Math.min(100, (worth / gp.goal.targetAmount) * 100) : gp.percent;
                 const pct = Math.max(0, Math.min(100, percent));
-                const reached = gp.goal.targetAmount > 0 && worth >= gp.goal.targetAmount;
+                const hasTarget = gp.goal.targetAmount > 0;
+                const reached = hasTarget && worth >= gp.goal.targetAmount;
                 const gainTotal = val && val.fullyPriced ? val.value - val.cost : null;
+                const actionLabel = goalAssetKind(gp.goal) === 'gold' || goalAssetKind(gp.goal) === 'stock' ? 'Beli' : 'Setor';
                 return (
                   <StackedPassCard
                     key={gp.goal.id}
                     leading={
                       <svg className="ak-mini-ring" viewBox="0 0 40 40" aria-hidden="true">
                         <circle cx="20" cy="20" r="18" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
-                        <circle
-                          cx="20"
-                          cy="20"
-                          r="18"
-                          fill="none"
-                          stroke="var(--ok)"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeDasharray={`${(pct / 100) * MINI_C} ${MINI_C}`}
-                        />
+                        {hasTarget ? (
+                          <circle
+                            cx="20"
+                            cy="20"
+                            r="18"
+                            fill="none"
+                            stroke="var(--ok)"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeDasharray={`${(pct / 100) * MINI_C} ${MINI_C}`}
+                          />
+                        ) : (
+                          <circle cx="20" cy="20" r="4" fill={gp.goal.color} />
+                        )}
                       </svg>
                     }
                     title={gp.goal.name}
                     meta={
                       <>
-                        {val && 'Nilai '}
-                        <PrivacyAmount amount={worth} compact /> dari{' '}
-                        <PrivacyAmount amount={gp.goal.targetAmount} compact />, {Math.round(percent)}%
+                        {val ? 'Nilai ' : hasTarget ? '' : 'Terkumpul '}
+                        <PrivacyAmount amount={worth} compact />
+                        {hasTarget && (
+                          <>
+                            {' '}dari <PrivacyAmount amount={gp.goal.targetAmount} compact />, {Math.round(percent)}%
+                          </>
+                        )}
                         {gainTotal !== null && gainTotal !== 0 && (
                           <span className={gainTotal < 0 ? 'ak-over' : undefined} style={gainTotal > 0 ? { color: 'var(--ok)' } : undefined}>
                             {' '}(<PrivacyAmount amount={gainTotal} signed compact />)
@@ -633,11 +645,13 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                     }
                     details={
                       <>
-                        <GrainRow
-                          filled={Math.round(pct / 5)}
-                          label={`${Math.round(percent)}% terkumpul`}
-                          className="mb-2.5"
-                        />
+                        {hasTarget && (
+                          <GrainRow
+                            filled={Math.round(pct / 5)}
+                            label={`${Math.round(percent)}% terkumpul`}
+                            className="mb-2.5"
+                          />
+                        )}
                         {val && (
                           <HoldingRows
                             valuation={val}
@@ -646,7 +660,7 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                           />
                         )}
                         <span className="num-tabular">
-                          {reached || (!val && gp.remaining === 0) ? (
+                          {reached ? (
                             'Target tercapai'
                           ) : (
                             <>
@@ -665,8 +679,8 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                             setGoalModalOpen(true);
                           }
                     }
-                    actionLabel="Setor"
-                    actionAriaLabel={`Setor ke ${gp.goal.name}`}
+                    actionLabel={actionLabel}
+                    actionAriaLabel={`${actionLabel} untuk ${gp.goal.name}`}
                     onActionClick={() =>
                       onOpenQuickAdd({ type: 'saving', goalId: gp.goal.id })
                     }

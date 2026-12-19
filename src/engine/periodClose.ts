@@ -180,7 +180,10 @@ export function computeReconcile(
  * with the nearest target date, then the one closest to done.
  */
 export function pickSuggestedGoal(goals: GoalProgress[]): GoalProgress | null {
-  const open = goals.filter((g) => !g.goal.deletedAt && g.remaining > 0);
+  // Money goals only: gold and shares are bought in grams or lots, not topped up with cash
+  const open = goals.filter(
+    (g) => !g.goal.deletedAt && g.remaining > 0 && (g.goal.assetKind ?? 'cash') === 'cash'
+  );
   if (open.length === 0) return null;
   const emergency = open.find(
     (g) => /darurat|emergency/i.test(g.goal.name) || g.goal.icon === 'shield'

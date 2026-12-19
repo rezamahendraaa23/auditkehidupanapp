@@ -102,6 +102,7 @@ import {
   pengelolaId,
   splitFamilyState,
 } from '../engine/familyWorkspace';
+import { syncScriptVersion, type ScriptStatus } from '../engine/scriptUpdate';
 import {
   FAMILY_SCHEMA_NEW_RECORDS,
   FAMILY_SCHEMA_VERSION,
@@ -262,6 +263,10 @@ interface AppContextValue {
    * Outside a family always true: the personal book keeps them on the device.
    */
   familyKeepsNewRecords: boolean;
+  /** The Google Sheet's Apps Script against this app's version (null: not checked) */
+  scriptStatus: ScriptStatus | null;
+  /** Checks (and updates) the Apps Script again now */
+  recheckScript: () => void;
   /** Whether "Tutup periode" and "Sesuaikan saldo" belong to the book on screen */
   canClosePeriod: boolean;
   reopenOnboarding: () => void;
@@ -1987,6 +1992,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncPushNow,
   ]);
 
+  // Once per app start (and again when the connection changes): the Google Sheet's Apps
+  // Script is brought to this app's version. Silent unless it actually updated.
+  const [scriptStatus, setScriptStatus] = useState<ScriptStatus | null>(null);
+  const [scriptRecheck, setScriptRecheck] = useState(0);
+  const scriptCheckedFor = useRef('');
+  const scriptEndpoint = personalState.settings.syncEndpointUrl.trim();
+  const scriptKey = personalState.settings.syncKey.trim();
+  useEffect(() => {
+    if (!hydratedRef.current || !isOnline || personalState.settings.isSampleMode) return;
+    if (!scriptEndpoint || !scriptKey) return;
+    const target = `${scriptEndpoint}|${scriptKey}`;
+    if (scriptCheckedFor.current === target) return;
+    scriptCheckedFor.current = target;
+    // Each check is done once even if this effect runs again meanwhile (the ref above)
+    syncScriptVersion(scriptEndpoint, scriptKey).then((status) => {
+      if (scriptCheckedFor.current !== target) return; // the connection changed meanwhile
+      setScriptStatus(status);
+      if (status.kind === 'updated') {
+        showToast(`Apps Script di Google Sheet ikut diperbarui ke versi ${status.version}.`, 'success');
+      } else if (status.kind === 'failed') {
+        // Try again when the app comes back online or starts again
+        scriptCheckedFor.current = '';
+      }
+    });
+  }, [isOnline, scriptEndpoint, scriptKey, personalState.settings.isSampleMode, showToast, loading, scriptRecheck]);
+
+  const recheckScript = useCallback(() => {
+    scriptCheckedFor.current = '';
+    setScriptStatus(null);
+    setScriptRecheck((n) => n + 1);
+  }, []);
+
   const exportLocalJson = useCallback(() => {
     const personal = personalRef.current;
     const summaries =
@@ -2689,6 +2726,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       inFamily && family?.serverSchema !== undefined && family.serverSchema < 2
     ),
     familyKeepsNewRecords: !inFamily || (family?.serverSchema ?? 0) >= FAMILY_SCHEMA_NEW_RECORDS,
+    scriptStatus,
+    recheckScript,
     canClosePeriod: closeAllowedHere,
     updateFamilySettings,
   // Every entry is state, a memo or a useCallback, so this list is exactly the deps
@@ -2711,6 +2750,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     memberById, createFamily, joinFamily, getFamilyInviteMessage, syncFamilyNow,
     updateMyFamilyProfile, removeFamilyMember, leaveFamily, rotateFamilyInvite,
     payMode, updateFamilySettings, familyPaydayValue, closeAllowedHere,
+    scriptStatus, recheckScript,
   ]);
 
   const toastValue = useMemo(() => ({ toast, dismissToast }), [toast, dismissToast]);

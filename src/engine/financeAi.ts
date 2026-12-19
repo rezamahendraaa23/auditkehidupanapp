@@ -228,7 +228,7 @@ export function buildFinanceContext(input: FinanceContextInput): string {
     lines.push('## Target tabungan (id | nama: terkumpul / target)');
     for (const g of goalsProgress) {
       lines.push(
-        `- ${g.goal.id} | ${g.goal.name}: ${rp(g.totalSaved)} / ${rp(g.goal.targetAmount)} (${g.percent.toFixed(0)}%)${g.goal.targetDate ? `, tenggat ${g.goal.targetDate}` : ''}`
+        `- ${g.goal.id} | ${g.goal.name}: ${rp(g.totalSaved)}${g.goal.targetAmount > 0 ? ` / ${rp(g.goal.targetAmount)} (${g.percent.toFixed(0)}%)` : ' (tanpa target)'}${g.goal.assetKind === 'gold' ? ', emas' : g.goal.assetKind === 'stock' ? ', saham' : ''}${g.goal.targetDate ? `, tenggat ${g.goal.targetDate}` : ''}`
       );
     }
   }

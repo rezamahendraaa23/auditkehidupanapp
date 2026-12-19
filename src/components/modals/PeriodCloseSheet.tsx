@@ -8,6 +8,7 @@ import { RekaBuddy } from '../ai/RekaBuddy';
 import { editGroupedInteger, formatNumberInputValue } from '../../engine/numberInput';
 import { formatRupiah, formatShortDateId } from '../../engine/date';
 import { computeGoalsProgress } from '../../engine/analytics';
+import { goalAssetKind } from '../../engine/assets';
 import { PrivacyAmount, maskAmounts } from '../common/PrivacyAmount';
 import {
   computeCloseReconcile,
@@ -165,7 +166,11 @@ export const PeriodCloseSheet: React.FC = () => {
     () => computeGoalsProgress(state.savingsGoals, state.transactions, []),
     [state.savingsGoals, state.transactions]
   );
-  const openGoals = goals.filter((g) => g.remaining > 0);
+  // Money goals still short of their target, or without one. Gold and stock goals are
+  // filled by buying grams or lots, not from here.
+  const openGoals = goals.filter(
+    (g) => goalAssetKind(g.goal) === 'cash' && (g.remaining > 0 || g.goal.targetAmount <= 0)
+  );
   const suggestedGoal = pickSuggestedGoal(goals);
 
   const prev = isClose ? pendingPeriodClose.previous : null;
@@ -519,11 +524,13 @@ export const PeriodCloseSheet: React.FC = () => {
                               <b>{g ? g.goal.name : 'Tabungan umum'}</b>
                               <span>
                                 {g
-                                  ? mask(`${Math.round(g.percent)}%, kurang ${formatRupiah(g.remaining, true)}`)
+                                  ? g.goal.targetAmount > 0
+                                    ? mask(`${Math.round(g.percent)}%, kurang ${formatRupiah(g.remaining, true)}`)
+                                    : mask(`Terkumpul ${formatRupiah(g.totalSaved, true)}`)
                                   : 'Tanpa target khusus'}
                               </span>
                             </span>
-                            {g && (
+                            {g && g.goal.targetAmount > 0 && (
                               <GrainRow
                                 className="pc-goal-grains"
                                 filled={Math.round(g.percent / 5)}

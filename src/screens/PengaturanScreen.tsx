@@ -25,6 +25,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { Category, PaydayHolidayPolicy } from '../types/finance';
 import { AppIcon } from '../components/icons/Icons';
 import { AppsScriptGuidePanel } from '../components/common/AppsScriptGuidePanel';
+import { ScriptStatusCard } from '../components/common/ScriptStatusCard';
 import { CategoryEditorModal } from '../components/modals/CategoryEditorModal';
 import { ReleaseNotesList } from '../components/common/ReleaseNotesList';
 import { NumberField } from '../components/common/NumberField';
@@ -2310,6 +2311,8 @@ export const PengaturanScreen: React.FC<PengaturanScreenProps> = ({ onBack, onOp
               </div>
             )}
           </section>
+
+          <ScriptStatusCard />
 
           {/* Single Process: Setup Google Sheet & Dashboard via Laptop */}
           <section

@@ -8,18 +8,9 @@ import { useAppStore } from '../../store/useAppStore';
 import { useSheetMotion } from '../common/useSheetMotion';
 import { AppIcon } from '../icons/Icons';
 import { ConfirmDialog } from './ConfirmDialog';
-import { NumberField } from '../common/NumberField';
-import {
-  GOLD_SYMBOL,
-  assetWorth,
-  computeHoldings,
-  goalAssetKind,
-  normalizeTicker,
-  quoteKey,
-  quoteSourceLabel,
-} from '../../engine/assets';
-import { useAssetQuotes } from '../savings/useAssetQuotes';
+import { goalAssetKind } from '../../engine/assets';
 import { TransferSheet } from '../family/TransferSheet';
+import { AssetBuySheet } from '../savings/AssetBuySheet';
 
 export interface QuickAddInitial {
   type?: TransactionType;
@@ -85,32 +76,79 @@ const PRESETS = [
   { label: '+100rb', value: 100000 },
 ];
 
-/** A family transfer opened from any list goes to its own form */
+type Route =
+  | { kind: 'form' }
+  | { kind: 'transfer'; tx: Transaction }
+  | { kind: 'asset'; goalId: string; tx: Transaction | null };
+
+/**
+ * One entry point, three forms: a family transfer and a gold or stock purchase each have
+ * their own; everything else is the plain Catat form.
+ */
 export const QuickAddSheet: React.FC<QuickAddSheetProps> = (props) => {
-  const editing = props.initial?.editingTransaction ?? null;
-  // Remembered so the transfer form keeps showing while it slides away
-  const [transfer, setTransfer] = useState<Transaction | null>(null);
+  const { state } = useAppStore();
+  // A gold or stock goal picked inside the Catat form moves over to the Beli form
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
-    if (props.open) setTransfer(editing?.type === 'transfer' ? editing : null);
-  }, [props.open, editing]);
-  const showTransfer = props.open ? editing?.type === 'transfer' : transfer !== null;
+    if (!props.open) setPicked(null);
+  }, [props.open]);
+
+  // Which form shows, kept while it slides away after closing
+  const lastRoute = useRef<Route>({ kind: 'form' });
+  // Each opening mounts the Beli form fresh, so nothing carries over from the last one
+  const openings = useRef(0);
+  const wasOpen = useRef(false);
+  if (props.open && !wasOpen.current) openings.current += 1;
+  wasOpen.current = props.open;
+
+  const editing = props.initial?.editingTransaction ?? null;
+  const isAssetGoal = (id: string | null | undefined) =>
+    Boolean(id) && goalAssetKind(state.savingsGoals.find((g) => g.id === id)) !== 'cash';
+  let route: Route;
+  if (!props.open) route = lastRoute.current;
+  else if (editing?.type === 'transfer') route = { kind: 'transfer', tx: editing };
+  // Only a real purchase (grams or lots) opens Beli; plain money in that goal (an old
+  // saving, a period-close amount) stays plain money
+  else if (editing?.type === 'saving' && isAssetGoal(editing.goalId) && (editing.assetQty ?? 0) > 0) {
+    route = { kind: 'asset', goalId: editing.goalId as string, tx: editing };
+  } else if (!editing && props.initial?.type === 'saving' && isAssetGoal(props.initial.goalId)) {
+    route = { kind: 'asset', goalId: props.initial.goalId as string, tx: null };
+  } else if (!editing && picked) route = { kind: 'asset', goalId: picked, tx: null };
+  else route = { kind: 'form' };
+  lastRoute.current = route;
+
   return (
     <>
       <TransferSheet
-        open={props.open && editing?.type === 'transfer'}
-        editing={editing?.type === 'transfer' ? editing : transfer}
+        open={props.open && route.kind === 'transfer'}
+        editing={route.kind === 'transfer' ? route.tx : null}
         onClose={props.onClose}
       />
-      <QuickAddForm {...props} open={props.open && !showTransfer} />
+      {route.kind === 'asset' && (
+        <AssetBuySheet
+          key={`${openings.current}-${route.goalId}`}
+          open={props.open}
+          goalId={route.goalId}
+          editing={route.tx}
+          onClose={props.onClose}
+        />
+      )}
+      <QuickAddForm
+        {...props}
+        open={props.open && route.kind === 'form'}
+        onPickAssetGoal={setPicked}
+        isAssetGoal={isAssetGoal}
+      />
     </>
   );
 };
 
-const QuickAddForm: React.FC<QuickAddSheetProps> = ({
-  open,
-  initial,
-  onClose,
-}) => {
+const QuickAddForm: React.FC<
+  QuickAddSheetProps & {
+    onPickAssetGoal: (goalId: string) => void;
+    isAssetGoal: (goalId: string | null | undefined) => boolean;
+  }
+> = ({ open, initial, onClose, onPickAssetGoal, isAssetGoal }) => {
   const {
     state,
     todayIso,
@@ -160,21 +198,6 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
   const [note, setNote] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  // A saving into a gold or stock goal: ticker, grams or lots, and price per gram or share
-  const [assetSymbol, setAssetSymbol] = useState('');
-  const [assetQty, setAssetQty] = useState('');
-  const [assetPrice, setAssetPrice] = useState('');
-  // The price was typed by hand (or belongs to a saved entry): a fetched price no longer
-  // replaces it
-  const priceTouchedRef = useRef(false);
-  // The amount was typed by hand or belongs to a saved entry: a fetched price leaves it be
-  const amountTouchedRef = useRef(false);
-  // Grams or lots as of now. The fetched-price effect reads this, not the state: on the
-  // render a sheet opens, the state still holds the previous entry's values.
-  const assetQtyRef = useRef('');
-  // A stock code was typed or picked in this entry: only then may its price fill in (the
-  // code left over from the previous entry must not)
-  const tickerChosenRef = useRef(false);
 
   // A quick-note chip picked the category from its keyword
   const [vnAutoSelected, setVnAutoSelected] = useState(false);
@@ -195,14 +218,6 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
     setErrorMsg(null);
     setConfirmDeleteOpen(false);
     setVnAutoSelected(false);
-    setAssetSymbol(editing?.assetSymbol ?? '');
-    assetQtyRef.current = editing?.assetQty ? String(editing.assetQty) : '';
-    setAssetQty(assetQtyRef.current);
-    setAssetPrice(editing?.assetPrice ? String(editing.assetPrice) : '');
-    // A saved entry keeps its own price and amount whatever today's price is
-    priceTouchedRef.current = Boolean(editing);
-    tickerChosenRef.current = false;
-    amountTouchedRef.current = Boolean(editing) || Boolean(initial?.amount);
     if (editing) {
       setTxType(editing.type);
       setExpr(String(editing.amount));
@@ -261,51 +276,6 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, confirmDeleteOpen, onClose]);
 
-  const selectedGoal = txType === 'saving' && goalId ? activeGoals.find((g) => g.id === goalId) ?? null : null;
-  const assetKind = goalAssetKind(selectedGoal);
-  const isAssetSaving = assetKind !== 'cash';
-  const cleanSymbol = assetKind === 'gold' ? GOLD_SYMBOL : assetKind === 'stock' ? normalizeTicker(assetSymbol) : '';
-  const heldSymbols = useMemo(
-    () =>
-      selectedGoal && assetKind === 'stock'
-        ? computeHoldings(selectedGoal, state.transactions).holdings.map((h) => h.symbol)
-        : [],
-    [selectedGoal, assetKind, state.transactions]
-  );
-  const liveKey = open && cleanSymbol ? quoteKey(assetKind, cleanSymbol) : '';
-  const { quotes: liveQuotes, loading: quoteLoading } = useAssetQuotes(liveKey ? [liveKey] : []);
-  const liveQuote = liveKey ? liveQuotes[liveKey] : undefined;
-
-  // Grams or lots times the price is the amount, which can still be changed after (fees)
-  const applyAsset = (qtyRaw: string, priceRaw: string) => {
-    const qty = Number(qtyRaw);
-    const price = Number(priceRaw);
-    if (qty > 0 && price > 0) {
-      setExpr(String(assetWorth(assetKind, qty, price)));
-      amountTouchedRef.current = false;
-    }
-  };
-
-  // Another code: the old code's price and the amount made from it no longer apply
-  const switchTicker = () => {
-    tickerChosenRef.current = true;
-    priceTouchedRef.current = false;
-    setAssetPrice('');
-    if (!amountTouchedRef.current) setExpr('');
-  };
-
-  // A share's price today is a fair first guess at the price paid, so it fills in until one
-  // is typed. Gold is not filled in: Antam's buyback price is well below what buying costs.
-  const livePrice = liveKey.startsWith('STOCK:') ? liveQuote?.price ?? 0 : 0;
-  useEffect(() => {
-    if (!open || !livePrice || priceTouchedRef.current || !tickerChosenRef.current) return;
-    setAssetPrice(String(livePrice));
-    const qty = Number(assetQtyRef.current);
-    if (qty > 0 && !amountTouchedRef.current) {
-      setExpr(String(assetWorth('stock', qty, livePrice)));
-    }
-    // Only a newly fetched price fills in; typing lots or a price is handled where it is typed
-  }, [open, livePrice]);
 
   const sheet = useSheetMotion(open, onClose);
   if (!sheet.mounted) return null;
@@ -345,12 +315,10 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
     const next = editGroupedInteger(prevDigits, el.value, el.selectionStart ?? el.value.length);
     pendingCaretRef.current = next.caret;
     setExpr(next.digits);
-    amountTouchedRef.current = true;
     setErrorMsg(null);
   };
 
   const handlePresetAdd = (delta: number) => {
-    amountTouchedRef.current = true;
     setErrorMsg(null);
     const next = computedAmount + delta;
     setExpr(String(next));
@@ -367,29 +335,10 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
       setErrorMsg('Pilih tanggal transaksi terlebih dahulu.');
       return;
     }
-    const qty = Number(assetQty);
-    if (isAssetSaving) {
-      if (assetKind === 'stock' && !cleanSymbol) {
-        setErrorMsg('Isi kode saham 4 huruf, misalnya BBCA.');
-        return;
-      }
-      if (!(qty > 0)) {
-        setErrorMsg(assetKind === 'gold' ? 'Isi berat emasnya dalam gram.' : 'Isi jumlah lot sahamnya.');
-        return;
-      }
-    }
-    const price = Number(assetPrice);
-    // Moving a saving to a plain money goal (or another type) drops the grams or lots it had
+    // Gold and stock purchases have their own form; an entry that still carries grams or
+    // lots and is saved here as plain money drops them
     const assetFields =
-      txType === 'saving' && isAssetSaving
-        ? {
-            assetSymbol: cleanSymbol,
-            assetQty: assetKind === 'stock' ? Math.round(qty) : qty,
-            assetPrice: price > 0 ? price : null,
-          }
-        : editing?.assetSymbol || editing?.assetQty
-          ? { assetSymbol: null, assetQty: null, assetPrice: null }
-          : {};
+      editing?.assetSymbol || editing?.assetQty ? { assetSymbol: null, assetQty: null, assetPrice: null } : {};
 
     saveTransaction(
       {
@@ -717,7 +666,11 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
                       key={g.id || 'umum'}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setGoalId(g.id || null)}
+                      onClick={() => {
+                        // Gold and shares are bought by the gram or lot, in their own form
+                        if (g.id && !editing && isAssetGoal(g.id)) onPickAssetGoal(g.id);
+                        else setGoalId(g.id || null);
+                      }}
                       className="flex min-h-[44px] shrink-0 items-center gap-2 text-[13.5px] font-semibold"
                       style={{ color: on ? 'var(--text-primary)' : 'var(--text-muted)' }}
                     >
@@ -734,104 +687,6 @@ const QuickAddForm: React.FC<QuickAddSheetProps> = ({
                   );
                 })}
           </div>
-
-          {/* Gold or shares: what was bought and at what price; the amount follows */}
-          {isAssetSaving && (
-            <div className="mt-2 space-y-2 border-t pt-3" style={{ borderColor: 'var(--line)' }}>
-              {assetKind === 'stock' && (
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="quick-asset-symbol" className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                    Kode saham
-                  </label>
-                  <input
-                    id="quick-asset-symbol"
-                    type="text"
-                    value={assetSymbol}
-                    onChange={(e) => {
-                      setAssetSymbol(e.target.value.toUpperCase().slice(0, 7));
-                      switchTicker();
-                      setErrorMsg(null);
-                    }}
-                    placeholder="BBCA"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    className="min-h-[44px] w-28 border-b bg-transparent text-right text-[14px] font-semibold uppercase outline-none"
-                    style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)' }}
-                  />
-                </div>
-              )}
-              {assetKind === 'stock' && heldSymbols.length > 0 && (
-                <div className="no-scrollbar flex justify-end gap-4 overflow-x-auto" role="group" aria-label="Saham yang sudah ada">
-                  {heldSymbols.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={cleanSymbol === s}
-                      onClick={() => {
-                        if (s === cleanSymbol) return;
-                        setAssetSymbol(s);
-                        switchTicker();
-                      }}
-                      className="min-h-[36px] shrink-0 text-[12.5px] font-semibold"
-                      style={{ color: cleanSymbol === s ? 'var(--text-primary)' : 'var(--text-muted)' }}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="quick-asset-qty" className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {assetKind === 'gold' ? 'Berat (gram)' : 'Jumlah lot'}
-                </label>
-                <NumberField
-                  id="quick-asset-qty"
-                  decimal={assetKind === 'gold'}
-                  value={assetQty}
-                  onValueChange={(_n, raw) => {
-                    assetQtyRef.current = raw;
-                    setAssetQty(raw);
-                    applyAsset(raw, assetPrice);
-                    setErrorMsg(null);
-                  }}
-                  placeholder={assetKind === 'gold' ? '5' : '1'}
-                  className="num-tabular min-h-[44px] w-28 border-b bg-transparent text-right text-[14px] font-semibold outline-none"
-                  style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)' }}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="quick-asset-price" className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {assetKind === 'gold' ? 'Harga beli per gram' : 'Harga beli per lembar'}
-                </label>
-                <NumberField
-                  id="quick-asset-price"
-                  value={assetPrice}
-                  onValueChange={(_n, raw) => {
-                    priceTouchedRef.current = true;
-                    setAssetPrice(raw);
-                    applyAsset(assetQty, raw);
-                  }}
-                  placeholder="0"
-                  className="num-tabular min-h-[44px] w-36 border-b bg-transparent text-right text-[14px] font-semibold outline-none"
-                  style={{ borderColor: 'var(--line-2)', color: 'var(--text-primary)' }}
-                />
-              </div>
-              <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                {liveQuote
-                  ? assetKind === 'gold'
-                    ? `Hari ini ${formatRupiah(liveQuote.price)}/gram (${quoteSourceLabel(liveQuote)}). Isi harga yang kamu bayar, biasanya lebih tinggi dari itu.`
-                    : `Sekarang ${formatRupiah(liveQuote.price)}/lembar (${quoteSourceLabel(liveQuote)}). Ganti kalau kamu beli di harga lain.`
-                  : quoteLoading
-                    ? 'Mengambil harga terkini...'
-                    : assetKind === 'gold'
-                      ? 'Harga emas hari ini belum bisa diambil. Isi harga yang kamu bayar per gram.'
-                      : cleanSymbol
-                        ? 'Harga belum bisa diambil. Cek lagi kodenya, atau isi harganya sendiri.'
-                        : 'Isi kode saham, harga terkininya diisikan otomatis.'}
-                {assetKind === 'stock' && ' 1 lot = 100 lembar.'}
-              </p>
-            </div>
-          )}
 
           {/* Editing an older entry or another day: keep the plain allowance line */}
           {!dailyLive && txType !== 'saving' &&
