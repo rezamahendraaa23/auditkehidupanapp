@@ -1,4 +1,14 @@
-export type TransactionType = 'expense' | 'income' | 'saving';
+/**
+ * transfer: family books only. Money moved from one member (memberId) to another
+ * (toMemberId). It changes who holds the money, never the family's income or spending.
+ */
+export type TransactionType = 'expense' | 'income' | 'saving' | 'transfer';
+
+/** What a savings goal holds: plain money, gold (grams) or IDX shares (lots) */
+export type SavingsAssetKind = 'cash' | 'gold' | 'stock';
+
+/** Shares per lot on the Indonesia Stock Exchange */
+export const SHARES_PER_LOT = 100;
 
 export type BudgetType = 'percentage' | 'fixed' | 'unlimited';
 
@@ -48,8 +58,17 @@ export interface Transaction {
   note: string;
   /** Salary transaction id whose "Tutup periode" made this record (undo removes them together) */
   periodCloseOf?: string | null;
-  /** Family books only: the member who recorded it */
+  /** Family books only: the member who recorded it (for a transfer: the one it leaves) */
   memberId?: string | null;
+  /** transfer only: the member who receives the money */
+  toMemberId?: string | null;
+  /**
+   * A saving into a gold or stock goal: the ticker ("BBCA") or "EMAS", how much was bought
+   * (grams of gold, lots of shares) and the price paid per gram or per share.
+   */
+  assetSymbol?: string | null;
+  assetQty?: number | null;
+  assetPrice?: number | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -89,6 +108,8 @@ export interface SavingsGoal {
   targetDate: string | null;
   color: string;
   icon: IconName;
+  /** Missing = 'cash' */
+  assetKind?: SavingsAssetKind;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -229,6 +250,9 @@ export interface PeriodSummary {
   adjustmentIncome: number;
   totalExpense: number;
   totalSavings: number;
+  /** One member's family book only: money moved to and from them by others */
+  transferIn: number;
+  transferOut: number;
   remainingBalance: number;
   expenseRatioPercent: number;
   savingsRatePercent: number;

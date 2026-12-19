@@ -13,6 +13,16 @@ import { PrivacyAmount } from '../components/common/PrivacyAmount';
 import { EmptyState } from '../components/common/EmptyState';
 import { MemberFilter } from '../components/family/MemberFilter';
 import { useFamilyTx } from '../components/family/useFamilyTx';
+import { GOLD_SYMBOL } from '../engine/assets';
+
+/** "2 lot BBCA", "5 gram emas" for a saving that bought gold or shares; just the asset when hidden */
+function assetLine(tx: Transaction, hidden: boolean): string | null {
+  if (tx.type !== 'saving' || !tx.assetQty || !tx.assetSymbol) return null;
+  const gold = tx.assetSymbol === GOLD_SYMBOL;
+  if (hidden) return gold ? 'emas' : tx.assetSymbol;
+  const qty = tx.assetQty.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+  return gold ? `${qty} gram emas` : `${qty} lot ${tx.assetSymbol}`;
+}
 
 interface RiwayatScreenProps {
   initialCategoryFilter?: string;
@@ -35,8 +45,11 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
   onClearInitialCategoryFilter,
   onOpenQuickAdd,
 }) => {
-  const { state, todayIso, selectedSummary, showToast, deleteTransaction } = useAppStore();
+  const { state, todayIso, selectedSummary, showToast, deleteTransaction, memberById, familyMe } = useAppStore();
   const familyTx = useFamilyTx();
+  const memberName = (id: string | null | undefined) =>
+    id && id === familyMe?.id ? 'Kamu' : memberById(id)?.name ?? 'Anggota';
+  const openEdit = (tx: Transaction) => onOpenQuickAdd({ editingTransaction: tx });
 
   const [query, setQuery] = useState('');
   // Filtering ~1k rows waits for a typing pause instead of blocking each keystroke
@@ -117,8 +130,9 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
         byDate.set(tx.date, g);
         groups.push(g);
       }
-      // What the day did to the wallet: money in, minus spending and savings set aside
-      g.net += tx.type === 'income' ? tx.amount : -tx.amount;
+      // What the day did to the wallet: money in, minus spending and savings set aside.
+      // Money moved between family members stays in the family.
+      if (tx.type !== 'transfer') g.net += tx.type === 'income' ? tx.amount : -tx.amount;
       g.items.push(tx);
     }
     return groups;
@@ -338,22 +352,25 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                 {group.items.map((tx) => {
                   const cat = categoryMap.get(tx.categoryId);
                   const goal = tx.goalId ? goalMap.get(tx.goalId) : null;
-                  const color =
-                    tx.type === 'saving' ? goal?.color ?? '#82A98E' : cat?.color ?? '#8C887F';
-                  const catLabel =
-                    tx.type === 'saving'
-                      ? goal
-                        ? `Tabungan, ${goal.name}`
-                        : 'Tabungan umum'
+                  const isTransfer = tx.type === 'transfer';
+                  const color = isTransfer
+                    ? memberById(tx.toMemberId)?.color ?? '#8C887F'
+                    : tx.type === 'saving'
+                      ? goal?.color ?? '#82A98E'
+                      : cat?.color ?? '#8C887F';
+                  const asset = assetLine(tx, state.settings.privacyHidden);
+                  const catLabel = isTransfer
+                    ? `Pindah uang, ${memberName(tx.memberId)} ke ${tx.toMemberId === familyMe?.id ? 'kamu' : memberName(tx.toMemberId)}`
+                    : tx.type === 'saving'
+                      ? `${goal ? `Tabungan, ${goal.name}` : 'Tabungan umum'}${asset ? `, ${asset}` : ''}`
                       : cat?.name ?? 'Lainnya';
 
-                  const by = familyTx.recorderName(tx);
+                  // A transfer names both people already
+                  const by = isTransfer ? null : familyTx.recorderName(tx);
                   const row = (
                       <button
                         type="button"
-                        onClick={() =>
-                          familyTx.editOrExplain(tx, () => onOpenQuickAdd({ editingTransaction: tx }))
-                        }
+                        onClick={() => familyTx.editOrExplain(tx, () => openEdit(tx))}
                         className="flex min-h-[66px] w-full items-center gap-3.5 border-b py-4 text-left active:opacity-60"
                         style={{ borderColor: 'var(--line)' }}
                       >
@@ -387,10 +404,14 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                             color: tx.type === 'income' ? 'var(--ok)' : 'var(--text-primary)',
                           }}
                         >
-                          <PrivacyAmount
-                            amount={tx.type === 'expense' ? -tx.amount : tx.amount}
-                            signed
-                          />
+                          {isTransfer ? (
+                            <PrivacyAmount amount={tx.amount} />
+                          ) : (
+                            <PrivacyAmount
+                              amount={tx.type === 'expense' ? -tx.amount : tx.amount}
+                              signed
+                            />
+                          )}
                         </span>
                       </button>
                   );
@@ -400,7 +421,7 @@ export const RiwayatScreen: React.FC<RiwayatScreenProps> = ({
                     <SwipeToDelete
                       key={tx.id}
                       onDelete={() => deleteTransaction(tx.id)}
-                      onEdit={() => onOpenQuickAdd({ editingTransaction: tx })}
+                      onEdit={() => openEdit(tx)}
                     >
                       {row}
                     </SwipeToDelete>

@@ -214,7 +214,8 @@ export const KalenderScreen: React.FC<KalenderScreenProps> = ({
 
   const txLabel = (tx: Transaction) => {
     const cat = categoryMap.get(tx.categoryId);
-    const label = tx.type === 'saving' ? 'Tabungan' : cat?.name ?? 'Lainnya';
+    const label =
+      tx.type === 'saving' ? 'Tabungan' : tx.type === 'transfer' ? 'Pindah uang' : cat?.name ?? 'Lainnya';
     const color = tx.type === 'saving' ? 'var(--ok)' : cat?.color ?? 'var(--text-muted)';
     return { label, color };
   };
@@ -455,9 +456,13 @@ const DayDrawer: React.FC<{
                       </span>
                       <span
                         className={`ak-n ${tx.type === 'income' ? 'ak-ok' : ''}`}
-                        style={tx.type === 'saving' ? { color: 'var(--text-secondary)' } : undefined}
+                        style={tx.type === 'saving' || tx.type === 'transfer' ? { color: 'var(--text-secondary)' } : undefined}
                       >
-                        <PrivacyAmount amount={tx.type === 'expense' ? -tx.amount : tx.amount} signed />
+                        {tx.type === 'transfer' ? (
+                          <PrivacyAmount amount={tx.amount} />
+                        ) : (
+                          <PrivacyAmount amount={tx.type === 'expense' ? -tx.amount : tx.amount} signed />
+                        )}
                       </span>
                     </button>
                   );

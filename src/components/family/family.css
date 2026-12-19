@@ -69,6 +69,13 @@ textarea.fm-input { min-height: 112px; padding: 12px 14px; resize: none; font-si
 .fm-modes b { display: block; font-size: 14px; font-weight: 600; }
 .fm-modes span { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 
+/* Pindahkan uang: member names as words, the chosen one underlined in gold */
+.fm-pick { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.fm-pick > button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text-muted); text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.fm-pick > button[aria-pressed='true'] { color: var(--text-primary); text-decoration-line: underline; }
+.fm-pick > button:disabled { opacity: 0.4; }
+.fm-hint { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+
 /* A label with a switch on the right */
 .fm-row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .fm-row .fm-t { flex: 1; min-width: 0; }

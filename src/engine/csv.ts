@@ -32,6 +32,7 @@ export function buildPeriodCsv(
     expense: 'Pengeluaran',
     income: 'Pemasukan',
     saving: 'Tabungan',
+    transfer: 'Pindah uang',
   };
 
   const rows = transactions
@@ -41,7 +42,7 @@ export function buildPeriodCsv(
     .map((tx) => [
       tx.date,
       typeLabel[tx.type],
-      tx.type === 'saving' ? 'Tabungan' : catMap.get(tx.categoryId) ?? tx.categoryId,
+      tx.type === 'saving' ? 'Tabungan' : tx.type === 'transfer' ? 'Pindah uang' : catMap.get(tx.categoryId) ?? tx.categoryId,
       tx.goalId ? goalMap.get(tx.goalId) ?? tx.goalId : '',
       tx.amount,
       tx.note,

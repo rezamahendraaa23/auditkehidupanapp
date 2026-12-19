@@ -95,7 +95,7 @@ function noteWords(text: string): string[] {
 }
 
 /**
- * Lets Réka answer "kapan terakhir bekam?" from the whole history. Only the records whose
+ * Lets Réka answer "kapan terakhir servis motor?" from the whole history. Only the records whose
  * note or category matches the words of the question are sent, and only when there is a
  * match, so other questions stay as quick as before.
  */
@@ -128,7 +128,8 @@ export function buildNoteLookup(
     `## Riwayat yang cocok dengan pertanyaan (${words.join(', ')}): ${matches.length}x, pertama ${matches[matches.length - 1].date}, total ${totals}, terbaru dulu`,
   ];
   for (const t of matches.slice(0, 15)) {
-    lines.push(`${t.date} | ${t.type} | ${catName(t.categoryId)} | ${rp(t.amount)} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 60)}`);
+    const what = t.type === 'transfer' ? 'Pindah uang antar anggota (bukan pengeluaran)' : catName(t.categoryId);
+    lines.push(`${t.date} | ${t.type} | ${what} | ${rp(t.amount)} | ${String(t.note ?? '').replace(/\s+/g, ' ').slice(0, 60)}`);
   }
   return lines.join('\n');
 }
@@ -242,7 +243,12 @@ export function buildFinanceContext(input: FinanceContextInput): string {
   // its cards come straight from these totals
   const live = state.transactions.filter((t) => !t.deletedAt);
   const catName = (t: { categoryId: string; type: string }) =>
-    catById.get(t.categoryId)?.name ?? (t.type === 'saving' ? 'Tabungan' : 'Lainnya');
+    catById.get(t.categoryId)?.name ??
+    (t.type === 'saving'
+      ? 'Tabungan'
+      : t.type === 'transfer'
+        ? 'Pindah uang antar anggota (bukan pengeluaran)'
+        : 'Lainnya');
   const expensesBetween = (from: string, to: string) =>
     live.filter((t) => t.type === 'expense' && t.date >= from && t.date <= to);
   const byCategory = (txs: typeof live) => {

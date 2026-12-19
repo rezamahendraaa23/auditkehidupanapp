@@ -89,7 +89,7 @@ import {
   computeMemberOwnBooks,
   familyPayMode,
   memberEarns,
-  recordedBy,
+  inMemberBook,
   summarize,
   type BookSummaries,
 } from '../engine/familyBooks';
@@ -103,6 +103,7 @@ import {
   splitFamilyState,
 } from '../engine/familyWorkspace';
 import {
+  FAMILY_SCHEMA_NEW_RECORDS,
   FAMILY_SCHEMA_VERSION,
   buildInviteMessage,
   createFamilyOnServer,
@@ -256,6 +257,11 @@ interface AppContextValue {
   familyPayday: number | null;
   /** The pengelola's Apps Script is older than v2.3.0: pay mode and "tidak gajian" do not sync */
   familyServerOutdated: boolean;
+  /**
+   * The family's Apps Script keeps transfers and gold/stock details (v2.4.0 and newer).
+   * Outside a family always true: the personal book keeps them on the device.
+   */
+  familyKeepsNewRecords: boolean;
   /** Whether "Tutup periode" and "Sesuaikan saldo" belong to the book on screen */
   canClosePeriod: boolean;
   reopenOnboarding: () => void;
@@ -663,8 +669,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               settings,
               todayIso
             )
-          : summarize(familyPeriods, family.categories, settings, todayIso, (t) =>
-              recordedBy(t, m.id, familyPengelolaId)
+          : summarize(
+              familyPeriods,
+              family.categories,
+              settings,
+              todayIso,
+              (t) => inMemberBook(t, m.id, familyPengelolaId),
+              m.id
             )
       );
     }
@@ -2677,6 +2688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     familyServerOutdated: Boolean(
       inFamily && family?.serverSchema !== undefined && family.serverSchema < 2
     ),
+    familyKeepsNewRecords: !inFamily || (family?.serverSchema ?? 0) >= FAMILY_SCHEMA_NEW_RECORDS,
     canClosePeriod: closeAllowedHere,
     updateFamilySettings,
   // Every entry is state, a memo or a useCallback, so this list is exactly the deps

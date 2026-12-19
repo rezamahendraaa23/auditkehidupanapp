@@ -16,6 +16,13 @@ import { postToAppsScript } from './appsScriptClient';
 
 export const FAMILY_SCHEMA_VERSION = 1;
 
+/**
+ * The Apps Script data version (sent back on pull and join) from which the family tabs
+ * keep transfers between members and the gold/stock details of a saving (v2.4.0).
+ * An older script drops those columns, so the app does not offer them until it is updated.
+ */
+export const FAMILY_SCHEMA_NEW_RECORDS = 3;
+
 const INVITE_PREFIX = 'REKA-KELUARGA:';
 const INVITE_PATTERN = /REKA-KELUARGA:\s*([A-Za-z0-9_-]+)/i;
 
@@ -174,8 +181,15 @@ function normalizeMember(r: Row & { id: string }): FamilyMember {
   };
 }
 
+/** A blank sheet cell or a broken value is no number at all */
+function optNum(v: unknown): number | null {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+  const n = num(v, NaN);
+  return Number.isFinite(n) ? n : null;
+}
+
 function normalizeTransaction(r: Row & { id: string }): Transaction {
-  return {
+  const tx = {
     ...r,
     amount: num(r.amount),
     goalId: optStr(r.goalId),
@@ -186,7 +200,21 @@ function normalizeTransaction(r: Row & { id: string }): Transaction {
     createdAt: str(r.createdAt),
     updatedAt: str(r.updatedAt),
     deletedAt: optStr(r.deletedAt),
-  } as unknown as Transaction;
+  } as Record<string, unknown>;
+  // Newer columns: only set when the server sent them, so an older server's rows stay as they were
+  if ('toMemberId' in r) tx.toMemberId = optStr(r.toMemberId);
+  if ('assetSymbol' in r) tx.assetSymbol = optStr(r.assetSymbol);
+  if ('assetQty' in r) tx.assetQty = optNum(r.assetQty);
+  if ('assetPrice' in r) tx.assetPrice = optNum(r.assetPrice);
+  return tx as unknown as Transaction;
+}
+
+function normalizeGoal(r: Row & { id: string }): SavingsGoal {
+  const goal = { ...r } as Record<string, unknown>;
+  if ('assetKind' in r) {
+    goal.assetKind = r.assetKind === 'gold' || r.assetKind === 'stock' ? r.assetKind : 'cash';
+  }
+  return goal as unknown as SavingsGoal;
 }
 
 function rowsWithId<T>(value: unknown, map: (r: Row & { id: string }) => T): T[] {
@@ -228,7 +256,7 @@ export function normalizeFamilyPayload(raw: unknown): FamilySyncPayload | null {
     transactions: rowsWithId(raw.transactions, normalizeTransaction),
     members: rowsWithId(raw.members, normalizeMember),
     categories: rowsWithId(raw.categories, (r) => r as unknown as Category),
-    savingsGoals: rowsWithId(raw.savingsGoals, (r) => r as unknown as SavingsGoal),
+    savingsGoals: rowsWithId(raw.savingsGoals, normalizeGoal),
     recurringBills: rowsWithId(raw.recurringBills, (r) => r as unknown as RecurringBill),
   };
   if (typeof raw.familyName === 'string') payload.familyName = raw.familyName;

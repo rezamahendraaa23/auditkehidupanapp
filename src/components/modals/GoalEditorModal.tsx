@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { IconName, SavingsGoal } from '../../types/finance';
+import type { IconName, SavingsAssetKind, SavingsGoal } from '../../types/finance';
+import { goalAssetKind } from '../../engine/assets';
 import { PASS_COLORS } from '../../data/defaults';
 import { useAppStore } from '../../store/useAppStore';
 import { AppIcon } from '../icons/Icons';
@@ -16,13 +17,28 @@ interface GoalEditorModalProps {
 
 const GOAL_ICONS: IconName[] = ['shield', 'target', 'plane', 'home', 'saving'];
 
+const KIND_OPTIONS: { id: SavingsAssetKind; label: string; hint: string }[] = [
+  { id: 'cash', label: 'Uang', hint: 'Setoran dicatat dalam Rupiah.' },
+  {
+    id: 'gold',
+    label: 'Emas',
+    hint: 'Catat gram dan harga beli tiap setoran. Nilainya dihitung dengan harga buyback Antam hari ini.',
+  },
+  {
+    id: 'stock',
+    label: 'Saham',
+    hint: 'Bisa beberapa saham sekaligus. Catat kode, lot, dan harga beli. Nilainya mengikuti harga BEI.',
+  },
+];
+
 export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   open,
   editingGoal,
   onClose,
 }) => {
-  const { saveSavingsGoal, deleteSavingsGoal } = useAppStore();
+  const { saveSavingsGoal, deleteSavingsGoal, state, familyKeepsNewRecords } = useAppStore();
 
+  const [kind, setKind] = useState<SavingsAssetKind>('cash');
   const [name, setName] = useState('');
   const [targetAmount, setTargetAmount] = useState('');
   const [initialSaved, setInitialSaved] = useState('');
@@ -37,6 +53,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
     setError(null);
     setConfirmDelete(false);
     if (editingGoal) {
+      setKind(goalAssetKind(editingGoal));
       setName(editingGoal.name);
       setTargetAmount(String(editingGoal.targetAmount));
       setInitialSaved(String(editingGoal.initialSaved || ''));
@@ -44,6 +61,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
       setColor(editingGoal.color);
       setIcon(editingGoal.icon);
     } else {
+      setKind('cash');
       setName('');
       setTargetAmount('');
       setInitialSaved('');
@@ -65,11 +83,20 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
   const sheet = useSheetMotion(open, onClose);
   if (!sheet.mounted) return null;
 
+  // Once savings are in, the kind stays: grams or lots would no longer fit the records
+  const hasSavings =
+    Boolean(editingGoal) &&
+    state.transactions.some((t) => !t.deletedAt && t.type === 'saving' && t.goalId === editingGoal?.id);
+  // A money goal with a starting balance would lose it as gold or shares (it has no grams)
+  const hasStartBalance = goalAssetKind(editingGoal) === 'cash' && (editingGoal?.initialSaved ?? 0) > 0;
+  const kindLocked = hasSavings || hasStartBalance;
+  const isAsset = kind !== 'cash';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     const target = Number(targetAmount);
-    const initial = initialSaved ? Number(initialSaved) : 0;
+    const initial = initialSaved && !isAsset ? Number(initialSaved) : 0;
 
     if (!trimmed) {
       setError('Nama tujuan tabungan wajib diisi.');
@@ -88,6 +115,8 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
         targetDate: targetDate || null,
         color,
         icon,
+        // Plain money goals stay without the field, as they always were
+        ...(isAsset || editingGoal?.assetKind ? { assetKind: kind } : {}),
       },
       editingGoal?.id
     );
@@ -151,6 +180,46 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
 
         <div className="flex-1 space-y-3.5 overflow-y-auto px-4 pb-4">
           <div>
+            <div id="goal-kind-label" className="mb-1 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              Jenis tabungan
+            </div>
+            <div role="radiogroup" aria-labelledby="goal-kind-label" className="flex gap-2">
+              {KIND_OPTIONS.map((opt) => {
+                const on = kind === opt.id;
+                // The family's Apps Script must keep grams and lots before they can be recorded
+                const blocked = opt.id !== 'cash' && !familyKeepsNewRecords;
+                const disabled = (kindLocked && !on) || (blocked && !on);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={disabled}
+                    onClick={() => setKind(opt.id)}
+                    className="pressable min-h-[44px] flex-1 rounded-xl border text-sm font-semibold disabled:opacity-40"
+                    style={{
+                      borderColor: on ? 'var(--text-primary)' : 'var(--line-2)',
+                      color: on ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              {kindLocked
+                ? hasSavings
+                  ? 'Jenis tabungan tidak bisa diganti karena sudah ada setoran.'
+                  : 'Jenis tabungan tidak bisa diganti karena sudah ada saldo awal. Buat tujuan baru untuk emas atau saham.'
+                : !familyKeepsNewRecords
+                  ? 'Emas dan saham bisa dipakai setelah pengelola memperbarui Apps Script di Google Sheet keluarga.'
+                  : KIND_OPTIONS.find((o) => o.id === kind)?.hint}
+            </p>
+          </div>
+
+          <div>
             <label
               htmlFor="goal-name"
               className="mb-1 block text-xs font-semibold"
@@ -163,7 +232,9 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Dana Darurat 6 Bulan"
+              placeholder={
+                kind === 'gold' ? 'Contoh: Emas Antam' : kind === 'stock' ? 'Contoh: Saham jangka panjang' : 'Contoh: Dana Darurat 6 Bulan'
+              }
               className="min-h-[46px] w-full rounded-xl border px-3.5 text-sm"
               style={{
                 backgroundColor: 'transparent',
@@ -173,7 +244,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className={isAsset ? '' : 'grid grid-cols-2 gap-2.5'}>
             <div>
               <label
                 htmlFor="goal-target"
@@ -196,6 +267,7 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
               />
             </div>
 
+            {!isAsset && (
             <div>
               <label
                 htmlFor="goal-initial"
@@ -217,7 +289,14 @@ export const GoalEditorModal: React.FC<GoalEditorModalProps> = ({
                 }}
               />
             </div>
+            )}
           </div>
+          {isAsset && !editingGoal && (
+            <p className="-mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              {kind === 'gold' ? 'Emas' : 'Saham'} yang sudah kamu punya dicatat sebagai setoran pertama, dengan
+              tanggal dan harga belinya.
+            </p>
+          )}
 
           <div>
             <label

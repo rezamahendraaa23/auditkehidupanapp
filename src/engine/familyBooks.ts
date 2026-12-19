@@ -37,6 +37,11 @@ export function recordedBy(tx: Transaction, memberId: string, pengelolaId: strin
   return tx.memberId ? tx.memberId === memberId : memberId === pengelolaId;
 }
 
+/** What one member's book holds: their own records and the money moved to them */
+export function inMemberBook(tx: Transaction, memberId: string, pengelolaId: string | null): boolean {
+  return recordedBy(tx, memberId, pengelolaId) || (tx.type === 'transfer' && tx.toMemberId === memberId);
+}
+
 /** How early (or late) a salary may land around the family pay date and still open its period */
 export const FAMILY_PAYDAY_TOLERANCE_DAYS = 7;
 
@@ -165,7 +170,9 @@ export function summarize(
   categories: Category[],
   settings: AppSettings,
   todayIso: string,
-  pick?: (tx: Transaction) => boolean
+  pick?: (tx: Transaction) => boolean,
+  /** The member whose book this is, so transfers count for or against them */
+  viewMemberId?: string
 ): BookSummaries {
   const txsOf = (id: string) => {
     const all = computed.transactionsByPeriod.get(id) ?? [];
@@ -178,7 +185,8 @@ export function summarize(
       idx > 0 ? txsOf(computed.periods[idx - 1].id) : [],
       categories,
       settings,
-      todayIso
+      todayIso,
+      viewMemberId
     )
   );
   return { periodSummaries, activePeriodId: computed.activePeriodId };
@@ -194,7 +202,7 @@ export function computeMemberOwnBooks(
   settings: AppSettings,
   todayIso: string
 ): BookSummaries {
-  const own = transactions.filter((t) => recordedBy(t, member.id, pengelolaId));
+  const own = transactions.filter((t) => inMemberBook(t, member.id, pengelolaId));
   const computed = computePaydayPeriods(
     own,
     categories,
@@ -207,7 +215,9 @@ export function computeMemberOwnBooks(
     computed,
     categories,
     { ...settings, defaultPayday: member.payday, paydayHolidayPolicy: member.paydayHolidayPolicy },
-    todayIso
+    todayIso,
+    undefined,
+    member.id
   );
 }
 

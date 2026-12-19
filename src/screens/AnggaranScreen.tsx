@@ -19,6 +19,16 @@ import { useTabSlideClass } from '../components/common/useTabSlide';
 import { GrainRow, Ruas } from '../components/reka-ui/RekaUi';
 import { Dot, TextTabs, ThinAmount, statusClass } from './anggaranKalenderUi';
 import { MemberFilter } from '../components/family/MemberFilter';
+import {
+  computeHoldings,
+  goalAssetKind,
+  quoteKey,
+  valueGoal,
+  type GoalValuation,
+  type QuoteSource,
+} from '../engine/assets';
+import { useAssetQuotes } from '../components/savings/useAssetQuotes';
+import { formatAgo } from '../components/family/useFamilyTx';
 
 export type BudgetSubTab = 'kategori' | 'tagihan' | 'tabungan';
 
@@ -41,6 +51,68 @@ const CATEGORY_3D_GRADIENTS: Record<string, string> = {
 };
 
 const MINI_C = 2 * Math.PI * 18;
+
+const fmtQty = (kind: GoalValuation['kind'], qty: number) =>
+  kind === 'gold'
+    ? `${qty.toLocaleString('id-ID', { maximumFractionDigits: 3 })} gram`
+    : `${qty.toLocaleString('id-ID')} lot`;
+
+/** What a gold or stock goal holds, each at today's price against what was paid */
+const HoldingRows: React.FC<{ valuation: GoalValuation; goldSource?: QuoteSource; hidden: boolean }> = ({
+  valuation,
+  goldSource,
+  // Privacy mode: grams or lots times a public price would give the amount away
+  hidden,
+}) => {
+  if (valuation.rows.length === 0 && valuation.cashOnly <= 0) {
+    return (
+      <p className="mb-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+        Belum ada {valuation.kind === 'gold' ? 'emas' : 'saham'}. Ketuk Setor untuk mencatat pembelian pertama.
+      </p>
+    );
+  }
+  return (
+    <div className="mb-2.5 space-y-1.5">
+      {valuation.rows.map((r) => (
+        <div key={r.symbol} className="flex items-baseline justify-between gap-3 text-[12.5px]">
+          <span className="min-w-0 truncate">
+            <b style={{ fontWeight: 600 }}>{valuation.kind === 'gold' ? 'Emas' : r.symbol}</b>{' '}
+            {!hidden && <span style={{ color: 'var(--text-muted)' }}>{fmtQty(valuation.kind, r.qty)}</span>}
+          </span>
+          <span className="num-tabular shrink-0 text-right">
+            <PrivacyAmount amount={r.value} compact />
+            {r.gain !== null && !hidden && (
+              <span
+                className={r.gain < 0 ? 'ak-over' : undefined}
+                style={{ marginLeft: 6, color: r.gain < 0 ? undefined : r.gain > 0 ? 'var(--ok)' : 'var(--text-muted)' }}
+              >
+                {r.gainPercent !== null
+                  ? `${r.gainPercent > 0 ? '+' : ''}${r.gainPercent.toFixed(1).replace('.', ',')}%`
+                  : ''}
+              </span>
+            )}
+            {r.price === null && (
+              <span style={{ marginLeft: 6, color: 'var(--text-muted)' }}>(belum ada harga, pakai harga beli)</span>
+            )}
+          </span>
+        </div>
+      ))}
+      {valuation.cashOnly > 0 && (
+        <div className="flex items-baseline justify-between gap-3 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+          <span>Uang tanpa rincian</span>
+          <PrivacyAmount amount={valuation.cashOnly} compact />
+        </div>
+      )}
+      <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+        {valuation.kind !== 'gold'
+          ? 'Dinilai dengan harga terakhir di BEI.'
+          : goldSource === 'gold_spot'
+            ? 'Harga Antam belum bisa diambil, sementara dinilai dengan harga emas dunia.'
+            : 'Dinilai dengan harga buyback Antam, yaitu uang yang kamu terima kalau emasnya dijual hari ini.'}
+      </p>
+    </div>
+  );
+};
 
 export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
   initialSubTab = 'kategori',
@@ -154,6 +226,34 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
     });
   }, [selectedSummary, state.settings.defaultExpenseCategoryId, onOpenQuickAdd, readOnly]);
 
+  // Gold and stock goals: today's prices for everything they hold
+  const assetKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const gp of goalsProgress) {
+      const kind = goalAssetKind(gp.goal);
+      if (kind === 'cash') continue;
+      for (const h of computeHoldings(gp.goal, state.transactions).holdings) keys.add(quoteKey(kind, h.symbol));
+    }
+    return [...keys].sort();
+  }, [goalsProgress, state.transactions]);
+  const priceWatch = useAssetQuotes(subTab === 'tabungan' ? assetKeys : []);
+  const { quotes } = priceWatch;
+  const priceSig = assetKeys.map((k) => quotes[k]?.price ?? 0).join('|');
+  const valuations = useMemo(() => {
+    const out = new Map<string, GoalValuation>();
+    for (const gp of goalsProgress) {
+      if (goalAssetKind(gp.goal) === 'cash') continue;
+      out.set(gp.goal.id, valueGoal(gp.goal, state.transactions, (k) => quotes[k]?.price ?? null));
+    }
+    return out;
+    // quotes is a new object each render; only its prices (priceSig) matter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goalsProgress, state.transactions, priceSig]);
+  const oldestQuote = assetKeys
+    .map((k) => quotes[k])
+    .filter((q): q is NonNullable<typeof q> => Boolean(q))
+    .sort((a, b) => a.fetchedAt.localeCompare(b.fetchedAt))[0];
+
   if (!selectedSummary) return null;
 
   const unpaidCount = activeBills.filter((b) => !b.isPaid).length;
@@ -164,8 +264,10 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
   const billsRemaining = Math.max(0, billsTotal - billsPaidTotal);
   const billsPaidPct = billsTotal > 0 ? Math.round((billsPaidTotal / billsTotal) * 100) : 0;
 
+  // Gold and shares count at what they are worth today
+  const goalWorth = (gp: (typeof goalsProgress)[number]) => valuations.get(gp.goal.id)?.value ?? gp.totalSaved;
   const goalsTargetTotal = goalsProgress.reduce((s, g) => s + g.goal.targetAmount, 0);
-  const goalsSavedTotal = goalsProgress.reduce((s, g) => s + g.totalSaved, 0);
+  const goalsSavedTotal = goalsProgress.reduce((s, g) => s + goalWorth(g), 0);
   const goalsRemainingTotal = Math.max(0, goalsTargetTotal - goalsSavedTotal);
   const goalsPct =
     goalsTargetTotal > 0 ? Math.round((goalsSavedTotal / goalsTargetTotal) * 100) : 0;
@@ -450,6 +552,26 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
             )}
           </div>
 
+          {assetKeys.length > 0 && (
+            <div className="flex items-center justify-between gap-3 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              <span>
+                {priceWatch.loading
+                  ? 'Mengambil harga emas dan saham...'
+                  : oldestQuote
+                    ? `Harga diperbarui ${formatAgo(oldestQuote.fetchedAt) ?? ''}${priceWatch.failed ? ', sebagian belum bisa diambil' : ''}`
+                    : 'Harga terkini belum bisa diambil, nilai memakai harga beli.'}
+              </span>
+              <button
+                type="button"
+                className="ak-textbtn"
+                onClick={priceWatch.refresh}
+                disabled={priceWatch.loading}
+              >
+                Perbarui harga
+              </button>
+            </div>
+          )}
+
           {goalsProgress.length === 0 ? (
             <EmptyState
               icon="target"
@@ -467,7 +589,13 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
           ) : (
             <div className="ak-rows">
               {goalsProgress.map((gp) => {
-                const pct = Math.max(0, Math.min(100, gp.percent));
+                const val = valuations.get(gp.goal.id) ?? null;
+                const worth = goalWorth(gp);
+                const percent =
+                  val && gp.goal.targetAmount > 0 ? Math.min(100, (worth / gp.goal.targetAmount) * 100) : gp.percent;
+                const pct = Math.max(0, Math.min(100, percent));
+                const reached = gp.goal.targetAmount > 0 && worth >= gp.goal.targetAmount;
+                const gainTotal = val && val.fullyPriced ? val.value - val.cost : null;
                 return (
                   <StackedPassCard
                     key={gp.goal.id}
@@ -489,8 +617,14 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                     title={gp.goal.name}
                     meta={
                       <>
-                        <PrivacyAmount amount={gp.totalSaved} compact /> dari{' '}
-                        <PrivacyAmount amount={gp.goal.targetAmount} compact />, {Math.round(gp.percent)}%
+                        {val && 'Nilai '}
+                        <PrivacyAmount amount={worth} compact /> dari{' '}
+                        <PrivacyAmount amount={gp.goal.targetAmount} compact />, {Math.round(percent)}%
+                        {gainTotal !== null && gainTotal !== 0 && (
+                          <span className={gainTotal < 0 ? 'ak-over' : undefined} style={gainTotal > 0 ? { color: 'var(--ok)' } : undefined}>
+                            {' '}(<PrivacyAmount amount={gainTotal} signed compact />)
+                          </span>
+                        )}
                       </>
                     }
                     expanded={expandedPassId === gp.goal.id}
@@ -501,11 +635,18 @@ export const AnggaranScreen: React.FC<AnggaranScreenProps> = ({
                       <>
                         <GrainRow
                           filled={Math.round(pct / 5)}
-                          label={`${Math.round(gp.percent)}% terkumpul`}
+                          label={`${Math.round(percent)}% terkumpul`}
                           className="mb-2.5"
                         />
+                        {val && (
+                          <HoldingRows
+                            valuation={val}
+                            goldSource={quotes.GOLD?.source}
+                            hidden={state.settings.privacyHidden}
+                          />
+                        )}
                         <span className="num-tabular">
-                          {gp.remaining === 0 ? (
+                          {reached || (!val && gp.remaining === 0) ? (
                             'Target tercapai'
                           ) : (
                             <>

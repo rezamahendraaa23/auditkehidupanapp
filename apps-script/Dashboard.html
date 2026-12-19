@@ -2239,7 +2239,7 @@
           }).join(''));
 
       // Recent records with who made them
-      const labels = { expense: 'Pengeluaran', income: 'Pemasukan', saving: 'Tabungan' };
+      const labels = { expense: 'Pengeluaran', income: 'Pemasukan', saving: 'Tabungan', transfer: 'Pindah uang' };
       const recent = cur.transactions.slice().sort((a, b) => cmpTx(b, a)).slice(0, 30);
       document.getElementById('famTxCount').textContent = cur.transactions.length > recent.length
         ? recent.length + ' terbaru dari ' + cur.transactions.length
@@ -2249,14 +2249,23 @@
         : recent.map((t) => {
             const cat = catMap[t.categoryId];
             const who = memberById[t.memberId ? t.memberId : ctx.pengelolaId];
-            const catName = t.type === 'saving' ? 'Tabungan' : ((cat && cat.name) || t.categoryId);
+            const toWho = t.type === 'transfer' ? memberById[t.toMemberId] : null;
+            const catName = t.type === 'saving'
+              ? 'Tabungan'
+              : t.type === 'transfer'
+                ? 'Ke ' + (toWho ? (toWho.name || 'Tanpa nama') : 'anggota lain')
+                : ((cat && cat.name) || t.categoryId);
+            // A transfer only changes who holds the money: no sign, no colour
+            const amt = t.type === 'transfer'
+              ? '<td class="amt-cell">' + fmtRp(t.amount) + '</td>'
+              : '<td class="amt-cell' + (t.type === 'expense' ? '' : ' st-ok') + '">' + (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) + '</td>';
             return '<tr>' +
               '<td class="num" style="white-space:nowrap;color:var(--text-2);">' + escapeHtml(dayLabel(t.date)) + '</td>' +
               '<td><span class="who"><span class="dot" style="background:' + memberColor(who) + '"></span>' + escapeHtml(who ? (who.name || 'Tanpa nama') : 'Tidak diketahui') + '</span></td>' +
               '<td>' + escapeHtml(labels[t.type] || t.type) + '</td>' +
               '<td><span class="dot" style="background:' + catColor(cat) + ';margin-right:8px;"></span>' + escapeHtml(catName) + '</td>' +
               '<td style="color:var(--text-2);">' + escapeHtml(t.note || '-') + '</td>' +
-              '<td class="amt-cell' + (t.type === 'expense' ? '' : ' st-ok') + '">' + (t.type === 'expense' ? '-' : '+') + fmtRp(t.amount) + '</td>' +
+              amt +
             '</tr>';
           }).join(''));
     }

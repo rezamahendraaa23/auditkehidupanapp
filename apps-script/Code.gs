@@ -13,12 +13,22 @@
 
 const API_INDONESIA_HOLIDAY_URL = 'https://use.apiindonesia.id/api/v1/libur';
 
+/**
+ * Transaction columns every sheet already has. Kel_Transactions put memberId right after
+ * these, so columns added later go after memberId there (never in between: rows already
+ * written would land under the wrong header).
+ */
+const TRANSACTION_BASE_COLUMNS = [
+  'id', 'type', 'amount', 'date', 'categoryId', 'goalId',
+  'billId', 'billPeriodId', 'note', 'createdAt', 'updatedAt', 'deletedAt',
+  'periodCloseOf',
+];
+
+/** v2.4.0: a saving into a gold or stock goal (ticker or EMAS, grams or lots, price paid) */
+const TRANSACTION_ASSET_COLUMNS = ['assetSymbol', 'assetQty', 'assetPrice'];
+
 const SHEET_SCHEMAS = {
-  Transactions: [
-    'id', 'type', 'amount', 'date', 'categoryId', 'goalId',
-    'billId', 'billPeriodId', 'note', 'createdAt', 'updatedAt', 'deletedAt',
-    'periodCloseOf',
-  ],
+  Transactions: TRANSACTION_BASE_COLUMNS.concat(TRANSACTION_ASSET_COLUMNS),
   Categories: [
     'id', 'kind', 'name', 'icon', 'color', 'budgetType', 'budgetValue',
     'percentageBase', 'showDailyAllowance', 'isSalaryTrigger', 'sortOrder', 'createdAt', 'updatedAt', 'deletedAt', 'keywords',
@@ -27,6 +37,8 @@ const SHEET_SCHEMAS = {
   SavingsGoals: [
     'id', 'name', 'targetAmount', 'initialSaved', 'targetDate',
     'color', 'icon', 'createdAt', 'updatedAt', 'deletedAt',
+    // v2.4.0: cash, gold or stock (blank = cash)
+    'assetKind',
   ],
   RecurringBills: [
     'id', 'name', 'amount', 'dueDay', 'categoryId',
@@ -49,7 +61,8 @@ const SHEET_SCHEMAS = {
  * every sheet: they are created on the first family action. One family per Apps Script.
  */
 const FAMILY_SHEET_SCHEMAS = {
-  Kel_Transactions: SHEET_SCHEMAS.Transactions.concat(['memberId']),
+  // v2.4.0: toMemberId (a transfer between members) and the asset columns, after memberId
+  Kel_Transactions: TRANSACTION_BASE_COLUMNS.concat(['memberId', 'toMemberId'], TRANSACTION_ASSET_COLUMNS),
   Kel_Categories: SHEET_SCHEMAS.Categories,
   Kel_SavingsGoals: SHEET_SCHEMAS.SavingsGoals,
   Kel_RecurringBills: SHEET_SCHEMAS.RecurringBills,
@@ -467,7 +480,7 @@ function handlePull_() {
 }
 
 function transactionFromSheetRow_(r) {
-  return {
+  const tx = {
     id: String(r.id || ''),
     type: String(r.type || 'expense'),
     amount: Number(r.amount || 0),
@@ -483,6 +496,19 @@ function transactionFromSheetRow_(r) {
     // Salary whose "Tutup periode" made this record
     periodCloseOf: r.periodCloseOf ? String(r.periodCloseOf) : null,
   };
+  // Gold or stock bought with a saving. Blank cells are left out rather than sent as null:
+  // the column may only just have been added, and the phone keeps what it already knows.
+  if (r.assetSymbol) tx.assetSymbol = String(r.assetSymbol);
+  if (optionalNumber_(r.assetQty) !== null) tx.assetQty = optionalNumber_(r.assetQty);
+  if (optionalNumber_(r.assetPrice) !== null) tx.assetPrice = optionalNumber_(r.assetPrice);
+  return tx;
+}
+
+/** A blank cell (or text that is no number) is null, not 0 */
+function optionalNumber_(v) {
+  if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
 }
 
 function categoryFromSheetRow_(r) {
@@ -509,7 +535,7 @@ function categoryFromSheetRow_(r) {
 }
 
 function savingsGoalFromSheetRow_(r) {
-  return {
+  const goal = {
     id: String(r.id || ''),
     name: String(r.name || ''),
     targetAmount: Number(r.targetAmount || 0),
@@ -521,6 +547,11 @@ function savingsGoalFromSheetRow_(r) {
     updatedAt: String(r.updatedAt || ''),
     deletedAt: r.deletedAt ? String(r.deletedAt) : null,
   };
+  // Blank (a plain money goal, or a column added after the row was written): left out
+  if (r.assetKind === 'gold' || r.assetKind === 'stock' || r.assetKind === 'cash') {
+    goal.assetKind = String(r.assetKind);
+  }
+  return goal;
 }
 
 function recurringBillFromSheetRow_(r) {
@@ -674,11 +705,21 @@ function upsertByKey_(sheet, columns, incomingItems, keyField, updatedAtField) {
     if (!item || !item[keyField]) return;
     const k = String(item[keyField]);
     const prev = map[k];
+    const itemAt = updatedAtField ? String(item[updatedAtField] || '') : '';
+    const prevAt = updatedAtField && prev ? String(prev[updatedAtField] || '') : '';
     if (!prev) {
       order.push(k);
       map[k] = item;
-    } else if (!updatedAtField || String(item[updatedAtField] || '') >= String(prev[updatedAtField] || '')) {
+    } else if (!updatedAtField || itemAt > prevAt) {
       map[k] = item;
+    } else if (itemAt === prevAt) {
+      // The same version sent again, maybe by an older app that does not know a newer
+      // column (a transfer's receiver, grams or lots): keep the cells it leaves out
+      const merged = Object.assign({}, prev);
+      Object.keys(item).forEach(function (key) {
+        if (item[key] !== undefined) merged[key] = item[key];
+      });
+      map[k] = merged;
     }
   });
 
@@ -1057,6 +1098,7 @@ function readFamilyPayload_(ss, members) {
   ).map(function (r) {
     const tx = transactionFromSheetRow_(r);
     tx.memberId = String(r.memberId || '');
+    if (r.toMemberId) tx.toMemberId = String(r.toMemberId);
     return tx;
   });
 
@@ -1099,7 +1141,8 @@ function readFamilyPayload_(ss, members) {
 
   return {
     // 2: members carry earns, settings carry payMode and familyPayday (v2.3.0)
-    schemaVersion: 2,
+    // 3: transfers between members (toMemberId), gold and stock savings (v2.4.0)
+    schemaVersion: 3,
     familyId: String(meta.familyId || PropertiesService.getScriptProperties().getProperty('FAMILY_ID') || ''),
     familyName: familyName,
     exportedAt: new Date().toISOString(),

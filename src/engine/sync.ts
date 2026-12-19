@@ -60,8 +60,16 @@ export function mergeById<T extends { id: string; updatedAt: string }>(
   }
   for (const remote of remoteItems) {
     const existing = map.get(remote.id);
-    if (!existing || remote.updatedAt >= existing.updatedAt) {
+    if (!existing || remote.updatedAt > existing.updatedAt) {
       map.set(remote.id, remote);
+    } else if (remote.updatedAt === existing.updatedAt) {
+      // The same version of the record. A Sheet whose Apps Script predates a column sends
+      // it without that field: keep what this device knows rather than lose it.
+      const kept = { ...existing } as Record<string, unknown>;
+      for (const [key, value] of Object.entries(remote)) {
+        if (value !== undefined) kept[key] = value;
+      }
+      map.set(remote.id, kept as T);
     }
   }
   return Array.from(map.values());

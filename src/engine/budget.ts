@@ -47,7 +47,12 @@ export function computePeriodSummary(
   previousPeriodTransactions: Transaction[],
   categories: Category[],
   settings: AppSettings,
-  todayIso: string = toLocalDateIso()
+  todayIso: string = toLocalDateIso(),
+  /**
+   * One family member's book: transfers to them add to their balance and transfers from
+   * them take away. Without it (Pribadi, the whole family) transfers change nothing.
+   */
+  viewMemberId?: string
 ): PeriodSummary {
   const salaryCategoryIds = salaryTriggerCategoryIds(categories);
   const excludedIncomeIds = excludedIncomeCategoryIds(categories);
@@ -57,6 +62,8 @@ export function computePeriodSummary(
   let adjustmentIncome = 0;
   let totalExpense = 0;
   let totalSavings = 0;
+  let transferIn = 0;
+  let transferOut = 0;
 
   const spentByCategory = new Map<string, number>();
   const spentTodayByCategory = new Map<string, number>();
@@ -89,6 +96,9 @@ export function computePeriodSummary(
       );
     } else if (tx.type === 'saving') {
       totalSavings += tx.amount;
+    } else if (tx.type === 'transfer' && viewMemberId && tx.memberId !== tx.toMemberId) {
+      if (tx.toMemberId === viewMemberId) transferIn += tx.amount;
+      else if (tx.memberId === viewMemberId) transferOut += tx.amount;
     }
   }
 
@@ -102,7 +112,8 @@ export function computePeriodSummary(
   }
 
   const extraIncome = Math.max(0, totalIncome - salaryIncome);
-  const remainingBalance = totalIncome + adjustmentIncome - totalExpense - totalSavings;
+  const remainingBalance =
+    totalIncome + adjustmentIncome + transferIn - transferOut - totalExpense - totalSavings;
   const expenseRatioPercent = totalIncome > 0 ? (totalExpense / totalIncome) * 100 : 0;
 
   const savingsBase =
@@ -170,12 +181,17 @@ export function computePeriodSummary(
 
   // Safe spend base: prefer remaining cash after planned savings target when income exists;
   // otherwise fall back to planned fixed budgets if user hasn't recorded salary yet.
-  // Carried-over money is spendable even though it is not income.
+  // Carried-over money is spendable even though it is not income, and so is money another
+  // family member moved over (money moved away is not).
+  // Without income, only money actually held counts: a member who gave money away must not
+  // fall back to the whole family's planned budget.
+  const otherMoney = adjustmentIncome + transferIn - transferOut;
+  const holdsOtherMoney = adjustmentIncome > 0 || transferIn > 0 || transferOut > 0;
   const spendableCap =
     totalIncome > 0
-      ? Math.max(0, totalIncome + adjustmentIncome - Math.max(totalSavings, savingsTargetAmount))
-      : adjustmentIncome > 0
-        ? Math.max(0, adjustmentIncome - totalSavings)
+      ? Math.max(0, totalIncome + otherMoney - Math.max(totalSavings, savingsTargetAmount))
+      : holdsOtherMoney
+        ? Math.max(0, otherMoney - totalSavings)
         : totalPlannedBudget;
 
   const remainingSpendable = Math.max(0, spendableCap - totalExpense);
@@ -205,6 +221,8 @@ export function computePeriodSummary(
     adjustmentIncome,
     totalExpense,
     totalSavings,
+    transferIn,
+    transferOut,
     remainingBalance,
     expenseRatioPercent,
     savingsRatePercent,
